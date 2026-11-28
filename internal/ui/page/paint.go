@@ -52,6 +52,10 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	el.textMoving = el.glide.Moving() || el.overscroll.Offset() != 0 ||
 		(el.textPainted && abs32(el.textX-ox) > 0.01)
 	el.textX, el.textPainted = ox, true
+	if el.textMoving {
+		// The frame after it stops paints it at rest, on whole pixels.
+		p.AnimationFrame()
+	}
 	top, bottom := r.Y, r.Y+r.H
 	m := ed.metrics
 	paints := el.shownPaints(pl)

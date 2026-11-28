@@ -88,24 +88,31 @@ func Label(
 		TextColor(color)
 }
 
-// CenteredLabel returns a single-line UI-face label, centered by the
-// button, chip, tab, or row that holds it. It carries no transform of its
-// own: a transform, however still, would draw its text in grayscale
-// (mygo's paint), and the optical lift it once took is well under a DIP at
-// the chrome sizes.
+// CenteredLabel returns a single-line UI-face label lifted so its
+// capitals center vertically inside buttons, chips, tabs, and rows
+// (capLift, at the label's own size).
 func CenteredLabel(
 	c *ui.Context,
 	text string,
 	size theme.TextSize,
 	color ui.Color,
 ) ui.Element {
-	return Label(c, text, size, color).SingleLine()
+	return Lift(Label(c, text, size, color).SingleLine(), capLift(size.Size(UIFontSize(c))))
 }
 
-// BaselineRow returns a horizontal row that aligns mixed-size chrome labels
-// on a shared baseline.
+// BaselineRow returns a horizontal row that aligns mixed-size chrome labels on
+// a shared baseline and lifts them optically as a group.
 func BaselineRow(c *ui.Context) ui.Element {
-	return ui.Row(c).AlignItems(ui.Baseline)
+	return Lift(ui.Row(c).AlignItems(ui.Baseline), UIOpticalLift(UIFontSize(c)))
+}
+
+// Lift raises e by lift DIPs in its layout, by its margins, its room
+// standing where it was: laid out, not transformed, so its text is placed
+// on the pixels as any text at rest, never resampled by a translation's
+// part of a pixel or drawn gray as moving text is (ClearType on Windows).
+// It sets e's top and bottom margins.
+func Lift(e ui.Element, lift float32) ui.Element {
+	return e.Margin(-lift, 0, lift, 0)
 }
 
 // Headline applies the settings-page heading scale and alpha=1.4 leading.

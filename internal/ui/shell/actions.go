@@ -246,7 +246,7 @@ func (s *State) actionsView(c *ui.Context, semantic theme.Theme, acts []fieldAct
 		}
 	}
 	h := ribbonH * k
-	box := ui.Box(c).Key("actions").Absolute().Left(0).Top(r.Y)
+	box := ui.Box(c).Key("actions").Absolute().Left(0).Top(0).Translate(0, r.Y)
 	if standing && !s.field.acting {
 		// A notice stands where they stand, as long as it does.
 		box.Opacity(1 - s.field.told).IgnoreInput(s.field.told > 0.5)

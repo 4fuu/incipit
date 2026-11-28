@@ -117,10 +117,8 @@ func (s *State) confirmButton(
 					continue
 				}
 				shown := components.CenteredLabel(c, face.text, theme.TextSmall, ink).
-					ColumnStart(1).RowStart(1).JustifySelf(ui.Center).Opacity(face.opacity)
-				if face.shift != 0 {
-					shown.Translate(0, face.shift*4*scale/theme.DefaultUIFontSize)
-				}
+					ColumnStart(1).RowStart(1).JustifySelf(ui.Center).Opacity(face.opacity).
+					Translate(0, face.shift*4*scale/theme.DefaultUIFontSize)
 				if face.opacity < 0.01 {
 					// Out of sight, it keeps its room, and is not read out.
 					shown.Invisible()
