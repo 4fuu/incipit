@@ -58,6 +58,11 @@ func (p *page) do(in vocab.Intent) {
 func (p *page) typeText(s string) {
 	p.t.Helper()
 	for _, r := range s {
+		if r == '\t' {
+			// A tab typed is the Tab key.
+			p.do(vocab.Leave{})
+			continue
+		}
 		p.do(vocab.Type{Text: string(r)})
 	}
 }
@@ -103,7 +108,7 @@ func TestDeletingASelectedObjectRemovesItAtOnce(t *testing.T) {
 // selected again, the formula is selected whole, and the delete removes it.
 func TestDeletingASelectedFormulaRemovesTheInlineStructure(t *testing.T) {
 	p := open(t)
-	p.typeText("a $x")
+	p.typeText("a $x\t")
 	p.do(vocab.SelectScope{})
 	p.do(vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward})
 	if p.count(profile.Formula) != 1 || p.armed() != 0 {

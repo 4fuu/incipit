@@ -24,7 +24,6 @@ func newHarness(t *testing.T, values policy.Values) *harness {
 	prog, err := policy.Compile(policy.Manifest{
 		Profile: profile.Profile,
 		Enabled: []*policy.Policy{core.Policy, Policy, navigation.Policy},
-		Resolve: []policy.Order{policy.Over(Policy, navigation.Policy, vocab.RoleCloser)},
 		Strict:  true,
 	}, values)
 	if err != nil {
@@ -55,6 +54,11 @@ func (h *harness) typeText(s string) {
 	for _, r := range s {
 		h.do(vocab.Input{Intent: vocab.Type{Text: string(r)}})
 	}
+}
+
+func (h *harness) tab() {
+	h.t.Helper()
+	h.do(vocab.Input{Intent: vocab.Leave{}})
 }
 
 func findNode(r doc.Reader, kind doc.Kind) *doc.Node {
@@ -88,13 +92,16 @@ func findNode(r doc.Reader, kind doc.Kind) *doc.Node {
 func TestGlobalDialectAppliesToNewlyCreatedFormulasAndBlocks(t *testing.T) {
 	tex := newHarness(t, nil)
 	tex.typeText("E = $mc^2")
+	tex.tab()
 	f := findNode(tex.e.Snapshot(), profile.Formula)
 	if f == nil || profile.MathDialectOf(f) != profile.DialectTeX {
 		t.Fatalf("default formula dialect = %v, want TeX", f)
 	}
 
 	texBlock := newHarness(t, nil)
-	texBlock.typeText("$$x")
+	texBlock.typeText("$$")
+	texBlock.tab()
+	texBlock.typeText("x")
 	m := findNode(texBlock.e.Snapshot(), profile.Math)
 	if m == nil || profile.MathDialectOf(m) != profile.DialectTeX {
 		t.Fatalf("default math block dialect = %v, want TeX", m)
@@ -102,13 +109,16 @@ func TestGlobalDialectAppliesToNewlyCreatedFormulasAndBlocks(t *testing.T) {
 
 	typst := newHarness(t, policy.Values{"formulas.dialect": DialectTypst})
 	typst.typeText("E = $mc^2")
+	typst.tab()
 	f = findNode(typst.e.Snapshot(), profile.Formula)
 	if f == nil || profile.MathDialectOf(f) != profile.DialectTypst {
 		t.Fatalf("configured formula dialect = %v, want Typst", f)
 	}
 
 	typstBlock := newHarness(t, policy.Values{"formulas.dialect": DialectTypst})
-	typstBlock.typeText("$$x")
+	typstBlock.typeText("$$")
+	typstBlock.tab()
+	typstBlock.typeText("x")
 	m = findNode(typstBlock.e.Snapshot(), profile.Math)
 	if m == nil || profile.MathDialectOf(m) != profile.DialectTypst {
 		t.Fatalf("configured math block dialect = %v, want Typst", m)
@@ -117,7 +127,10 @@ func TestGlobalDialectAppliesToNewlyCreatedFormulasAndBlocks(t *testing.T) {
 
 func TestToggleAndSetMathDialectPreserveCaretAndSiblingDialects(t *testing.T) {
 	h := newHarness(t, nil)
-	h.typeText("a $x^2$ b $y^2")
+	h.typeText("a $x^2")
+	h.tab()
+	h.typeText("$ b $y^2")
+	h.tab()
 	var formulas []*doc.Node
 	para := h.e.Snapshot().Root().Slot(0).Children()[0]
 	para.Slot(0).Content().Nodes(func(_ int, child *doc.Node) bool {

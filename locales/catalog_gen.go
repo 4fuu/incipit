@@ -607,6 +607,38 @@ func (msgs Messages) FormulaHint() string {
 	return Catalog.Format(msgs.locale, "formulaHint", nil)
 }
 
+// GuidesFormula says "Formula"
+// in the language the app shows.
+//
+// Beside the Tab key's cap over "$" and the word after it, in the text:
+// what Tab makes of them.
+func GuidesFormula() string { return In(i18n.Locale()).GuidesFormula() }
+
+// GuidesFormula says "Formula"
+// in the language of msgs.
+//
+// Beside the Tab key's cap over "$" and the word after it, in the text:
+// what Tab makes of them.
+func (msgs Messages) GuidesFormula() string {
+	return Catalog.Format(msgs.locale, "guidesFormula", nil)
+}
+
+// GuidesMath says "Math block"
+// in the language the app shows.
+//
+// Beside the Tab key's cap over "$$" alone in a paragraph: what Tab makes
+// of it.
+func GuidesMath() string { return In(i18n.Locale()).GuidesMath() }
+
+// GuidesMath says "Math block"
+// in the language of msgs.
+//
+// Beside the Tab key's cap over "$$" alone in a paragraph: what Tab makes
+// of it.
+func (msgs Messages) GuidesMath() string {
+	return Catalog.Format(msgs.locale, "guidesMath", nil)
+}
+
 // FullWidth says "Full width"
 // in the language the app shows.
 //
@@ -5487,13 +5519,13 @@ func (msgs Messages) PoliciesFormulas() string {
 	return Catalog.Format(msgs.locale, "policiesFormulas", nil)
 }
 
-// PoliciesFormulasDescription says "$ writes a formula in the text; $ again at its end steps out, and $$ alone opens a math block."
+// PoliciesFormulasDescription says "$ is a dollar sign; Tab after $ and a word makes them a formula, and $ or Tab at its end steps out. Tab after $$ alon…"
 // in the language the app shows.
 //
 // What a group of editor settings does, under its name in Settings.
 func PoliciesFormulasDescription() string { return In(i18n.Locale()).PoliciesFormulasDescription() }
 
-// PoliciesFormulasDescription says "$ writes a formula in the text; $ again at its end steps out, and $$ alone opens a math block."
+// PoliciesFormulasDescription says "$ is a dollar sign; Tab after $ and a word makes them a formula, and $ or Tab at its end steps out. Tab after $$ alon…"
 // in the language of msgs.
 //
 // What a group of editor settings does, under its name in Settings.

@@ -25,13 +25,13 @@ var objectKinds = []struct {
 	build func(p *page) doc.ID
 }{
 	{"inline formula", func(p *page) doc.ID {
-		p.typeText("ab $x$ cd")
+		p.typeText("ab $x\t$ cd")
 		return p.nodeOf(profile.Formula)
 	}},
 	{"math block", func(p *page) doc.ID {
 		p.typeText("ab")
 		p.do(vocab.Break{})
-		p.typeText("$$x")
+		p.typeText("$$\tx")
 		p.do(vocab.Break{})
 		p.do(vocab.Break{})
 		p.typeText("cd")
@@ -266,7 +266,7 @@ func TestAGapStandsOnlyWhereNoTextDoes(t *testing.T) {
 	p := open(t)
 	p.typeText("a")
 	p.do(vocab.Break{})
-	p.typeText("$$x")
+	p.typeText("$$\tx")
 	root := p.e.Snapshot().Root().ID()
 	// Last on the page, the block has its gap after it.
 	p.do(vocab.Leave{})

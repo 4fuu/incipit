@@ -17,7 +17,7 @@ func mathPage(t *testing.T, src string) (*Element, func() *unitLayout) {
 	el := newElement(t)
 	typeText(el, "above")
 	el.Editor.Do(vocab.Break{}, time.Unix(200, 0))
-	typeText(el, "$$")
+	typeText(el, "$$\t")
 	typeText(el, src)
 	block := func() *unitLayout {
 		for _, u := range el.relayout().units {
@@ -77,7 +77,7 @@ func TestAMathBlockShowsOnlyMathThatSets(t *testing.T) {
 // An inline formula sits on its line as an object as wide as its ink.
 func TestInlineMathIsAnObjectInItsLine(t *testing.T) {
 	el := newElement(t)
-	typeText(el, "f $x^2$ g")
+	typeText(el, "f $x^2\t$ g")
 	s := el.Editor.layout.units[0].surfaces[0]
 	for i, sg := range s.segs {
 		if sg.kind != segBox {
@@ -110,7 +110,7 @@ func TestAMathBlockKeepsItsRoomAsMathSets(t *testing.T) {
 // under it rather than spanning the column.
 func TestAFormulasCardSitsUnderIt(t *testing.T) {
 	el := newElement(t)
-	typeText(el, "Let us say $")
+	typeText(el, "Let us say $\t")
 	u := el.Editor.layout.units[0]
 	main, card := u.surfaces[0], u.surfaces[1]
 	for i, sg := range main.segs {
@@ -134,7 +134,7 @@ func TestAFormulasCardSitsUnderIt(t *testing.T) {
 // is first drawn, and both kept frame after frame.
 func TestFormulaHintsAreShapedOnce(t *testing.T) {
 	el := newElement(t)
-	typeText(el, "Let us say $")
+	typeText(el, "Let us say $\t")
 	var hint *ui.TextLayout
 	for _, sg := range el.Editor.layout.units[0].surfaces[0].segs {
 		if sg.inline != nil {
@@ -190,7 +190,7 @@ func TestMathAndInlineFormulaDialectPillsSwitchToTypst(t *testing.T) {
 	// Inline formula card: click TeX -> Typst pill inside open card.
 	iel := newElement(t)
 	typeText(iel, "Let ")
-	typeText(iel, "$")
+	typeText(iel, "$\t")
 	itt := ui.NewTester(iel.View, 900, 600)
 	itt.Advance(500 * time.Millisecond)
 	iu := iel.Editor.layout.units[0]

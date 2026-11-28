@@ -119,7 +119,12 @@ func (p *page) typeFast(s string) {
 	p.t.Helper()
 	for _, r := range s {
 		p.now = p.now.Add(100 * time.Millisecond)
-		if _, err := p.e.Do(1, vocab.Input{Intent: vocab.Type{Text: string(r)}, At: p.now}); err != nil {
+		var in vocab.Intent = vocab.Type{Text: string(r)}
+		if r == '\t' {
+			// A tab typed is the Tab key.
+			in = vocab.Leave{}
+		}
+		if _, err := p.e.Do(1, vocab.Input{Intent: in, At: p.now}); err != nil {
 			p.t.Fatal(err)
 		}
 	}
@@ -199,7 +204,7 @@ func TestAutocorrectSkipsNonProseAndIgnoredWords(t *testing.T) {
 
 	// Skip in inline formula ($...$).
 	p = checkingCorrect(t, true, map[string]string{"teh": "the"}, "teh")
-	p.typeFast("$teh $ ")
+	p.typeFast("$teh\t $ ")
 	p.want("page(paragraph(formula(teh ) ))")
 
 	// Ignored word stays uncorrected too: ignored once checked, the

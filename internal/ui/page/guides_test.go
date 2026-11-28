@@ -127,3 +127,38 @@ func TestIndentGuidesStandAtTheItemsEdge(t *testing.T) {
 		t.Fatalf("Shift+Tab's mark at %v (%v), want out in the indent before %v, keys ending at it", outdent.to, outdent.align, u.x)
 	}
 }
+
+// Tab's guide over "$" and its word stands along them, as tall as their
+// glyphs, naming the formula it makes; made, Tab's guide is the one out
+// of the formula.
+func TestAMakingGuideStandsAlongTheTextItTakes(t *testing.T) {
+	el := newElement(t)
+	typeText(el, "A line before.")
+	el.Editor.Do(vocab.Break{}, time.Unix(900, 0))
+	typeText(el, "Pay $x")
+	el.Editor.Do(vocab.Break{}, time.Unix(901, 0))
+	typeText(el, "A line after.")
+	for range len("A line after.") + 1 {
+		el.Editor.Do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, time.Unix(902, 0))
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(el.Theme.Surface.Page).Children(func() { el.View(c) })
+	}, 900, 360)
+	el.Focus()
+	tt.Frame()
+	tt.Advance(time.Second)
+	g := el.shownGuides()["core.leave"]
+	if g == nil || g.kind != spotMaking || g.label == "" {
+		t.Fatalf("Tab after \"$x\" shows as %+v", g)
+	}
+	shoot(t, tt, "making-guide")
+	caret, ok := el.Editor.layout.caretBox(el.Editor.Selection().Head, el.Editor.metrics)
+	if !ok || g.to.X >= caret.X || g.to.X+g.to.W < caret.X-1 || g.to.H > caret.H*1.5 {
+		t.Fatalf("the guide stands at %+v, the caret at %+v", g.to, caret)
+	}
+	el.Editor.Do(vocab.Leave{}, time.Unix(1000, 0))
+	tt.Frame()
+	if g := el.shownGuides()["core.leave"]; g != nil && g.kind == spotMaking {
+		t.Fatalf("once made, the guide still names it: %+v", g)
+	}
+}

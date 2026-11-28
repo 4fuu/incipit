@@ -43,9 +43,6 @@ var Manifest = policy.Manifest{
 		statistics.Policy},
 	Profile: profile.Profile,
 	Resolve: []policy.Order{
-		// "$" in an empty formula is its source or a math block, not its
-		// close.
-		policy.Over(formulas.Policy, navigation.Policy, vocab.RoleCloser),
 		// Return in a code block's closing fence leaves the block before
 		// the code's indents its new line.
 		policy.Over(notation.Policy, code.Policy, vocab.IntentBreak),

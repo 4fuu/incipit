@@ -47,6 +47,11 @@ func (p *page) do(in vocab.Intent) {
 func (p *page) typeText(s string) {
 	p.t.Helper()
 	for _, r := range s {
+		if r == '\t' {
+			// A tab typed is the Tab key.
+			p.do(vocab.Leave{})
+			continue
+		}
 		p.do(vocab.Type{Text: string(r)})
 	}
 }
@@ -103,7 +108,7 @@ func TestTypedMarkdownBecomesStructure(t *testing.T) {
 		{"a *b* c", "page(paragraph(a <b> c))"},
 		{"a **b** c", "page(paragraph(a <b> c))"},
 		{"x `y` z", "page(paragraph(x <y> z))"},
-		{"p $x$ q", "page(paragraph(p formula(x) q))"},
+		{"p $x\t$ q", "page(paragraph(p formula(x) q))"},
 	}
 	for _, c := range cases {
 		p := open(t)
@@ -135,7 +140,7 @@ func TestEnterOnAnEmptyLastLineLeavesTheBlock(t *testing.T) {
 		enters     int
 	}{
 		{"```go", "page(code(x\ny) paragraph(z))", 3},
-		{"$$", "page(math(x\ny) paragraph(z))", 2},
+		{"$$\t", "page(math(x\ny) paragraph(z))", 2},
 	} {
 		p := open(t)
 		p.typeText(c.open)
@@ -200,12 +205,12 @@ func TestEnterInAnEmptyBlockLeavesItsContainer(t *testing.T) {
 
 func TestLeaveAndReturnFromFormula(t *testing.T) {
 	p := open(t)
-	p.typeText("a $x")
+	p.typeText("a $x\t")
 	p.do(vocab.Leave{})
 	p.typeText("b")
 	p.want("page(paragraph(a formula(x)b))")
 	p = open(t)
-	p.typeText("a $x")
+	p.typeText("a $x\t")
 	p.do(vocab.Leave{})
 	p.do(vocab.Return{})
 	p.typeText("y")
@@ -232,17 +237,32 @@ func TestNoRuleIsShadowed(t *testing.T) {
 	}
 }
 
-// A formula's spelling opens and closes it, as a pair's closer closes the
-// pair: navigation steps over every Closer alike. In an empty formula the
-// "$" is the formulas policy's, not a close.
+// "$" is a dollar sign; Tab after it and its word makes them a formula,
+// and Tab after "$$" alone a math block. The formula's spelling closes it,
+// as a pair's closer closes the pair: navigation steps over every Closer
+// alike.
 func TestFormulaSpellingOpensAndCloses(t *testing.T) {
 	p := open(t)
 	p.typeText("a$x$b")
+	p.want("page(paragraph(a$x$b))")
+
+	p = open(t)
+	p.typeText("a$x\t$b")
 	p.want("page(paragraph(aformula(x)b))")
 
 	p = open(t)
+	p.typeText("$\tx")
+	p.want("page(paragraph(formula(x)))")
+
+	p = open(t)
 	p.typeText("$$")
+	p.want("page(paragraph($$))")
+	p.typeText("\t")
 	p.want("page(math())")
+
+	p = open(t)
+	p.typeText("a $$\t")
+	p.want("page(paragraph(a $formula()))")
 
 	p = open(t)
 	p.typeText("(x)")

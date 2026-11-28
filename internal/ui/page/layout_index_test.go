@@ -15,11 +15,11 @@ import (
 // not change keeps its index.
 func TestEveryStopIsFoundThroughItsUnit(t *testing.T) {
 	el := newElement(t)
-	typeText(el, "## Head $x+1$ and **b**")
+	typeText(el, "## Head $x+1\t$ and **b**")
 	el.Editor.Do(vocab.Break{}, time.Unix(100, 0))
 	pic := profile.Picture{Media: "m", Width: 400, Height: 300}
 	el.Editor.Do(profile.PlaceFigures{Pictures: []profile.Picture{pic, pic}}, time.Unix(200, 0))
-	typeText(el, "after $y$")
+	typeText(el, "after $y\t$")
 	pl := el.Editor.Relayout()
 
 	want := map[doc.Caret]place{}

@@ -301,7 +301,7 @@ func richPage(t *testing.T, reveal string) *page {
 	p.typeText("two")
 	p.do(vocab.Break{})
 	p.do(vocab.Break{})
-	p.typeText("f $x+1$ g")
+	p.typeText("f $x+1\t$ g")
 	return p
 }
 
@@ -412,7 +412,7 @@ func TestCaretMotionRetracesItsSteps(t *testing.T) {
 // in from before it, out after it.
 func TestMotionInsideACard(t *testing.T) {
 	p := open(t)
-	p.typeText("a $xy")
+	p.typeText("a $xy\t")
 	head := func() doc.Caret { v, _ := p.e.View(1); return v.Selection.Head }
 	formula := head().Pos.Node
 	p.do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward})

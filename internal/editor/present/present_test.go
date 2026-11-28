@@ -23,9 +23,13 @@ func TestStopsAreOrderedAndUnitsMemoised(t *testing.T) {
 	e := engine.New(snap, prog, engine.Options{})
 	e.OpenView(1)
 	now := time.Unix(1, 0)
-	for _, s := range []string{"a", "b", " ", "$", "x", "y"} {
+	for _, s := range []string{"a", "b", " ", "$", "\t", "x", "y"} {
 		now = now.Add(time.Second)
-		if _, err := e.Do(1, vocab.Input{Intent: vocab.Type{Text: s}, At: now}); err != nil {
+		in := vocab.Intent(vocab.Type{Text: s})
+		if s == "\t" {
+			in = vocab.Leave{}
+		}
+		if _, err := e.Do(1, vocab.Input{Intent: in, At: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,11 +67,14 @@ func TestAccessibilityTextAndStops(t *testing.T) {
 	e := engine.New(snap, prog, engine.Options{})
 	e.OpenView(1)
 	now := time.Unix(1, 0)
-	for _, s := range []string{"#", "#", " ", "T", "i", "t", "l", "e", "\n", "A", "😀", " ", "$", "x", "+", "1", "$"} {
+	for _, s := range []string{"#", "#", " ", "T", "i", "t", "l", "e", "\n", "A", "😀", " ", "$", "x", "+", "1", "\t", "$"} {
 		now = now.Add(time.Second)
 		in := vocab.Intent(vocab.Type{Text: s})
-		if s == "\n" {
+		switch s {
+		case "\n":
 			in = vocab.Break{}
+		case "\t":
+			in = vocab.Leave{}
 		}
 		if _, err := e.Do(1, vocab.Input{Intent: in, At: now}); err != nil {
 			t.Fatal(err)
@@ -171,7 +178,11 @@ func TestAccessibleOffsetsIndexMatchesScan(t *testing.T) {
 		}
 	}
 	do(vocab.Paste{Text: "# Tides 🌊 and **moons**\n\nSome **strong** and *em* text (pairs [nested]) `code` 中文English, 😀 done... #tag\n\n- item **one**\n- item `two` #moon\n\n> quoted *words*\n\n```\nfn main() {}\n```\n"})
-	for _, s := range []string{"a", " ", "$", "x", "^", "2", "$", " ", "b"} {
+	for _, s := range []string{"a", " ", "$", "x", "^", "2", "\t", "$", " ", "b"} {
+		if s == "\t" {
+			do(vocab.Leave{})
+			continue
+		}
 		do(vocab.Type{Text: s})
 	}
 	check := func(when string) {

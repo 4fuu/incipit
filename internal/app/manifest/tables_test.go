@@ -119,11 +119,12 @@ func TestTabWalksATablesCells(t *testing.T) {
 	p.want("page(table(row(cell(a) cell(b)) row(cell(c) cell(d))))")
 }
 
-// Tab in a formula in a cell leaves the formula before the cell.
+// Tab after "$x" in a cell makes the formula, not the next cell, and Tab
+// in the formula leaves it before the cell: the innermost scope answers.
 func TestTabLeavesAFormulaInACellFirst(t *testing.T) {
 	p := open(t)
 	p.do(profile.InsertTable{Rows: 1, Columns: 2})
-	p.typeText("$x")
+	p.typeText("$x\t")
 	p.do(vocab.Leave{})
 	if _, _, ok := vocab.Locate(p.e.Snapshot(), p.selection().Head.Pos.Node); !ok {
 		t.Fatalf("caret at %v, want it out of the formula in its cell", p.selection().Head.Pos)
@@ -329,7 +330,7 @@ func TestARangeAcrossCellsIsACellRange(t *testing.T) {
 
 	// A range into a formula's source takes the formula.
 	p = open(t)
-	p.typeText("a $xy$")
+	p.typeText("a $xy\t$")
 	formula := p.nodeOf(profile.Formula)
 	para := p.e.Snapshot().Root().Slot(0).Child(0).ID()
 	p.do(vocab.Place{Stop: doc.CaretAt(doc.Pos{Node: para})})

@@ -158,6 +158,14 @@
   "@formulaHint": {
     "description": "What an empty inline formula shows, in the line."
   },
+  "guidesFormula": "Formula",
+  "@guidesFormula": {
+    "description": "Beside the Tab key's cap over \"$\" and the word after it, in the text: what Tab makes of them."
+  },
+  "guidesMath": "Math block",
+  "@guidesMath": {
+    "description": "Beside the Tab key's cap over \"$$\" alone in a paragraph: what Tab makes of it."
+  },
   "fullWidth": "Full width",
   "@fullWidth": {
     "description": "A picture's width while resizing it to the page's whole width."
@@ -1494,7 +1502,7 @@
   "@policiesFormulas": {
     "description": "The name of a group of editor settings, in Settings."
   },
-  "policiesFormulasDescription": "$ writes a formula in the text; $ again at its end steps out, and $$ alone opens a math block.",
+  "policiesFormulasDescription": "$ is a dollar sign; Tab after $ and a word makes them a formula, and $ or Tab at its end steps out. Tab after $$ alone opens a math block.",
   "@policiesFormulasDescription": {
     "description": "What a group of editor settings does, under its name in Settings."
   },

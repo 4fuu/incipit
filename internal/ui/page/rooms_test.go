@@ -13,7 +13,7 @@ import (
 // jumping there.
 func TestARoomOpeningAfterRestSprings(t *testing.T) {
 	el := newElement(t)
-	typeText(el, "Let us say $x+1$ and more")
+	typeText(el, "Let us say $x+1\t$ and more")
 	tt := ui.NewTester(el.View, 900, 600)
 	tt.Advance(5 * time.Second)
 	if !el.roomsSettled {

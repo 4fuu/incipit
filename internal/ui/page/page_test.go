@@ -41,7 +41,12 @@ func newElementWith(t *testing.T, opts engine.Options) *Element {
 
 func typeText(el *Element, s string) {
 	for _, r := range s {
-		el.Editor.Do(vocab.Type{Text: string(r)}, time.Unix(int64(r), 0))
+		var in vocab.Intent = vocab.Type{Text: string(r)}
+		if r == '\t' {
+			// A tab typed is the Tab key.
+			in = vocab.Leave{}
+		}
+		el.Editor.Do(in, time.Unix(int64(r), 0))
 	}
 	el.relayout()
 }
@@ -80,7 +85,7 @@ func TestHitPlacesCaret(t *testing.T) {
 // does, and its card opens; a drag extends from the half it is on.
 func TestClickingAFormulaSelectsIt(t *testing.T) {
 	el := newElement(t)
-	typeText(el, "f $x+1$ g")
+	typeText(el, "f $x+1\t$ g")
 	el.Editor.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Forward}, time.Unix(400, 0))
 	pl := el.relayout()
 	s := pl.units[0].surfaces[0]

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
+	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 )
@@ -32,6 +33,13 @@ func TestInlineCodeKeepsTypedSyntaxAsTyped(t *testing.T) {
 			}
 		}
 	}
+	for _, typed := range []string{"$x\t", "$$\t"} {
+		p := inCode(t, "")
+		p.typeText(typed)
+		if holds(p, profile.Formula) || holds(p, profile.Math) {
+			t.Fatalf("Tab after %q in inline code should make no formula.", typed)
+		}
+	}
 	p := inCode(t, "")
 	p.typeText("```")
 	p.do(vocab.Break{})
@@ -40,9 +48,9 @@ func TestInlineCodeKeepsTypedSyntaxAsTyped(t *testing.T) {
 	}
 	p = inCode(t, "q ")
 	p.typeText("x`")
-	p.typeText(" $y")
+	p.typeText(" $y\t")
 	if !holds(p, profile.Formula) {
-		t.Fatal("Past the backtick that closes the code, a \"$\" should open a formula again.")
+		t.Fatal("Past the backtick that closes the code, Tab after \"$y\" should make a formula again.")
 	}
 }
 
@@ -86,4 +94,33 @@ func TestPastingIntoInlineCodeKeepsTheCode(t *testing.T) {
 	p = inCode(t, "q ")
 	p.do(vocab.Paste{Text: "it's -- $z"})
 	p.want("page(paragraph(q <it's -- $z>))")
+}
+
+// Tab's guide names the formula Tab would make over the text it makes it
+// of, and goes once the word is left or made.
+func TestTabsGuideNamesTheFormulaItMakes(t *testing.T) {
+	p := open(t)
+	p.typeText("a $x")
+	g, ok := makingGuide(p)
+	if !ok || g.Label != "guides.formula" || len(g.Covers) != 1 || g.At.Pos.Offset != 2 {
+		t.Fatalf("guides %+v, want Tab's naming the formula over \"$x\"", p.e.Decorations(1).Guides)
+	}
+	p.typeText(" ")
+	if _, ok := makingGuide(p); ok {
+		t.Fatal("Past the word, Tab should offer no formula.")
+	}
+	p = open(t)
+	p.typeText("$$")
+	if g, ok := makingGuide(p); !ok || g.Label != "guides.math" {
+		t.Fatalf("guides %+v, want Tab's naming the math block", p.e.Decorations(1).Guides)
+	}
+}
+
+func makingGuide(p *page) (present.Guide, bool) {
+	for _, g := range p.e.Decorations(1).Guides {
+		if g.Label != "" {
+			return g, true
+		}
+	}
+	return present.Guide{}, false
 }

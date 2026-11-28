@@ -102,7 +102,7 @@ func TestTypedMarkdownEqualsPasted(t *testing.T) {
 		},
 		{
 			name:  "inline marks and formula",
-			typed: []step{{text: "Say *em* and **bold** and `code` and ~strike~ and $x^2$."}},
+			typed: []step{{text: "Say *em* and **bold** and `code` and ~strike~ and $x^2"}, {intent: vocab.Leave{}}, {text: "$."}},
 			md:    "Say *em* and **bold** and `code` and ~strike~ and $x^2$.",
 		},
 		{
@@ -137,7 +137,7 @@ func TestTypedMarkdownEqualsPasted(t *testing.T) {
 		},
 		{
 			name:  "display math block",
-			typed: []step{{text: "$$E = mc^2"}},
+			typed: []step{{text: "$$"}, {intent: vocab.Leave{}}, {text: "E = mc^2"}},
 			md:    "$$\nE = mc^2\n$$",
 		},
 		{
