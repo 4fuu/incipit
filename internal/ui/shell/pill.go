@@ -97,9 +97,10 @@ func (s *State) horizonStats(c *ui.Context, semantic theme.Theme, r stageRect, w
 		unit = locales.UnitSheets(st.count)
 		s.field.stats.lastWords = st.words
 	}
-	row := ui.Row(c).Key("field-stats").Absolute().Top(0).Left(r.X+r.W+gap).Height(r.H).
+	// Lifted in its layout, and carried along with the pill by a translation.
+	row := ui.Row(c).Key("field-stats").Absolute().Top(-components.UIOpticalLift(s.Settings.UIFontSize)).Left(r.X+r.W+gap).Height(r.H).
 		MaxWidth(maxW).AlignItems(ui.Center).IgnoreInput(!s.queryWritten()).Clip().
-		Translate(0, r.Y-components.UIOpticalLift(s.Settings.UIFontSize))
+		Translate(0, r.Y)
 	// The place's actions open, they stand where the stats did.
 	acting := map[bool]float32{true: 1}[s.field.acting]
 	standing := map[bool]float32{true: 1}[s.actionsStand()]

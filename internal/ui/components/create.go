@@ -82,7 +82,7 @@ func (a CreateArea) View(c *ui.Context, semantic theme.Theme) ui.Element {
 			return
 		}
 		CenteredLabel(c, a.Text, theme.TextSmall, ink).MinWidth(0).
-			Opacity(labelReveal).Translate(a.LabelShift, -UIOpticalLift(scale))
+			Opacity(labelReveal).Translate(a.LabelShift, 0)
 	})
 	if area.Clicked() && a.Action != nil {
 		a.Action()
