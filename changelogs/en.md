@@ -1,3 +1,12 @@
+### 1.0.0-alpha.5
+
+A calmer Field, crisper motion, and an editor that types what you mean.
+
+- **A steadier Field:** The search field rests nearer the middle of the window, and the Field fills the room below it first instead of stacking sheets above. The layout now depends only on what it shows, so a new sheet that's deleted again puts everything back where it was. Pressing Return while results are still settling opens them right away.
+- **Crisp text while things move:** Text no longer shimmers as the search field grows and shrinks.
+- **Dollar signs stay dollar signs:** Typing $ now just types a dollar sign. To write a formula, type $ and its first word, then press Tab; the word becomes the formula, and $ or Tab at its end steps out as before. $$ alone followed by Tab opens a math block. While Tab would make a formula, a hint under the text shows it.
+- **Inline code keeps what you type:** Inside `code`, $, Markdown marks, smart punctuation and autocorrect no longer change your text, and pasting into code keeps it code.
+
 ### 1.0.0-alpha.4
 
 A quick fix for typing in search.
