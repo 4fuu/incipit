@@ -117,6 +117,30 @@ func TestTypedMarkdownBecomesStructure(t *testing.T) {
 	}
 }
 
+// A block prefix typed before a paragraph's text makes the paragraph that
+// block, a heading's hashes as a list's or a quote's sign; hashes a word
+// follows with no space are a tag, and stay one.
+func TestBlockPrefixesTypedBeforeText(t *testing.T) {
+	for _, c := range []struct{ typed, want string }{
+		{"# ", "page(heading(Hello))"},
+		{"### ", "page(heading(Hello))"},
+		{"- ", "page(list(item(Hello|)))"},
+		{"> ", "page(quote(paragraph(Hello)))"},
+		{"#", "page(paragraph(#Hello))"},
+	} {
+		p := open(t)
+		p.typeText("Hello")
+		for range len("Hello") {
+			p.do(left)
+		}
+		p.typeText(c.typed)
+		p.want(c.want)
+	}
+	p := open(t)
+	p.typeText("#tag and more")
+	p.want("page(paragraph(#tag and more))")
+}
+
 func TestFencesOnEnter(t *testing.T) {
 	p := open(t)
 	p.typeText("```go")

@@ -261,9 +261,11 @@ func analyzeBlocks(cfg blockConfig, mk *policy.FactKind[marker], fk *policy.Fact
 			for n < len(t) && t[n] == headingChar {
 				n++
 			}
-			// A heading's hashes end at a space or the text's end; one
-			// a letter follows starts a tag.
-			if n <= 6 && (n == len(t) || t[n] == ' ') {
+			// Whatever follows them, as a word written before the space
+			// is: the marker acts only on a space typed at its end, so
+			// "#tag" stays a tag and "# " before a paragraph's text makes
+			// it a heading.
+			if n <= 6 {
 				e.Fact(mk.Span(0, n, marker{Kind: markHeading, Level: n}))
 			}
 		case cfg.Quotes && t[0] == quoteChar:
