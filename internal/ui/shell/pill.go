@@ -39,8 +39,7 @@ const horizonSide = 140
 func (s *State) horizonView(c *ui.Context, semantic theme.Theme, r stageRect, rl ribbonLayout, w, k float32, animate bool) {
 	gap := 12 * k
 	// Pressed, Incipit's name goes home, as the field lane's Home does.
-	mark := ui.ButtonBase(c.Key("wordmark")).Absolute().Top(0).Right(w-r.X+gap).Height(r.H).
-		Translate(0, r.Y).
+	mark := ui.ButtonBase(c.Key("wordmark")).Absolute().Top(r.Y).Right(w - r.X + gap).Height(r.H).
 		AlignItems(ui.Center).FocusRing(false).KeepFocus().Label("Incipit")
 	components.Hint(c, semantic, mark, locales.Home(), s.binding(VerbHome), components.HintAbove)
 	if mark.Clicked() {
@@ -56,7 +55,7 @@ func (s *State) horizonView(c *ui.Context, semantic theme.Theme, r stageRect, rl
 	// the frame began: the pill, taking the keys, may change it.
 	// Carry the pill's vertical offset on an unclipped parent so each
 	// ribbon's Scale transition never scales the horizon translation.
-	ui.Box(c).Key("ribbons").Absolute().Left(0).Top(0).Translate(0, r.Y).Children(func() {
+	ui.Box(c).Key("ribbons").Absolute().Left(0).Top(r.Y).Children(func() {
 		for _, p := range rl.places {
 			s.ribbon(c, semantic, p, k, animate)
 		}
@@ -97,9 +96,8 @@ func (s *State) horizonStats(c *ui.Context, semantic theme.Theme, r stageRect, w
 		unit = locales.UnitSheets(st.count)
 		s.field.stats.lastWords = st.words
 	}
-	row := ui.Row(c).Key("field-stats").Absolute().Top(0).Left(r.X+r.W+gap).Height(r.H).
-		MaxWidth(maxW).AlignItems(ui.Center).IgnoreInput(!s.queryWritten()).Clip().
-		Translate(0, r.Y-components.UIOpticalLift(s.Settings.UIFontSize))
+	row := ui.Row(c).Key("field-stats").Absolute().Top(r.Y - components.UIOpticalLift(s.Settings.UIFontSize)).Left(r.X + r.W + gap).Height(r.H).
+		MaxWidth(maxW).AlignItems(ui.Center).IgnoreInput(!s.queryWritten()).Clip()
 	// The place's actions open, they stand where the stats did.
 	acting := map[bool]float32{true: 1}[s.field.acting]
 	standing := map[bool]float32{true: 1}[s.actionsStand()]
@@ -157,8 +155,7 @@ func (s *State) horizonStats(c *ui.Context, semantic theme.Theme, r stageRect, w
 const pillGap = 8
 
 func (s *State) pillView(c *ui.Context, semantic theme.Theme, r stageRect, acts []fieldAction, k float32, animate bool) {
-	pill := ui.Row(c).Key("pill").Absolute().Left(r.X).Top(0).Size(r.W, r.H).
-		Translate(0, r.Y).
+	pill := ui.Row(c).Key("pill").Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).
 		Radius(r.H / 2).Background(semantic.Surface.Page).
 		PaddingStart(r.H * 0.4).Gap(pillGap * k).AlignItems(ui.Center).
 		Cursor(ui.CursorText).Role(ui.RoleSearch).Label(locales.Search())

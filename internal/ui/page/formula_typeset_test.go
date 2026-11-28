@@ -17,9 +17,9 @@ func TestFormulaMovesAsOneBoxAtFractionalOrigins(t *testing.T) {
 		tester := ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Fill().Background(ui.RGB(0, 0, 0)).Draw(func(p *ui.Painter, _ ui.Rect) {
 				inks := formulaInks{Text: ui.RGB(220, 220, 220)}
-				drawFormula(p, box, ui.Point{X: 24 + dx, Y: 48}, inks)
+				drawFormula(p, box, ui.Point{X: 24 + dx, Y: 48}, inks, true)
 				p.Transform(ui.Translation(dx, 0), 0, 0, func() {
-					drawFormula(p, box, ui.Point{X: 324, Y: 48}, inks)
+					drawFormula(p, box, ui.Point{X: 324, Y: 48}, inks, true)
 				})
 			})
 		}, 600, 80)
@@ -111,7 +111,7 @@ func TestFormulaSharesBakedPathsAndUpdatesInkColor(t *testing.T) {
 	renderWithInk := func(ink ui.Color) (hasRed, hasGreen int) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Fill().Background(ui.RGB(0, 0, 0)).Draw(func(p *ui.Painter, _ ui.Rect) {
-				drawFormula(p, boxA, ui.Point{X: 20, Y: 40}, formulaInks{Text: ink})
+				drawFormula(p, boxA, ui.Point{X: 20, Y: 40}, formulaInks{Text: ink}, false)
 			})
 		}, 160, 80)
 		tt.Frame()

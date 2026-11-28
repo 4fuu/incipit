@@ -135,7 +135,7 @@ func BenchmarkDrawFormula(b *testing.B) {
 		dy := float32(idx)
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) {
 			for i, box := range boxes {
-				drawFormula(p, box, ui.Point{X: 24, Y: 60 + float32(i)*80 + dy}, ink)
+				drawFormula(p, box, ui.Point{X: 24, Y: 60 + float32(i)*80 + dy}, ink, false)
 			}
 		})
 	}, 600, 420)

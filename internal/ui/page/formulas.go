@@ -242,10 +242,10 @@ func (el *Element) paintInline(p *ui.Painter, sg seg, o ui.Rect) {
 			lay = ui.ShapeRichTextWith([]ui.Span{face}, ui.Font{Family: face.Font, Size: face.Size, Italic: true}, ui.TextShape{})
 		}
 		w, h := lay.Size()
-		paintText(p, lay, cx-w/2, base-h*0.78, el.hintInk(sg.text, sg.open, lk.hint))
+		paintText(p, lay, cx-w/2, base-h*0.78, el.hintInk(sg.text, sg.open, lk.hint), el.textMoving)
 	}
 	if d := lk.drawn; lk.ink > 0.001 && d.box != nil {
-		drawFormula(p, d.box, ui.Point{X: cx - (d.to-d.from)/2 - d.from, Y: base}, el.inks(lk.ink))
+		drawFormula(p, d.box, ui.Point{X: cx - (d.to-d.from)/2 - d.from, Y: base}, el.inks(lk.ink), el.textMoving)
 	}
 }
 
@@ -273,14 +273,14 @@ func (el *Element) paintMath(p *ui.Painter, u *unitLayout, ux, uy float32) float
 		}
 		lay := ml.hint
 		w, h := lay.Size()
-		paintText(p, lay, ux+(m.Width-u.x-w)/2, uy+(ml.h-h)/2, el.hintInk(u.pres.Node.Text(), heldMath(u), lk.hint))
+		paintText(p, lay, ux+(m.Width-u.x-w)/2, uy+(ml.h-h)/2, el.hintInk(u.pres.Node.Text(), heldMath(u), lk.hint), el.textMoving)
 	}
 	d := lk.drawn
 	if lk.ink <= 0.001 || d.box == nil {
 		return a
 	}
 	pad := (ml.h - d.ascent - d.descent) / 2
-	drawFormula(p, d.box, ui.Point{X: ux, Y: uy + pad + d.ascent}, el.inks(lk.ink))
+	drawFormula(p, d.box, ui.Point{X: ux, Y: uy + pad + d.ascent}, el.inks(lk.ink), el.textMoving)
 	return a
 }
 
@@ -360,7 +360,7 @@ func (el *Element) paintDialectPill(p *ui.Painter, rect ui.Rect, key controlKey,
 	p.Fill(rect, bg, radius)
 	components.PaintRing(p, rect, radius, 0, border)
 	lay, lw, lh := el.dialectPillLayout(dialect)
-	paintText(p, lay, rect.X+(rect.W-lw)/2, rect.Y+(rect.H-lh)/2, ink)
+	paintText(p, lay, rect.X+(rect.W-lw)/2, rect.Y+(rect.H-lh)/2, ink, el.textMoving)
 }
 
 type clickControlDrag struct {
@@ -370,9 +370,9 @@ type clickControlDrag struct {
 	action func(at time.Time)
 }
 
-func (d *clickControlDrag) key() controlKey                 { return d.id }
+func (d *clickControlDrag) key() controlKey                { return d.id }
 func (d *clickControlDrag) move(x, y float32, _ time.Time) { d.last = ui.Point{X: x, Y: y} }
-func (d *clickControlDrag) cursor() ui.Cursor               { return ui.CursorPointer }
+func (d *clickControlDrag) cursor() ui.Cursor              { return ui.CursorPointer }
 func (d *clickControlDrag) finish(canceled bool, at time.Time) {
 	if !canceled && contains(d.rect, d.last.X, d.last.Y) && d.action != nil {
 		d.action(at)
