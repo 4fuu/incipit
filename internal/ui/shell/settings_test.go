@@ -531,3 +531,41 @@ func TestTheSettingsCannotBeListed(t *testing.T) {
 		t.Fatal("A press on the dimmed switch should list nothing.")
 	}
 }
+
+// A ribbon's × pressed while the pill still glides from the change before,
+// the pointer held still as it goes, takes the ribbon away: the press is
+// the pointer's, wherever the ribbon has gone by its release.
+func TestARibbonPressedAsItGlidesIsTaken(t *testing.T) {
+	state, _, tester := settingsState(t)
+	if err := tester.Click("Show settings"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+	if err := tester.Click("Keymap"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+	if err := tester.Click("Remove Keymap"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(16 * time.Millisecond)
+	tester.Frame()
+	r, ok := tester.Find("Remove Settings")
+	if !ok {
+		t.Fatal("no × on the settings' ribbon")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tester.Press(x, y)
+	for range 5 {
+		tester.Advance(16 * time.Millisecond)
+		tester.Frame()
+	}
+	if moved, _ := tester.Find("Remove Settings"); moved == r {
+		t.Fatal("the ribbon should still be gliding while it is pressed")
+	}
+	tester.Release(x, y)
+	settle(tester)
+	if state.InSettings() {
+		t.Fatalf("one press on the × should take the settings away: %v", state.field.conditions)
+	}
+}
