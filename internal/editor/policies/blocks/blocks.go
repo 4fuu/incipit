@@ -5,6 +5,7 @@
 package blocks
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
@@ -115,8 +116,13 @@ func retype(c *policy.Ctx, in profile.Retype, _ policy.At[doc.SlotRef]) policy.R
 }
 
 // wrapQuote wraps the blocks the selection touches in a quote, lifted to
-// what the container holds.
-func wrapQuote(c *policy.Ctx, _ profile.WrapQuote, _ policy.At[doc.SlotRef]) policy.Result {
+// what the container holds; where every one is in a quote already, as
+// retype makes a kind plain again, it lifts them out of their nearest
+// quote instead: one level, the rest of the quote standing around them.
+func wrapQuote(c *policy.Ctx, in profile.WrapQuote, _ policy.At[doc.SlotRef]) policy.Result {
+	if quoted(c, in) {
+		return unquote(c)
+	}
 	blocks := c.Span().Blocks
 	ids := make([]doc.ID, len(blocks))
 	for i, b := range blocks {
@@ -127,6 +133,40 @@ func wrapQuote(c *policy.Ctx, _ profile.WrapQuote, _ policy.At[doc.SlotRef]) pol
 		return policy.Swallow
 	}
 	return policy.Do(vocab.Wrap(run, profile.Quote, doc.Attrs{}))
+}
+
+// unquote lifts what of each quote the selection touches out of it: of
+// the blocks it touches, each nearest quote's own block holding one, as a
+// list holding an item, in reading order.
+func unquote(c *policy.Ctx) policy.Result {
+	r := c.Doc()
+	var ids []doc.ID
+	for _, b := range c.Span().Blocks {
+		for id := b.ID(); ; {
+			parent, _, ok := r.Parent(id)
+			if !ok {
+				break
+			}
+			if pn, _ := r.Node(parent); pn.Kind() == profile.Quote {
+				if n, _ := r.Node(id); vocab.Accepts(r, parent, n.Kind()) && !slices.Contains(ids, id) {
+					ids = append(ids, id)
+				}
+				break
+			}
+			id = parent
+		}
+	}
+	if len(ids) == 0 {
+		return policy.Swallow
+	}
+	return policy.Do(func(tx *doc.Tx) error {
+		for _, id := range ids {
+			if err := vocab.Lift(id)(tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // nest steps the selection one level: in source text its lines'

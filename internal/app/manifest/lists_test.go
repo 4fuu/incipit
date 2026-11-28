@@ -163,9 +163,7 @@ func TestOutdentLeavesAQuote(t *testing.T) {
 	p.want("page(quote(paragraph(a)) paragraph(b) quote(paragraph(c)))")
 
 	p = open(t)
-	p.typeText("a")
-	p.do(profile.WrapQuote{})
-	p.do(profile.WrapQuote{})
+	p.typeText("> > a")
 	p.want("page(quote(quote(paragraph(a))))")
 	p.do(outdent)
 	p.want("page(quote(paragraph(a)))")
@@ -176,6 +174,51 @@ func TestOutdentLeavesAQuote(t *testing.T) {
 	p.typeText("> - a")
 	p.do(outdent)
 	p.want("page(quote(paragraph(a)))")
+}
+
+// Quote is on where every block the selection touches is quoted, and
+// pressed there it lifts them out of their nearest quote, one level, the
+// rest of the quote standing around them, as a kind pressed again makes
+// its blocks plain.
+func TestQuoteTogglesOffOneLevel(t *testing.T) {
+	p := open(t)
+	p.typeText("a")
+	p.do(profile.WrapQuote{})
+	p.want("page(quote(paragraph(a)))")
+	p.do(profile.WrapQuote{})
+	p.want("page(paragraph(a))")
+
+	p = open(t)
+	p.typeText("> > a")
+	p.do(profile.WrapQuote{})
+	p.want("page(quote(paragraph(a)))")
+
+	p = open(t)
+	p.typeText("> a")
+	p.do(vocab.Break{})
+	p.typeText("b")
+	p.do(vocab.Break{})
+	p.typeText("c")
+	b := p.e.Snapshot().Root().Slot(0).Child(0).Slot(0).Child(1).ID()
+	p.do(vocab.Place{Stop: doc.CaretAt(doc.At(doc.SlotRef{Node: b}, 1))})
+	p.do(profile.WrapQuote{})
+	p.want("page(quote(paragraph(a)) paragraph(b) quote(paragraph(c)))")
+
+	p = open(t)
+	p.typeText("> - a")
+	p.do(profile.WrapQuote{})
+	p.want("page(list(item(a|)))")
+
+	// Some blocks quoted and some not: Quote is off, and wraps them all.
+	p = open(t)
+	p.typeText("> a")
+	p.do(vocab.Break{})
+	p.do(vocab.Break{})
+	p.typeText("b")
+	p.do(vocab.SelectScope{})
+	p.do(vocab.SelectScope{})
+	p.do(profile.WrapQuote{})
+	p.want("page(quote(quote(paragraph(a)) paragraph(b)))")
 }
 
 func guideFor(p *page, cmd vocab.CommandID) (present.Guide, bool) {
