@@ -225,12 +225,17 @@ type settingsCategoryCard struct {
 	sections        []SettingsSection
 }
 
+// categorySectionsShown is how many sections a category's block lists
+// before the row that opens the rest: enough to say what it holds, few
+// enough that a long category does not stand over the field.
+const categorySectionsShown = 6
+
 func (sc settingsCategoryCard) shape(_ *State, _ *ui.Context, m blockMetrics) shape {
 	rows := make([]row, len(sc.sections))
 	for i, sec := range sc.sections {
 		rows[i] = row{setting: &sc.sections[i], h: sectionRowHeight(sec, m)}
 	}
-	return stack(rows, m)
+	return stackUpTo(rows, categorySectionsShown, m)
 }
 
 // sectionRowHeight is how tall a section's row stands: its title, and its

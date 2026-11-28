@@ -292,12 +292,16 @@ func (s *State) cardView(c *ui.Context, semantic theme.Theme, fr stageFrame, cd 
 // stack lays rows out in one column under a head, as tall as its half of
 // the field holds; what is left out is counted, and a row saying so ends
 // the column.
-func stack(rows []row, m blockMetrics) shape {
+func stack(rows []row, m blockMetrics) shape { return stackUpTo(rows, len(rows), m) }
+
+// stackUpTo stacks rows as stack does, at most shown of them before the
+// row saying how many more there are.
+func stackUpTo(rows []row, shown int, m blockMetrics) shape {
 	var sh shape
 	var col []row
 	colH := float32(0)
 	for i, r := range rows {
-		if len(col) > 0 && colH+m.rowGap+r.h > m.tall {
+		if len(col) > 0 && (i >= shown || colH+m.rowGap+r.h > m.tall) {
 			for _, rest := range rows[i:] {
 				if !rest.create {
 					sh.more++
