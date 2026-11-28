@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
+	"github.com/caelyreth/incipit/internal/app/phrases"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/present"
@@ -29,6 +30,8 @@ const (
 type guideShown struct {
 	kind spotKind
 	keys []string
+	// label is what a command makes of the text it marks, in words.
+	label string
 	// at is the place it marks, and align, for an opening, where its keys
 	// stand at it.
 	at    doc.Caret
@@ -80,7 +83,15 @@ func (el *Element) stepGuides(pl *pageLayout, show bool) {
 		}
 		to, kind, head, from := ui.Rect{}, spotRange, float32(0), ui.Rect{}
 		align := ui.Start
-		if len(g.Covers) > 0 {
+		if g.Label != "" {
+			// Along the text it makes something of, its glyphs' height.
+			var run, glyphs ui.Rect
+			if run, _, ok = pl.span(g.Covers); ok {
+				glyphs, _, _, ok = el.guideSpot(pl, g.At)
+			}
+			to = ui.Rect{X: run.X, Y: glyphs.Y, W: run.W, H: glyphs.H}
+			kind, from = spotMaking, to
+		} else if len(g.Covers) > 0 {
 			to, head, ok = pl.span(g.Covers)
 			from = to
 			if sel, _, ok := pl.span(selectionCovers(el.Editor.deco.Paints)); ok {
@@ -130,6 +141,10 @@ func (el *Element) stepGuides(pl *pageLayout, show bool) {
 			}
 		}
 		t.keys = keymap.Keycaps(chord, keymap.PlatformCurrent)
+		t.label = ""
+		if g.Label != "" {
+			t.label = phrases.Text(g.Label)
+		}
 		t.to, t.head, t.offered = to, head, true
 		t.at, t.align = g.At, align
 	}
@@ -144,9 +159,10 @@ func (el *Element) stepGuides(pl *pageLayout, show bool) {
 			delete(shown, id)
 			continue
 		}
-		if !t.offered && !t.fading && t.kind != spotRange && t.at == head {
-			// The caret came where it pointed: it is done there, gone
-			// before the caret, and what moves in, stands.
+		if !t.offered && !t.fading && (t.kind == spotMaking || t.kind != spotRange && t.at == head) {
+			// The caret came where it pointed, or what it would make was
+			// made or left: it is done there, gone at once, and what
+			// moves in, stands.
 			el.springs.jump(key, 0)
 		}
 		t.fading = !t.offered
@@ -212,7 +228,11 @@ func selectionCovers(paints []present.Paint) []present.Cover {
 //     text would start;
 //   - over a range, a bracket in the margin beside the rows it covers,
 //     never in the column, so it cannot read as a selection
-//     (paintBracket).
+//     (paintBracket);
+//   - along text a command makes something of, a hairline under its
+//     glyphs, and the keys hanging from its start, what it makes after
+//     them in words, below, clear of the line just read, or above where
+//     the view ends.
 //
 // Every mark is in the hint's ink.
 func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
@@ -251,6 +271,16 @@ func (el *Element) paintGuides(p *ui.Painter, view ui.Rect, ox, oy float32) {
 		_, width := style.Widths(t.keys)
 		var left, top float32
 		switch t.kind {
+		case spotMaking:
+			p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H, W: r.W, H: 1}, mark, 0)
+			width = style.CaptionedWidth(t.keys, t.label)
+			left, top = r.X, r.Y+r.H+3
+			if top+style.Height > view.Y+view.H {
+				top = r.Y - style.Height - 3
+			}
+			left = max(min(left, view.X+view.W-width-2), view.X)
+			style.PaintCaptioned(p, t.keys, t.label, left, max(top, view.Y), alpha)
+			continue
 		case spotObject:
 			components.PaintRing(p, r, outlineRadius(el.Editor.metrics, r), 0, mark)
 			left, top = r.X+r.W/2-width/2, r.Y-style.Height-2

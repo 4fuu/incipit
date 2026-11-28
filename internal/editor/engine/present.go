@@ -102,6 +102,14 @@ func (e *Engine) guides(viewID uint64, v *policy.View, pres []*present.Presentat
 		if err != nil || !res.preview.Available || to.IsCollapsed() != point {
 			continue
 		}
+		if m := res.preview.Makes; m != nil && point {
+			// What the command makes, named over the text it makes it of.
+			out = append(out, present.Guide{Command: g.Command, At: m.From, Covers: present.Covers(e.snap, pres, m.From, m.To), Label: m.Label})
+			if cmd.Key != "" {
+				claimedKey[cmd.Key] = true
+			}
+			continue
+		}
 		if point && len(res.preview.Steps) > 0 && res.snap != nil && look != nil {
 			curIndent, ok1 := containerIndent(look, e.snap, v.Selection.Head.Pos.Node)
 			nextIndent, ok2 := containerIndent(look, res.snap, to.Head.Pos.Node)

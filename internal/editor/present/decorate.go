@@ -67,14 +67,16 @@ type Decorations struct {
 // Guide is a key hint: the command whose key shows, and where it would
 // take the selection: the caret it shows at; for a command that indents
 // or outdents the unit, the unit's start and the levels it shifts by; an
-// object unit it appends past when landing in a new unit; or, for a
-// command that would select a range, what the range covers.
+// object unit it appends past when landing in a new unit; for a command
+// that would select a range, what the range covers; or, for one that
+// makes something of text, the text and Label, what it makes, a text key.
 type Guide struct {
 	Command vocab.CommandID
 	At      doc.Caret
 	Shift   int
 	After   doc.ID
 	Covers  []Cover
+	Label   string
 }
 
 // Decorate computes a view's decorations over its units' presentations,

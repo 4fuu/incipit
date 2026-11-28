@@ -88,6 +88,28 @@ func (k Keycap) Widths(keys []string) ([]float32, float32) {
 	return widths, total
 }
 
+// CaptionedWidth is the width of keys' caps with caption after them.
+func (k Keycap) CaptionedWidth(keys []string, caption string) float32 {
+	_, width := k.Widths(keys)
+	if caption == "" {
+		return width
+	}
+	w, _ := k.glyphs(caption).Size()
+	return width + 2*k.Gap + w
+}
+
+// PaintCaptioned draws keys as Paint does, caption after them in their
+// ink, on their line.
+func (k Keycap) PaintCaptioned(p *ui.Painter, keys []string, caption string, left, top, alpha float32) {
+	k.Paint(p, keys, left, top, alpha)
+	if caption == "" {
+		return
+	}
+	_, width := k.Widths(keys)
+	line := k.Text.LineHeight(k.scale)
+	p.TextLayout(k.glyphs(caption), left+width+2*k.Gap, top+(k.Height-line)/2-k.Lift(), k.Ink.Alpha(alpha))
+}
+
 // Paint draws keys as a run of caps from left, their tops at top, faded by
 // alpha.
 func (k Keycap) Paint(p *ui.Painter, keys []string, left, top, alpha float32) {

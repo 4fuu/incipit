@@ -214,6 +214,9 @@ const (
 	// spotRange is a range of the page: the rows what it covers stands
 	// in (span).
 	spotRange
+	// spotMaking is text a command makes something of, along its glyphs:
+	// as tall as its first line's, as wide as it runs.
+	spotMaking
 )
 
 // span is where the rows covers paint stand, in page coordinates: across

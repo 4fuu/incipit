@@ -232,13 +232,14 @@ func (e *Engine) Last() *Published {
 }
 
 // Outcome is a preview: whether the intent is available, where the caret
-// would land, and the edits.
+// would land, the edits and what they make.
 type Outcome struct {
 	Available bool
 	Rule      string
 	Selection doc.Selection
 	Steps     []*doc.Step
 	Records   []doc.Record
+	Makes     *policy.Making
 	Trace     *policy.Trace
 }
 
@@ -442,7 +443,7 @@ func (e *Engine) process(viewID uint64, in vocab.Input, commit bool) (result pro
 		return processed{preview: Outcome{
 			Available: out.Available() && (changed || view.Selection != before || plan != nil || res.History == nil),
 			Rule:      out.Rule, Selection: view.Selection, Steps: allSteps,
-			Records: slices.Clone(tx.Journal().Records), Trace: trace,
+			Records: slices.Clone(tx.Journal().Records), Makes: res.Makes, Trace: trace,
 		}, snap: next}, nil
 	}
 	if view.Selection != before {

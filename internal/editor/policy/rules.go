@@ -211,8 +211,18 @@ type Result struct {
 	GoalX *float64
 	// KeepGoal keeps the remembered horizontal position.
 	KeepGoal bool
+	// Makes, when set, is what the edits make of the text they replace,
+	// which a guide to the result's command names over that text.
+	Makes *Making
 
 	pass bool
+}
+
+// Making is what a result makes, Label a text key, of the text from From
+// to To.
+type Making struct {
+	From, To doc.Caret
+	Label    string
 }
 
 // Empty reports whether the result does nothing.
