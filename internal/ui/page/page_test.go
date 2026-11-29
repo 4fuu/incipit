@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/caelyreth/incipit/internal/app/manifest"
 	"github.com/caelyreth/incipit/internal/editor/doc"
@@ -226,6 +227,63 @@ func TestCompositionIsMarked(t *testing.T) {
 	}
 	if got := pageText(el); got != "a にほ b" {
 		t.Fatalf("committed %q", got)
+	}
+}
+
+// An input method composing after "*" commits into the emphasis it makes:
+// the shown text stays whole characters at every step, the preedit stands
+// where its text goes, inside the closing spelling, and a commit ends the
+// composition whichever rule answers its typing.
+func TestCompositionAfterAnEmphasisSpelling(t *testing.T) {
+	el := newElement(t)
+	typeText(el, "放 ")
+	shown := func() string {
+		var all string
+		for _, u := range el.Editor.layout.units {
+			for _, s := range u.surfaces {
+				all += s.text
+			}
+		}
+		return all
+	}
+	step := func(want string) {
+		t.Helper()
+		el.relayout()
+		if got := shown(); got != want || !utf8.ValidString(got) {
+			t.Fatalf("shown %q, want %q", got, want)
+		}
+	}
+	el.client.ReplaceText(nil, "*")
+	el.client.SetMarkedText(nil, "nei", ui16(3))
+	step("放 *nei")
+	el.client.ReplaceText(nil, "内")
+	if _, ok := el.client.MarkedRange(); ok {
+		t.Fatal("still marked after the commit")
+	}
+	step("放 *内*")
+	el.client.SetMarkedText(nil, "cun", ui16(3))
+	step("放 *内cun*")
+	el.client.ReplaceText(nil, "存")
+	step("放 *内存*")
+}
+
+// A composition the typing does not end stands where it stood in the text
+// as a rewrite takes a spelling out from before it, never inside a
+// character.
+func TestACompositionFollowsTheTextUnderIt(t *testing.T) {
+	el := newElement(t)
+	typeText(el, "放 *")
+	el.Editor.Do(vocab.Compose{Preedit: "nei", Selected: [2]int{3, 3}}, time.Unix(500, 0))
+	el.Editor.Do(vocab.Type{Text: "内"}, time.Unix(501, 0))
+	el.relayout()
+	comp := el.Editor.deco.Composition
+	if comp == nil {
+		return
+	}
+	n, _ := el.Editor.Engine.Snapshot().Node(comp.At.Node)
+	text := n.Slot(comp.At.Slot).Content().FlatRange(0, n.Slot(comp.At.Slot).Content().Len())
+	if comp.At.Offset > len(text) || !utf8.ValidString(text[:comp.At.Offset]) {
+		t.Fatalf("the composition stands at byte %d of %q", comp.At.Offset, text)
 	}
 }
 

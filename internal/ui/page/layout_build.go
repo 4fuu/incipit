@@ -531,13 +531,18 @@ func (lc *layoutCache) laySurface(index int, s present.Surface, p *present.Prese
 		style := th.Resolve(it.Groups)
 		switch it.Kind {
 		case present.TextRun:
-			if compAt >= it.From && compAt < it.To {
+			// A composition at a run's end stands with it, before what
+			// follows, as a mark's closing spelling: what it commits joins
+			// the text before it.
+			if compAt >= it.From && compAt <= it.To {
 				cut := compAt - it.From
 				if cut > 0 {
 					add(seg{kind: segText, from: it.From, to: compAt, text: it.Text[:cut]}, span(it.Text[:cut], style, m), style, it.Groups)
 				}
 				addComp(it.Groups)
-				add(seg{kind: segText, from: it.From + cut, to: it.To, text: it.Text[cut:]}, span(it.Text[cut:], style, m), style, it.Groups)
+				if cut < len(it.Text) {
+					add(seg{kind: segText, from: it.From + cut, to: it.To, text: it.Text[cut:]}, span(it.Text[cut:], style, m), style, it.Groups)
+				}
 				continue
 			}
 			if suggAt >= it.From && suggAt < it.To {

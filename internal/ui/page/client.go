@@ -96,6 +96,9 @@ func (c *client) ReplaceText(r *ui.TextInputRange, text string) {
 	}
 	switch {
 	case composing:
+		// The input method commits: its composition ends, and what it
+		// commits is typed, whichever rule answers the typing.
+		ed.Do(vocab.CancelComposition{}, ed.now())
 		ed.Do(vocab.Type{Text: text}, ed.now())
 	case text == "\n":
 		ed.Do(vocab.Break{}, ed.now())
@@ -126,7 +129,9 @@ func (c *client) SetMarkedText(r *ui.TextInputRange, text string, sel ui.TextInp
 func (c *client) UnmarkText() {
 	ed := c.el.Editor
 	if comp := ed.deco.Composition; comp != nil {
-		ed.Do(vocab.Type{Text: comp.Text}, ed.now())
+		text := comp.Text
+		ed.Do(vocab.CancelComposition{}, ed.now())
+		ed.Do(vocab.Type{Text: text}, ed.now())
 		ed.Relayout()
 	}
 }
