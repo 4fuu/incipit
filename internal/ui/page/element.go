@@ -164,7 +164,10 @@ type Element struct {
 	// which the display's refresh may set earlier than the clock reads:
 	// what moves with the scroll is aimed and stepped at it alone, so a
 	// glide never starts after the time it is next stepped at.
-	frameNow    time.Time
+	frameNow time.Time
+	// viewMoving is whether the page's offset still moves (stepViewport),
+	// which the caret drawn over the page moves with.
+	viewMoving  bool
 	animate     bool
 	roomsMoving bool
 	// roomsSettled is whether every room of roomsOf stood still after the

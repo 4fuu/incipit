@@ -35,7 +35,7 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 		p.AnimationFrame()
 	}
 	el.previewGesture(pl)
-	if el.stepViewport(now, animate) {
+	if el.viewMoving = el.stepViewport(now, animate); el.viewMoving {
 		p.AnimationFrame()
 	}
 	// The page laid out near the view, scrolled toward a sketch's band, is
@@ -203,7 +203,10 @@ func (el *Element) paintCaretInView(p *ui.Painter, r ui.Rect, focused bool) {
 		return
 	}
 	now, animate := p.Now(), !p.Preferences().ReduceMotion
-	if el.stepCaret(ed.layout, now, animate) {
+	// The caret is drawn over the page at the page's offset: it is drawn
+	// again as long as either moves, or it stays where the page was as
+	// the page's glide runs on after the caret's ends.
+	if el.stepCaret(ed.layout, now, animate) || el.viewMoving {
 		p.AnimationFrame()
 	}
 	sel := el.shownSelection()
