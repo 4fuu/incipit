@@ -1,0 +1,318 @@
+package plugins
+
+import (
+	"archive/zip"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/caelyreth/incipit/internal/app/jsplugin"
+)
+
+const (
+	manifestName = "plugin.json"
+	configName   = "config.json"
+	stateName    = "state.json"
+)
+
+var pluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+type storedState struct {
+	Enabled  map[string]bool `json:"enabled,omitempty"`
+	Verified map[string]bool `json:"verified,omitempty"`
+}
+
+func validID(id string) bool {
+	return pluginIDPattern.MatchString(id)
+}
+
+func (s *ServiceImpl) pluginDir(id string) string {
+	return filepath.Join(s.root, id)
+}
+
+func readConfig(path string) (Config, error) {
+	var cfg Config
+	if err := readJSON(path, &cfg); err != nil {
+		return Config{}, fmt.Errorf("plugins: reading config: %w", err)
+	}
+	return cfg, nil
+}
+
+func readState(path string) (storedState, error) {
+	var state storedState
+	if err := readJSON(path, &state); err != nil {
+		return storedState{}, fmt.Errorf("plugins: reading state: %w", err)
+	}
+	if state.Enabled == nil {
+		state.Enabled = make(map[string]bool)
+	}
+	if state.Verified == nil {
+		state.Verified = make(map[string]bool)
+	}
+	return state, nil
+}
+
+func readJSON(path string, dst any) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, dst); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+func writeJSON(path string, src any) error {
+	data, err := json.MarshalIndent(src, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+func (s *ServiceImpl) saveStateLocked() error {
+	enabled := make(map[string]bool, len(s.enabled))
+	for id, on := range s.enabled {
+		if on {
+			enabled[id] = true
+		}
+	}
+	verified := make(map[string]bool, len(s.verifiedIDs))
+	for id, ok := range s.verifiedIDs {
+		if ok {
+			verified[id] = true
+		}
+	}
+	if err := writeJSON(filepath.Join(s.root, stateName), storedState{Enabled: enabled, Verified: verified}); err != nil {
+		return fmt.Errorf("plugins: writing state: %w", err)
+	}
+	return nil
+}
+
+func (s *ServiceImpl) scan() error {
+	entries, err := os.ReadDir(s.root)
+	if err != nil {
+		return fmt.Errorf("plugins: reading store: %w", err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || !validID(entry.Name()) {
+			continue
+		}
+		dir := filepath.Join(s.root, entry.Name())
+		manifest, err := readManifest(dir)
+		if err != nil || manifest.ID != entry.Name() {
+			continue
+		}
+		s.installed[manifest.ID] = Installed{Manifest: manifest, Dir: dir}
+	}
+	return nil
+}
+
+func readManifest(dir string) (Manifest, error) {
+	data, err := os.ReadFile(filepath.Join(dir, manifestName))
+	if err != nil {
+		return Manifest{}, err
+	}
+	var manifest Manifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return Manifest{}, fmt.Errorf("%s: %w", manifestName, err)
+	}
+	if err := validateManifest(dir, manifest); err != nil {
+		return Manifest{}, err
+	}
+	return manifest, nil
+}
+
+func validateManifest(dir string, manifest Manifest) error {
+	if !validID(manifest.ID) {
+		return fmt.Errorf("%s: invalid plugin id %q", manifestName, manifest.ID)
+	}
+	if manifest.API != jsplugin.API {
+		return fmt.Errorf("%s: plugin API %d, host supports %d", manifestName, manifest.API, jsplugin.API)
+	}
+	entry, err := containedPath(dir, manifest.Entry)
+	if err != nil {
+		return fmt.Errorf("%s: entry: %w", manifestName, err)
+	}
+	info, err := os.Stat(entry)
+	if err != nil {
+		return fmt.Errorf("%s: entry %q: %w", manifestName, manifest.Entry, err)
+	}
+	if info.IsDir() {
+		return fmt.Errorf("%s: entry %q is a directory", manifestName, manifest.Entry)
+	}
+	return nil
+}
+
+func containedPath(dir, name string) (string, error) {
+	if name == "" || strings.ContainsRune(name, 0) {
+		return "", fmt.Errorf("invalid path %q", name)
+	}
+	name = strings.ReplaceAll(name, `\`, "/")
+	cleaned := filepath.Clean(filepath.FromSlash(name))
+	if cleaned == "." || cleaned == ".." || filepath.IsAbs(cleaned) || filepath.VolumeName(cleaned) != "" {
+		return "", fmt.Errorf("path %q escapes its directory", name)
+	}
+	target := filepath.Join(dir, cleaned)
+	rel, err := filepath.Rel(dir, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("path %q escapes its directory", name)
+	}
+	return target, nil
+}
+
+func extractZip(src, dst string) error {
+	archive, err := zip.OpenReader(src)
+	if err != nil {
+		return fmt.Errorf("opening bundle: %w", err)
+	}
+	defer archive.Close()
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	for _, file := range archive.File {
+		target, err := containedPath(dst, file.Name)
+		if err != nil {
+			return fmt.Errorf("bundle entry %q: %w", file.Name, err)
+		}
+		mode := file.Mode()
+		switch {
+		case mode&os.ModeSymlink != 0:
+			return fmt.Errorf("bundle entry %q is a symlink", file.Name)
+		case file.FileInfo().IsDir():
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
+			continue
+		case !mode.IsRegular():
+			return fmt.Errorf("bundle entry %q has unsupported type", file.Name)
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if err := extractFile(file, target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func extractFile(file *zip.File, target string) error {
+	src, err := file.Open()
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, src)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	return closeErr
+}
+
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return os.MkdirAll(dst, 0o755)
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("loading %s: symlink %q", src, path)
+		}
+		target, err := containedPath(dst, rel)
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("loading %s: %q is not a regular file", src, path)
+		}
+		return copyFile(path, target, info.Mode().Perm())
+	})
+}
+
+func copyFile(src, dst string, mode fs.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	return closeErr
+}
+
+func (s *ServiceImpl) replaceDir(target, staged, backup string) error {
+	if _, err := os.Stat(target); err == nil {
+		if err := os.Rename(target, backup); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(staged, target); err != nil {
+		if _, backupErr := os.Stat(backup); backupErr == nil {
+			os.Rename(backup, target)
+		}
+		return err
+	}
+	return nil
+}

@@ -1,0 +1,242 @@
+package plugins
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+
+	"github.com/caelyreth/incipit/internal/app/jsplugin"
+	"github.com/caelyreth/incipit/internal/editor/policy"
+)
+
+// ServiceImpl is the on-disk plugin host.
+type ServiceImpl struct {
+	root   string
+	client *http.Client
+
+	mu          sync.RWMutex
+	cfg         Config
+	installed   map[string]Installed
+	enabled     map[string]bool
+	verifiedIDs map[string]bool
+	catalog     map[string]Entry
+}
+
+var _ Service = (*ServiceImpl)(nil)
+
+// New opens the plugin store rooted at root, creating it when missing.
+func New(root string) (*ServiceImpl, error) {
+	if root == "" {
+		return nil, errors.New("plugins: empty store root")
+	}
+	root = filepath.Clean(root)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return nil, fmt.Errorf("plugins: creating store: %w", err)
+	}
+	cfg, err := readConfig(filepath.Join(root, configName))
+	if err != nil {
+		return nil, err
+	}
+	state, err := readState(filepath.Join(root, stateName))
+	if err != nil {
+		return nil, err
+	}
+	s := &ServiceImpl{
+		root:        root,
+		client:      newHTTPClient(),
+		cfg:         cfg,
+		installed:   make(map[string]Installed),
+		enabled:     state.Enabled,
+		verifiedIDs: state.Verified,
+		catalog:     make(map[string]Entry),
+	}
+	if err := s.scan(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *ServiceImpl) Config() Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneConfig(s.cfg)
+}
+
+func (s *ServiceImpl) SetConfig(cfg Config) error {
+	cfg = cloneConfig(cfg)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := writeJSON(filepath.Join(s.root, configName), cfg); err != nil {
+		return fmt.Errorf("plugins: writing config: %w", err)
+	}
+	s.cfg = cfg
+	return nil
+}
+
+func (s *ServiceImpl) List() []Installed {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	ids := make([]string, 0, len(s.installed))
+	for id := range s.installed {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	list := make([]Installed, 0, len(ids))
+	for _, id := range ids {
+		installed := s.installed[id]
+		installed.Enabled = s.enabled[id]
+		installed.Verified = s.verifiedIDs[id]
+		list = append(list, installed)
+	}
+	return list
+}
+
+func (s *ServiceImpl) LoadDir(path string) (Installed, error) {
+	path = filepath.Clean(path)
+	info, err := os.Stat(path)
+	if err != nil {
+		return Installed{}, fmt.Errorf("plugins: loading %s: %w", path, err)
+	}
+	if !info.IsDir() {
+		return Installed{}, fmt.Errorf("plugins: loading %s: not a directory", path)
+	}
+	tmp, err := os.MkdirTemp(s.root, ".load-")
+	if err != nil {
+		return Installed{}, fmt.Errorf("plugins: loading %s: %w", path, err)
+	}
+	defer os.RemoveAll(tmp)
+	staged := filepath.Join(tmp, "plugin")
+	if err := copyTree(path, staged); err != nil {
+		return Installed{}, fmt.Errorf("plugins: loading %s: %w", path, err)
+	}
+	manifest, err := readManifest(staged)
+	if err != nil {
+		return Installed{}, fmt.Errorf("plugins: loading %s: %w", path, err)
+	}
+	target := s.pluginDir(manifest.ID)
+	if err := s.replaceDir(target, staged, filepath.Join(tmp, "old")); err != nil {
+		return Installed{}, fmt.Errorf("plugins: loading %s: %w", path, err)
+	}
+
+	s.mu.Lock()
+	s.installed[manifest.ID] = Installed{Manifest: manifest, Dir: target}
+	delete(s.verifiedIDs, manifest.ID)
+	delete(s.catalog, manifest.ID)
+	installed := s.installed[manifest.ID]
+	installed.Enabled = s.enabled[manifest.ID]
+	if err := s.saveStateLocked(); err != nil {
+		s.mu.Unlock()
+		return installed, err
+	}
+	s.mu.Unlock()
+	return installed, nil
+}
+
+func (s *ServiceImpl) Remove(id string) error {
+	if !validID(id) {
+		return fmt.Errorf("plugins: invalid plugin id %q", id)
+	}
+	s.mu.Lock()
+	if _, ok := s.installed[id]; !ok {
+		s.mu.Unlock()
+		return fmt.Errorf("plugins: plugin %s is not installed", id)
+	}
+	delete(s.installed, id)
+	delete(s.enabled, id)
+	delete(s.verifiedIDs, id)
+	delete(s.catalog, id)
+	s.mu.Unlock()
+	if err := os.RemoveAll(s.pluginDir(id)); err != nil {
+		return fmt.Errorf("plugins: removing %s: %w", id, err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveStateLocked()
+}
+
+func (s *ServiceImpl) SetEnabled(id string, on bool) error {
+	if !validID(id) {
+		return fmt.Errorf("plugins: invalid plugin id %q", id)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.installed[id]; !ok {
+		return fmt.Errorf("plugins: plugin %s is not installed", id)
+	}
+	had := s.enabled[id]
+	s.enabled[id] = on
+	if err := s.saveStateLocked(); err != nil {
+		if had {
+			s.enabled[id] = true
+		} else {
+			delete(s.enabled, id)
+		}
+		return err
+	}
+	if !on {
+		delete(s.enabled, id)
+	}
+	return nil
+}
+
+func (s *ServiceImpl) Policies() ([]*policy.Policy, []error) {
+	s.mu.RLock()
+	if !s.cfg.Enabled {
+		s.mu.RUnlock()
+		return nil, nil
+	}
+	list := make([]Installed, 0, len(s.installed))
+	for id, installed := range s.installed {
+		if s.enabled[id] {
+			list = append(list, installed)
+		}
+	}
+	s.mu.RUnlock()
+	sort.Slice(list, func(i, j int) bool { return list[i].Manifest.ID < list[j].Manifest.ID })
+
+	var policies []*policy.Policy
+	var errs []error
+	for _, installed := range list {
+		path, err := containedPath(installed.Dir, installed.Manifest.Entry)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("plugin %s: %w", installed.Manifest.ID, err))
+			continue
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("plugin %s: reading entry: %w", installed.Manifest.ID, err))
+			continue
+		}
+		built, err := definePlugin(jsplugin.Plugin{
+			ID:     installed.Manifest.ID,
+			Name:   installed.Manifest.Name,
+			Source: string(source),
+		})
+		if err != nil {
+			errs = append(errs, fmt.Errorf("plugin %s: %w", installed.Manifest.ID, err))
+			continue
+		}
+		if built != nil {
+			policies = append(policies, built)
+		}
+	}
+	return policies, errs
+}
+
+func definePlugin(plugin jsplugin.Plugin) (built *policy.Policy, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("building policy: %v", recovered)
+		}
+	}()
+	return jsplugin.Define(plugin)
+}
+
+func cloneConfig(cfg Config) Config {
+	cfg.Sources = append([]string(nil), cfg.Sources...)
+	return cfg
+}
