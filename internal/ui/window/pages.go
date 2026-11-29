@@ -105,6 +105,9 @@ func (a *AppState) openEditor(session *sheetSession, col workspace.ColumnID) *pa
 	a.nextView++
 	ed := page.NewEditor(session.engine, a.nextView)
 	ed.Effect = func(fx policy.Effect) {
+		if a.runPluginEffect(session, fx) {
+			return
+		}
 		switch fx.Kind {
 		case policy.EffectBeep:
 			mygo.Shell.Beep()
@@ -121,7 +124,9 @@ func (a *AppState) openEditor(session *sheetSession, col workspace.ColumnID) *pa
 	ed.Keep = a.keep
 	ed.Tags = func(writing string) []string { return a.notebookTags(session, writing) }
 	ed.Guesses = spellingGuesses
-	ed.Predict = spellingPredict
+	ed.Predict = func(text string, at int, cb func(string)) {
+		a.predictText(text, at, cb, spellingPredict)
+	}
 	el := page.NewElement(ed)
 	el.Pictures = a.pictures()
 	if place, ok := a.Workspace.Place(col); ok {

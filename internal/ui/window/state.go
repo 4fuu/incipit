@@ -97,6 +97,12 @@ type AppState struct {
 	sessions map[workspace.PageID]*sheetSession
 	// notebook keeps the pages on disk; nil holds them in memory alone.
 	notebook *notebook
+	// services runs the enabled plugins' async services; nil until one is
+	// enabled.
+	services *serviceHost
+	// windowHidden is whether the main window shows nothing, as View reads
+	// it each frame; background services gate their ticks on it.
+	windowHidden atomic.Bool
 	// opening marks an editor opened since the last frame drawn whole
 	// (markOpening).
 	opening bool
@@ -665,6 +671,7 @@ func (a *AppState) View(c *ui.Context) {
 	if a == nil || a.Shell == nil {
 		return
 	}
+	a.observeWindowHidden(c.WindowHidden())
 	a.refreshEditorChrome()
 	semantic, _ := a.colors.At(a.Shell.Settings, c.Now())
 	animate := components.MotionEnabled(c, a.Shell.Appearance.Motion)

@@ -303,6 +303,7 @@ func (a *AppState) Close() error {
 	if a == nil {
 		return nil
 	}
+	a.closePluginServices()
 	// The index reads from the store: it stops first, and catches up on
 	// what it missed at the next launch.
 	a.closeFinder()
