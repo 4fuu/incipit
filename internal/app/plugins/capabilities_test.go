@@ -188,3 +188,23 @@ func TestLoadDirGrantsTheManifestsCapabilities(t *testing.T) {
 		t.Fatalf("granted did not persist: %#v", list)
 	}
 }
+
+func TestCapabilitiesWithinWildcardCoversSubdomain(t *testing.T) {
+	allowed := Capabilities{Network: []string{"*.example.com", "exact.org"}}
+	for _, host := range []string{"api.example.com", "a.example.com", "exact.org"} {
+		if !capabilitiesWithin(Capabilities{Network: []string{host}}, allowed) {
+			t.Errorf("%q should be covered by %v", host, allowed.Network)
+		}
+	}
+	for _, host := range []string{"example.com", "a.b.example.com", "evil.example.com.attacker.net", "other.org"} {
+		if capabilitiesWithin(Capabilities{Network: []string{host}}, allowed) {
+			t.Errorf("%q should NOT be covered by %v", host, allowed.Network)
+		}
+	}
+	if capabilitiesWithin(Capabilities{Network: []string{"*.example.com"}}, Capabilities{Network: []string{"api.example.com"}}) {
+		t.Error("a wildcard ask is not covered by a single-host grant")
+	}
+	if !capabilitiesWithin(Capabilities{Storage: true}, Capabilities{Storage: true}) {
+		t.Error("storage within storage")
+	}
+}

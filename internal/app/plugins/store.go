@@ -235,11 +235,34 @@ func validNetworkPattern(pattern string) bool {
 // allowed.
 func capabilitiesWithin(requested, allowed Capabilities) bool {
 	for _, host := range requested.Network {
-		if !slices.Contains(allowed.Network, host) {
+		if !hostCovered(host, allowed.Network) {
 			return false
 		}
 	}
 	return !requested.Storage || allowed.Storage
+}
+
+// hostCovered reports whether an allowed pattern reaches host: the same
+// name, or a "*." wildcard over exactly one more label, as the runtime's
+// fetch allowlist reads it.
+func hostCovered(host string, allowed []string) bool {
+	if slices.Contains(allowed, host) {
+		return true
+	}
+	if strings.Contains(host, "*") {
+		return false
+	}
+	for _, pattern := range allowed {
+		suffix, ok := strings.CutPrefix(pattern, "*.")
+		if !ok {
+			continue
+		}
+		label, rest, ok := strings.Cut(host, ".")
+		if ok && label != "" && rest == suffix {
+			return true
+		}
+	}
+	return false
 }
 
 func cloneCapabilities(caps Capabilities) Capabilities {
