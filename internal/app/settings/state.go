@@ -38,6 +38,12 @@ type State struct {
 	// pluginApproval is the install or developer load waiting for the
 	// person to approve the capabilities it asks.
 	pluginApproval *PluginApproval
+	// pluginSelected is the installed plugin whose panel the page shows.
+	pluginSelected string
+	// pluginDecls caches the installed versions whose services keep running
+	// while the window is hidden, so a panel does not rebuild them each
+	// frame.
+	pluginDecls *pluginDeclCache
 }
 
 // DefaultState matches Incipit's initial settings.
@@ -48,6 +54,7 @@ func DefaultState() State {
 		Appearance:   DefaultAppearance(),
 		Keymap:       keymap.Default(keymap.Declared(prog.Catalog())),
 		Program:      prog,
+		pluginDecls:  newPluginDeclCache(),
 	}
 }
 
@@ -92,7 +99,8 @@ func (s *State) Apply(change Change) (Outcome, error) {
 	case ChangePolicy:
 		return s.applyPolicy(change)
 	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
-		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel:
+		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
+		ChangePluginOpen, ChangePluginClose:
 		return s.applyPlugins(change)
 	default:
 		return Outcome{}, ErrInvalidChange

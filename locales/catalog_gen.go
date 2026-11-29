@@ -915,6 +915,148 @@ func (msgs Messages) PluginsInstalledDescription() string {
 	return Catalog.Format(msgs.locale, "pluginsInstalledDescription", nil)
 }
 
+// PluginsOpenNamed says "Open {name} settings"
+// in the language the app shows.
+//
+// Assistive technology: an installed plugin's row, which opens its panel.
+func PluginsOpenNamed(name string) string { return In(i18n.Locale()).PluginsOpenNamed(name) }
+
+// PluginsOpenNamed says "Open {name} settings"
+// in the language of msgs.
+//
+// Assistive technology: an installed plugin's row, which opens its panel.
+func (msgs Messages) PluginsOpenNamed(name string) string {
+	return Catalog.Format(msgs.locale, "pluginsOpenNamed", map[string]any{"name": name})
+}
+
+// PluginsBackToList says "All plugins"
+// in the language the app shows.
+//
+// The action that closes a plugin's panel and returns to the list.
+func PluginsBackToList() string { return In(i18n.Locale()).PluginsBackToList() }
+
+// PluginsBackToList says "All plugins"
+// in the language of msgs.
+//
+// The action that closes a plugin's panel and returns to the list.
+func (msgs Messages) PluginsBackToList() string {
+	return Catalog.Format(msgs.locale, "pluginsBackToList", nil)
+}
+
+// PluginsPanelDescription says "This plugin's settings and access."
+// in the language the app shows.
+//
+// The description of one plugin's panel.
+func PluginsPanelDescription() string { return In(i18n.Locale()).PluginsPanelDescription() }
+
+// PluginsPanelDescription says "This plugin's settings and access."
+// in the language of msgs.
+//
+// The description of one plugin's panel.
+func (msgs Messages) PluginsPanelDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsPanelDescription", nil)
+}
+
+// PluginsEnabled says "Enabled"
+// in the language the app shows.
+//
+// A plugin panel's row for its switch.
+func PluginsEnabled() string { return In(i18n.Locale()).PluginsEnabled() }
+
+// PluginsEnabled says "Enabled"
+// in the language of msgs.
+//
+// A plugin panel's row for its switch.
+func (msgs Messages) PluginsEnabled() string {
+	return Catalog.Format(msgs.locale, "pluginsEnabled", nil)
+}
+
+// PluginsEnabledDescription says "Run this plugin while plugins are on."
+// in the language the app shows.
+//
+// A plugin panel's row for its switch.
+func PluginsEnabledDescription() string { return In(i18n.Locale()).PluginsEnabledDescription() }
+
+// PluginsEnabledDescription says "Run this plugin while plugins are on."
+// in the language of msgs.
+//
+// A plugin panel's row for its switch.
+func (msgs Messages) PluginsEnabledDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsEnabledDescription", nil)
+}
+
+// PluginsAbout says "About"
+// in the language the app shows.
+//
+// A plugin panel's row holding its metadata.
+func PluginsAbout() string { return In(i18n.Locale()).PluginsAbout() }
+
+// PluginsAbout says "About"
+// in the language of msgs.
+//
+// A plugin panel's row holding its metadata.
+func (msgs Messages) PluginsAbout() string {
+	return Catalog.Format(msgs.locale, "pluginsAbout", nil)
+}
+
+// PluginsLicense says "License: {license}"
+// in the language the app shows.
+//
+// A plugin's license, in its panel.
+func PluginsLicense(license string) string { return In(i18n.Locale()).PluginsLicense(license) }
+
+// PluginsLicense says "License: {license}"
+// in the language of msgs.
+//
+// A plugin's license, in its panel.
+func (msgs Messages) PluginsLicense(license string) string {
+	return Catalog.Format(msgs.locale, "pluginsLicense", map[string]any{"license": license})
+}
+
+// PluginsHomepage says "Homepage: {homepage}"
+// in the language the app shows.
+//
+// A plugin's homepage, in its panel; a link when it can open.
+func PluginsHomepage(homepage string) string { return In(i18n.Locale()).PluginsHomepage(homepage) }
+
+// PluginsHomepage says "Homepage: {homepage}"
+// in the language of msgs.
+//
+// A plugin's homepage, in its panel; a link when it can open.
+func (msgs Messages) PluginsHomepage(homepage string) string {
+	return Catalog.Format(msgs.locale, "pluginsHomepage", map[string]any{"homepage": homepage})
+}
+
+// PluginsNoAccess says "No network or notebook access."
+// in the language the app shows.
+//
+// A plugin panel's access row when the plugin was granted nothing.
+func PluginsNoAccess() string { return In(i18n.Locale()).PluginsNoAccess() }
+
+// PluginsNoAccess says "No network or notebook access."
+// in the language of msgs.
+//
+// A plugin panel's access row when the plugin was granted nothing.
+func (msgs Messages) PluginsNoAccess() string {
+	return Catalog.Format(msgs.locale, "pluginsNoAccess", nil)
+}
+
+// PluginsRunsWhileHidden says "Runs in the background while Incipit is hidden."
+// in the language the app shows.
+//
+// A plugin panel's disclosure that a service keeps running while the window
+// is hidden.
+func PluginsRunsWhileHidden() string { return In(i18n.Locale()).PluginsRunsWhileHidden() }
+
+// PluginsRunsWhileHidden says "Runs in the background while Incipit is hidden."
+// in the language of msgs.
+//
+// A plugin panel's disclosure that a service keeps running while the window
+// is hidden.
+func (msgs Messages) PluginsRunsWhileHidden() string {
+	return Catalog.Format(msgs.locale, "pluginsRunsWhileHidden", nil)
+}
+
 // PluginsGrantedNetwork says "Can reach: {hosts}"
 // in the language the app shows.
 //
@@ -1069,6 +1211,40 @@ func PluginsAccessStorage() string { return In(i18n.Locale()).PluginsAccessStora
 // A plugin's request to read the notebook.
 func (msgs Messages) PluginsAccessStorage() string {
 	return Catalog.Format(msgs.locale, "pluginsAccessStorage", nil)
+}
+
+// PluginsUpdateAccessNetwork says "New in this version: will be able to reach: {hosts}"
+// in the language the app shows.
+//
+// An update's request to reach network hosts the installed plugin was not
+// granted.
+func PluginsUpdateAccessNetwork(hosts string) string {
+	return In(i18n.Locale()).PluginsUpdateAccessNetwork(hosts)
+}
+
+// PluginsUpdateAccessNetwork says "New in this version: will be able to reach: {hosts}"
+// in the language of msgs.
+//
+// An update's request to reach network hosts the installed plugin was not
+// granted.
+func (msgs Messages) PluginsUpdateAccessNetwork(hosts string) string {
+	return Catalog.Format(msgs.locale, "pluginsUpdateAccessNetwork", map[string]any{"hosts": hosts})
+}
+
+// PluginsUpdateAccessStorage says "New in this version: will be able to read this notebook's contents."
+// in the language the app shows.
+//
+// An update's request to read the notebook, which the installed plugin was
+// not granted.
+func PluginsUpdateAccessStorage() string { return In(i18n.Locale()).PluginsUpdateAccessStorage() }
+
+// PluginsUpdateAccessStorage says "New in this version: will be able to read this notebook's contents."
+// in the language of msgs.
+//
+// An update's request to read the notebook, which the installed plugin was
+// not granted.
+func (msgs Messages) PluginsUpdateAccessStorage() string {
+	return Catalog.Format(msgs.locale, "pluginsUpdateAccessStorage", nil)
 }
 
 // PluginsConfirm says "Confirm"
@@ -1329,6 +1505,22 @@ func PluginsInstall() string { return In(i18n.Locale()).PluginsInstall() }
 // The action that installs a registry entry.
 func (msgs Messages) PluginsInstall() string {
 	return Catalog.Format(msgs.locale, "pluginsInstall", nil)
+}
+
+// PluginsUpdate says "Update"
+// in the language the app shows.
+//
+// The action that installs a newer release of an installed plugin, and the
+// badge of its approval.
+func PluginsUpdate() string { return In(i18n.Locale()).PluginsUpdate() }
+
+// PluginsUpdate says "Update"
+// in the language of msgs.
+//
+// The action that installs a newer release of an installed plugin, and the
+// badge of its approval.
+func (msgs Messages) PluginsUpdate() string {
+	return Catalog.Format(msgs.locale, "pluginsUpdate", nil)
 }
 
 // PluginsInstallFailed says "Couldn't install the plugin"

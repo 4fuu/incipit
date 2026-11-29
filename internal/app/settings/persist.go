@@ -124,9 +124,10 @@ func (s *State) Decode(data []byte) error {
 			CJKForms:      record.CJKForms,
 			DrawnMenus:    record.Menus == "drawn",
 		}.Normalized(),
-		Keymap:  keys,
-		Policy:  values,
-		Program: prog,
+		Keymap:      keys,
+		Policy:      values,
+		Program:     prog,
+		pluginDecls: newPluginDeclCache(),
 	}
 	candidate.Plugins = host
 	*s = candidate

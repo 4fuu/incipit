@@ -17,6 +17,8 @@ const (
 	pluginsInstalledKey = "installed"
 	pluginsBrowseKey    = "browse"
 	pluginsDeveloperKey = "developer"
+	// pluginsPanelPrefix keys one installed plugin's panel.
+	pluginsPanelPrefix = "plugin-"
 )
 
 // pluginsSections are the Plugins sections, with what each is found by:
@@ -31,6 +33,12 @@ func (s *State) pluginsSections(add func(key, title, description string, match f
 		add(pluginsKey, locales.PluginsSection(), locales.PluginsSectionDescription(), func() bool {
 			return query == "" || containsFold(words, query)
 		})
+		return
+	}
+	if detail := data.Detail; detail != nil {
+		// An open panel is the category: words do not hide the only way
+		// back to the list.
+		add(pluginsPanelPrefix+detail.ID, detail.Name, locales.PluginsPanelDescription(), func() bool { return true })
 		return
 	}
 	installedWords := locales.PluginsInstalled() + " " + locales.PluginsInstalledDescription() +
@@ -99,13 +107,15 @@ func (s *State) pluginsSections(add func(key, title, description string, match f
 }
 
 func (s *State) pluginsSection(c *ui.Context, semantic theme.Theme, sec Section) {
-	switch sec.Key {
-	case pluginsInstalledKey:
+	switch {
+	case sec.Key == pluginsInstalledKey:
 		s.pluginsInstalled(c, semantic, sec)
-	case pluginsBrowseKey:
+	case sec.Key == pluginsBrowseKey:
 		s.pluginsBrowseSection(c, semantic, sec)
-	case pluginsDeveloperKey:
+	case sec.Key == pluginsDeveloperKey:
 		s.pluginsDeveloperSection(c, semantic, sec)
+	case strings.HasPrefix(sec.Key, pluginsPanelPrefix):
+		s.pluginPanel(c, semantic, sec)
 	default:
 		s.pluginsMaster(c, semantic, sec)
 	}
@@ -163,26 +173,42 @@ func (s *State) pluginsInstalled(c *ui.Context, semantic theme.Theme, sec Sectio
 				name = manifest.ID
 			}
 			last := index == len(data.Installed)-1 && notice == nil
+			scale := s.Theme.UIFontSize
 			components.SettingRow{
 				Label: name,
 				Last:  last,
 				LabelText: func() {
-					components.Label(c, name, theme.TextDefault, semantic.Text.Default).MinWidth(0)
-					if item.Verified {
-						s.pluginBadge(c, semantic, locales.PluginsVerified(),
-							semantic.Status.Success.Foreground, semantic.Status.Success.Background)
-					} else {
-						s.pluginBadge(c, semantic, locales.PluginsDeveloper(),
-							semantic.Text.Muted, semantic.Surface.Inset)
+					open := ui.ButtonBase(c.Key("plugin-open-" + manifest.ID)).
+						Role(ui.RoleButton).Label(locales.PluginsOpenNamed(name)).
+						Grow(1).MinWidth(0).AlignItems(ui.Center).
+						Gap(theme.Space08.DIPs(scale)).Cursor(ui.CursorPointer)
+					open.Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space02.DIPs(scale)).Children(func() {
+							ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).
+								Gap(theme.Space04.DIPs(scale)).Children(func() {
+								components.Label(c, name, theme.TextDefault, semantic.Text.Default).MinWidth(0)
+								if item.Verified {
+									s.pluginBadge(c, semantic, locales.PluginsVerified(),
+										semantic.Status.Success.Foreground, semantic.Status.Success.Background)
+								} else {
+									s.pluginBadge(c, semantic, locales.PluginsDeveloper(),
+										semantic.Text.Muted, semantic.Surface.Inset)
+								}
+							})
+							s.pluginMeta(c, semantic, manifest.Author, manifest.Version)
+							if manifest.Description != "" {
+								components.Label(c, manifest.Description, theme.TextSmall, semantic.Text.Muted).
+									WidthPercent(100).MinWidth(0)
+							}
+							s.pluginGranted(c, semantic, item.Granted)
+						})
+						ui.Icon(c, components.IconChevronRight.SVG()).
+							FontSize(12 * scale / theme.DefaultUIFontSize).
+							TextColor(semantic.Icon.Muted).Shrink(0).IgnoreInput(true)
+					})
+					if open.Clicked() {
+						s.apply(appsettings.OpenPlugin(manifest.ID))
 					}
-				},
-				DescriptionText: func() {
-					s.pluginMeta(c, semantic, manifest.Author, manifest.Version)
-					if manifest.Description != "" {
-						components.Label(c, manifest.Description, theme.TextSmall, semantic.Text.Muted).
-							WidthPercent(100).MinWidth(0)
-					}
-					s.pluginGranted(c, semantic, item.Granted)
 				},
 				Control: func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(s.Theme.UIFontSize)).Children(func() {
@@ -214,6 +240,121 @@ func (s *State) pluginsInstalled(c *ui.Context, semantic theme.Theme, sec Sectio
 		}
 		s.pluginNotice(c, semantic, notice)
 	})
+}
+
+// pluginPanel is one installed plugin's own page: what it is, what it may
+// reach, and the options its policy declares, drawn as the Editor's card
+// draws them.
+func (s *State) pluginPanel(c *ui.Context, semantic theme.Theme, sec Section) {
+	data := s.Data.Plugins
+	detail := data.Detail
+	if detail == nil {
+		return
+	}
+	scale := s.Theme.UIFontSize
+	name := detail.Name
+	if name == "" {
+		name = detail.ID
+	}
+	notice := pluginNoticeOf(data.Notice, appsettings.PluginNoticeEnable, appsettings.PluginNoticeRemove)
+	ui.Row(c).WidthPercent(100).PaddingX(theme.Space04.DIPs(scale)).Children(func() {
+		components.Button{
+			Key:     "plugin-back",
+			Label:   locales.PluginsBackToList(),
+			Style:   components.SubtleButton,
+			Size:    components.MediumButton,
+			Animate: s.motion(c),
+			Action: func() {
+				s.apply(appsettings.ClosePlugin())
+			},
+		}.View(c, semantic)
+	})
+	s.pluginNotice(c, semantic, notice)
+	s.section(c, semantic, sec, func() {
+		components.SettingRow{
+			Label:       locales.PluginsEnabled(),
+			Description: locales.PluginsEnabledDescription(),
+			Control: func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).Children(func() {
+					components.Switch{
+						Key:      "plugin-panel-enabled-" + detail.ID,
+						Label:    locales.PluginsEnableNamed(name),
+						Selected: detail.Enabled,
+						Disabled: !data.Enabled,
+						Animate:  s.motion(c),
+						Action: func(on bool) {
+							s.apply(appsettings.SetPluginEnabled(detail.ID, on))
+						},
+					}.View(c, semantic)
+					components.IconButton{
+						Key:     "plugin-panel-remove-" + detail.ID,
+						Label:   locales.PluginsRemoveNamed(name),
+						Tooltip: locales.PluginsRemove(),
+						Icon:    components.IconTrash.SVG(),
+						Style:   components.SubtleButton,
+						Size:    components.MediumButton,
+						Animate: s.motion(c),
+						Action: func() {
+							s.apply(appsettings.RemovePlugin(detail.ID))
+						},
+					}.View(c, semantic)
+				})
+			},
+		}.View(c, semantic)
+		components.SettingRow{
+			Label: locales.PluginsAbout(),
+			DescriptionText: func() {
+				s.pluginMeta(c, semantic, detail.Author, detail.Version)
+				if detail.License != "" {
+					components.Label(c, locales.PluginsLicense(detail.License), theme.TextSmall,
+						semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+				}
+				if detail.Homepage != "" {
+					s.pluginHomepage(c, semantic, detail.Homepage)
+				}
+				if detail.Description != "" {
+					components.Label(c, detail.Description, theme.TextSmall, semantic.Text.Muted).
+						WidthPercent(100).MinWidth(0)
+				}
+			},
+		}.View(c, semantic)
+		components.SettingRow{
+			Label: locales.PluginsAccess(),
+			Last:  true,
+			DescriptionText: func() {
+				if len(detail.Granted.Network) == 0 && !detail.Granted.Storage {
+					components.Label(c, locales.PluginsNoAccess(), theme.TextXSmall,
+						semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+				} else {
+					s.pluginGranted(c, semantic, detail.Granted)
+				}
+				if detail.RunsWhileHidden {
+					components.Label(c, locales.PluginsRunsWhileHidden(), theme.TextSmall,
+						semantic.Text.Default).WidthPercent(100).MinWidth(0)
+				}
+			},
+		}.View(c, semantic)
+		if detail.Showcase != nil {
+			s.policyShowcase(c, semantic, appsettings.Policy{
+				ID: "js." + detail.ID, Enabled: detail.Enabled, Showcase: detail.Showcase,
+			})
+		}
+		if len(detail.Options) > 0 {
+			s.policyOptions(c, semantic, "plugin-"+detail.ID, detail.Options, nil, true, s.motion(c), scale)
+		}
+	})
+}
+
+func (s *State) pluginHomepage(c *ui.Context, semantic theme.Theme, homepage string) {
+	link := components.Label(c, locales.PluginsHomepage(homepage), theme.TextSmall, semantic.Text.Muted).
+		WidthPercent(100).MinWidth(0)
+	if s.UpdateOpenURL == nil {
+		return
+	}
+	link.TextColor(semantic.Accent.Foreground).Underline().Cursor(ui.CursorPointer).Role(ui.RoleLink)
+	if link.Clicked() {
+		s.UpdateOpenURL(homepage)
+	}
 }
 
 func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Section) {
@@ -300,12 +441,21 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 					}
 				},
 				Control: func() {
-					if item.Installed || withdrawn || (approval != nil && approval.ID == item.Entry.ID) {
+					if withdrawn || (approval != nil && approval.ID == item.Entry.ID) {
 						return
 					}
+					label := locales.PluginsInstall()
+					key := "plugin-install-" + item.Entry.ID
+					if item.Installed {
+						if !item.Update {
+							return
+						}
+						label = locales.PluginsUpdate()
+						key = "plugin-update-" + item.Entry.ID
+					}
 					components.Button{
-						Key:     "plugin-install-" + item.Entry.ID,
-						Label:   locales.PluginsInstall(),
+						Key:     key,
+						Label:   label,
 						Style:   components.OutlinedButton,
 						Size:    components.MediumButton,
 						Animate: s.motion(c),
@@ -387,24 +537,37 @@ func (s *State) pluginApproval(c *ui.Context, semantic theme.Theme, approval *ap
 	if name == "" {
 		name = approval.ID
 	}
+	badge := locales.PluginsAccess()
+	if approval.Update {
+		badge = locales.PluginsUpdate()
+	}
 	components.SettingRow{
 		Label: name,
 		Last:  last,
 		LabelText: func() {
 			components.Label(c, name, theme.TextDefault, semantic.Text.Default).MinWidth(0)
-			s.pluginBadge(c, semantic, locales.PluginsAccess(),
+			s.pluginBadge(c, semantic, badge,
 				semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
 		},
 		DescriptionText: func() {
 			if approval.Version != "" {
 				s.pluginMeta(c, semantic, "", approval.Version)
 			}
-			if len(approval.Network) > 0 {
-				components.Label(c, locales.PluginsAccessNetwork(strings.Join(approval.Network, ", ")),
+			hosts := strings.Join(approval.Network, ", ")
+			switch {
+			case approval.Update && len(approval.Network) > 0:
+				components.Label(c, locales.PluginsUpdateAccessNetwork(hosts),
+					theme.TextSmall, semantic.Text.Default).WidthPercent(100).MinWidth(0)
+			case len(approval.Network) > 0:
+				components.Label(c, locales.PluginsAccessNetwork(hosts),
 					theme.TextSmall, semantic.Text.Default).WidthPercent(100).MinWidth(0)
 			}
 			if approval.Storage {
-				components.Label(c, locales.PluginsAccessStorage(), theme.TextSmall,
+				text := locales.PluginsAccessStorage()
+				if approval.Update {
+					text = locales.PluginsUpdateAccessStorage()
+				}
+				components.Label(c, text, theme.TextSmall,
 					semantic.Text.Default).WidthPercent(100).MinWidth(0)
 			}
 		},
