@@ -56,12 +56,17 @@ func hasPluginCard(app *AppState) bool {
 	return false
 }
 
+func stylesTagGroup(s policy.Styling) (matched bool) {
+	defer func() { _ = recover() }()
+	return s.Group(policy.Fact{}) == profile.GroupTag
+}
+
 func pluginTagFacts(app *AppState) []string {
 	e := app.pageElement().Editor.Engine
 	var kind policy.FactID
 	found := false
 	for _, s := range e.Program().Styled() {
-		if s.Group == profile.GroupTag {
+		if stylesTagGroup(s) {
 			kind, found = s.Kind, true
 		}
 	}

@@ -488,7 +488,7 @@ func probeData(t *testing.T, pg *testPage) map[string]any {
 	var kind policy.FactID
 	found := false
 	for _, s := range prog.Styled() {
-		if s.Group == profile.GroupTag {
+		if stylesTagGroup(s) {
 			kind, found = s.Kind, true
 		}
 	}

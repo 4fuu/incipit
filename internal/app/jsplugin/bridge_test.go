@@ -126,13 +126,21 @@ func (p *testPage) want(s string) {
 	}
 }
 
+// stylesTagGroup reports whether a styling targets the tag group. A styling
+// resolves its group from a fact's data, so kinds bound to another data type
+// are skipped rather than probed with a mismatched fact.
+func stylesTagGroup(s policy.Styling) (matched bool) {
+	defer func() { _ = recover() }()
+	return s.Group(policy.Fact{}) == profile.GroupTag
+}
+
 // tagFacts reads the facts styled in the tag group, as extents and data.
 func tagFacts(t *testing.T, e *engine.Engine) []string {
 	t.Helper()
 	var kind policy.FactID
 	found := false
 	for _, s := range e.Program().Styled() {
-		if s.Group == profile.GroupTag {
+		if stylesTagGroup(s) {
 			kind, found = s.Kind, true
 		}
 	}
