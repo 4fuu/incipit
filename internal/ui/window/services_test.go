@@ -1,0 +1,561 @@
+package window
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/caelyreth/incipit/internal/app/jsplugin"
+	"github.com/caelyreth/incipit/internal/app/plugins"
+	"github.com/caelyreth/incipit/internal/editor/doc"
+	"github.com/caelyreth/incipit/internal/editor/policy"
+	"github.com/caelyreth/incipit/internal/editor/profile"
+	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/egoist/mygo/ui"
+)
+
+type fakeServiceCall struct {
+	export string
+	req    any
+}
+
+type fakeServiceRuntime struct {
+	mu      sync.Mutex
+	has     map[string]bool
+	calls   []fakeServiceCall
+	started int
+	respond func(export string, req any) (any, error)
+	gate    chan struct{}
+	closed  bool
+}
+
+func (f *fakeServiceRuntime) Has(export string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.has[export]
+}
+
+func (f *fakeServiceRuntime) Call(ctx context.Context, export string, req any) (any, error) {
+	f.mu.Lock()
+	f.started++
+	gate, respond := f.gate, f.respond
+	f.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	f.mu.Lock()
+	f.calls = append(f.calls, fakeServiceCall{export: export, req: req})
+	f.mu.Unlock()
+	if respond != nil {
+		return respond(export, req)
+	}
+	return nil, nil
+}
+
+func (f *fakeServiceRuntime) Close() {
+	f.mu.Lock()
+	f.closed = true
+	f.mu.Unlock()
+}
+
+func (f *fakeServiceRuntime) snapshotCalls() []fakeServiceCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]fakeServiceCall(nil), f.calls...)
+}
+
+func (f *fakeServiceRuntime) startedCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.started
+}
+
+func (f *fakeServiceRuntime) isClosed() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.closed
+}
+
+func serviceCalls(f *fakeServiceRuntime, export string) []fakeServiceCall {
+	var out []fakeServiceCall
+	for _, call := range f.snapshotCalls() {
+		if call.export == export {
+			out = append(out, call)
+		}
+	}
+	return out
+}
+
+func waitForService(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func serviceTestApp(t *testing.T) *AppState {
+	t.Helper()
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close() })
+	return app
+}
+
+func fakeServiceHost(app *AppState, fake serviceRuntime, decls []jsplugin.ServiceDecl) *serviceHost {
+	host := newServiceHost(app)
+	host.newRuntime = func(serviceSpec, func() []serviceSheet) (serviceRuntime, error) {
+		return fake, nil
+	}
+	host.decls = func(jsplugin.Plugin) ([]jsplugin.ServiceDecl, error) { return decls, nil }
+	return host
+}
+
+func TestServiceEffectsRouteByStamp(t *testing.T) {
+	app := serviceTestApp(t)
+	typeIntoActivePage(t, app, "seed")
+	session := activeSession(t, app)
+	paragraph := session.engine.Snapshot().Root().Slot(0).Child(0).ID()
+
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	fake.respond = func(string, any) (any, error) {
+		return map[string]any{"edits": []any{map[string]any{"op": "editText"}}}, nil
+	}
+	host := fakeServiceHost(app, fake, nil)
+	host.decode = func(id string, _ doc.Reader, ops []jsplugin.Op) ([]doc.Op, error) {
+		if id != "demo" || len(ops) != 1 || ops[0].Op != "editText" {
+			return nil, fmt.Errorf("unexpected ops: %s %+v", id, ops)
+		}
+		return []doc.Op{doc.EditText{
+			At:    doc.SlotRef{Node: paragraph, Slot: 0},
+			Items: []doc.Item{doc.TextItem("fromEffect", nil)},
+		}}, nil
+	}
+	app.services = host
+	host.sync([]serviceSpec{{id: "demo", name: "Demo"}})
+
+	el := app.pageElement()
+	el.Editor.Effect(policy.Effect{
+		Kind: policy.EffectMedia,
+		Data: map[string]any{"plugin": "demo", "look": "up"},
+	})
+	waitForService(t, "the media call", func() bool { return len(fake.snapshotCalls()) == 1 })
+	call := fake.snapshotCalls()[0]
+	if call.export != "media" {
+		t.Fatalf("export = %q, want media", call.export)
+	}
+	data, ok := call.req.(map[string]any)
+	if !ok || data["look"] != "up" || data["plugin"] != "demo" {
+		t.Fatalf("request = %#v", call.req)
+	}
+	waitForService(t, "the edit at the effect's page", func() bool {
+		return strings.Contains(session.engine.Snapshot().Root().Slot(0).Child(0).Text(), "fromEffect")
+	})
+
+	// Built-in typed effects keep their handling and never reach a plugin.
+	el.Editor.Effect(policy.Effect{Kind: policy.EffectLearnWord, Data: profile.LearnWord{Word: "seed"}})
+	time.Sleep(10 * time.Millisecond)
+	if got := len(fake.snapshotCalls()); got != 1 {
+		t.Fatalf("typed effect was routed: %d calls", got)
+	}
+}
+
+func TestPredictUsesAPluginAndFallsBack(t *testing.T) {
+	app := serviceTestApp(t)
+
+	collect := func() (chan string, func(string, int, func(string))) {
+		got := make(chan string, 1)
+		return got, func(string, int, func(string)) { got <- "fallback" }
+	}
+
+	got, fallback := collect()
+	app.predictText("He", 2, func(text string) { got <- "plugin:" + text }, fallback)
+	if answer := waitServiceAnswer(t, got); answer != "fallback" {
+		t.Fatalf("no plugin host: answer %q, want fallback", answer)
+	}
+
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	host := fakeServiceHost(app, fake, nil)
+	host.sync([]serviceSpec{{id: "demo", name: "Demo"}})
+	app.services = host
+
+	got, fallback = collect()
+	app.predictText("He", 2, func(text string) { got <- "plugin:" + text }, fallback)
+	if got := waitServiceAnswer(t, got); got != "fallback" {
+		t.Fatalf("no predict export: answer %q, want fallback", got)
+	}
+
+	fake.mu.Lock()
+	fake.has["predict"] = true
+	fake.respond = func(export string, req any) (any, error) {
+		if export != "predict" {
+			return nil, fmt.Errorf("export %q", export)
+		}
+		data := req.(map[string]any)
+		if data["text"] != "He" || data["at"] != 2 {
+			return nil, fmt.Errorf("request %#v", req)
+		}
+		return map[string]any{"text": "llo"}, nil
+	}
+	fake.mu.Unlock()
+
+	got, fallback = collect()
+	app.predictText("He", 2, func(text string) { got <- "plugin:" + text }, fallback)
+	if got := waitServiceAnswer(t, got); got != "plugin:llo" {
+		t.Fatalf("plugin predict: answer %q, want plugin:llo", got)
+	}
+}
+
+func waitServiceAnswer(t *testing.T, got <-chan string) string {
+	t.Helper()
+	select {
+	case answer := <-got:
+		return answer
+	case <-time.After(2 * time.Second):
+		t.Fatal("no prediction answer")
+		return ""
+	}
+}
+
+func TestBackgroundServiceAppliesEditsAsAgent(t *testing.T) {
+	app := serviceTestApp(t)
+	typeIntoActivePage(t, app, "seed")
+	session := activeSession(t, app)
+	paragraph := session.engine.Snapshot().Root().Slot(0).Child(0).ID()
+
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	fake.respond = func(string, any) (any, error) {
+		return map[string]any{
+			"sheet": int64(session.key),
+			"edits": []any{map[string]any{"op": "editText"}},
+		}, nil
+	}
+	host := fakeServiceHost(app, fake, []jsplugin.ServiceDecl{{Handler: "sync", EveryMS: 5}})
+	host.decode = func(id string, _ doc.Reader, ops []jsplugin.Op) ([]doc.Op, error) {
+		if id != "sync" || len(ops) != 1 || ops[0].Op != "editText" {
+			return nil, fmt.Errorf("unexpected ops: %s %+v", id, ops)
+		}
+		return []doc.Op{doc.EditText{
+			At:    doc.SlotRef{Node: paragraph, Slot: 0},
+			Items: []doc.Item{doc.TextItem("synced", nil)},
+		}}, nil
+	}
+	app.services = host
+	host.sync([]serviceSpec{{id: "sync", name: "Sync"}})
+
+	waitForService(t, "the background call", func() bool {
+		return len(fake.snapshotCalls()) > 0
+	})
+	call := fake.snapshotCalls()[0]
+	if call.export != "sync" {
+		t.Fatalf("export = %q, want sync", call.export)
+	}
+	req, ok := call.req.(map[string]any)
+	ids, hasIDs := req["sheets"].([]int64)
+	if !ok || !hasIDs || len(ids) != 1 || ids[0] != int64(session.key) {
+		t.Fatalf("request = %#v", call.req)
+	}
+	if hidden, _ := req["hidden"].(bool); hidden {
+		t.Fatalf("a foreground tick reports hidden: %#v", req)
+	}
+
+	waitForService(t, "the agent edit", func() bool {
+		return strings.Contains(session.engine.Snapshot().Root().Slot(0).Child(0).Text(), "synced")
+	})
+	host.sync(nil)
+
+	last := session.engine.Last()
+	if last == nil {
+		t.Fatal("no publication")
+	}
+	found := false
+	for _, rec := range last.Records {
+		if rec.Kind == doc.RecordTextInserted && strings.Contains(rec.Text, "synced") {
+			found = true
+			if rec.Origin.Class != doc.OriginAgent {
+				t.Fatalf("insertion origin = %v, want OriginAgent", rec.Origin.Class)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no insertion of the service's edit in %+v", last.Records)
+	}
+}
+
+func TestDisablingStopsTickersAndClosesTheRuntime(t *testing.T) {
+	app := serviceTestApp(t)
+	app.pageElement()
+
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	host := fakeServiceHost(app, fake, []jsplugin.ServiceDecl{{Handler: "tick", EveryMS: 2}})
+	app.services = host
+	host.sync([]serviceSpec{{id: "ticker", name: "Ticker"}})
+	waitForService(t, "a tick", func() bool { return len(fake.snapshotCalls()) > 0 })
+
+	host.sync(nil)
+	if !fake.isClosed() {
+		t.Fatal("the runtime was not closed")
+	}
+	stopped := len(fake.snapshotCalls())
+	time.Sleep(30 * time.Millisecond)
+	if got := len(fake.snapshotCalls()); got != stopped {
+		t.Fatalf("ticks continued after disable: %d then %d", stopped, got)
+	}
+}
+
+func TestATickIsSkippedWhileThePluginIsBusy(t *testing.T) {
+	app := serviceTestApp(t)
+	app.pageElement()
+
+	gate := make(chan struct{})
+	fake := &fakeServiceRuntime{has: map[string]bool{}, gate: gate}
+	host := fakeServiceHost(app, fake, []jsplugin.ServiceDecl{{Handler: "tick", EveryMS: 2}})
+	app.services = host
+	host.sync([]serviceSpec{{id: "busy", name: "Busy"}})
+
+	waitForService(t, "the first tick", func() bool { return fake.startedCalls() > 0 })
+	time.Sleep(25 * time.Millisecond)
+	if got := fake.startedCalls(); got != 1 {
+		t.Fatalf("%d calls started while one was in flight", got)
+	}
+	close(gate)
+	waitForService(t, "the first call to finish", func() bool { return len(fake.snapshotCalls()) > 0 })
+	host.sync(nil)
+}
+
+type fakePluginService struct {
+	config    plugins.Config
+	installed []plugins.Installed
+}
+
+func (f *fakePluginService) Config() plugins.Config                { return f.config }
+func (f *fakePluginService) SetConfig(config plugins.Config) error { f.config = config; return nil }
+func (f *fakePluginService) List() []plugins.Installed             { return f.installed }
+func (f *fakePluginService) LoadDir(string) (plugins.Installed, error) {
+	return plugins.Installed{}, nil
+}
+func (f *fakePluginService) PreviewDir(string) (plugins.Manifest, error) {
+	return plugins.Manifest{}, nil
+}
+func (f *fakePluginService) Install(context.Context, plugins.Entry, plugins.Version) (plugins.Installed, error) {
+	return plugins.Installed{}, nil
+}
+func (f *fakePluginService) Remove(string) error           { return nil }
+func (f *fakePluginService) SetEnabled(string, bool) error { return nil }
+func (f *fakePluginService) Browse(context.Context) ([]plugins.Entry, error) {
+	return nil, nil
+}
+func (f *fakePluginService) Policies() ([]*policy.Policy, []error) { return nil, nil }
+
+func TestServiceSpecsUseEnabledPluginsAndGrantedCapabilities(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte("export function build() {}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	service := &fakePluginService{
+		config: plugins.Config{Enabled: true},
+		installed: []plugins.Installed{
+			{
+				Manifest: plugins.Manifest{ID: "on", Name: "On", Entry: "index.js"},
+				Enabled:  true, Dir: dir,
+				Granted: plugins.Capabilities{Network: []string{"api.example.com"}, Storage: true},
+			},
+			{
+				Manifest: plugins.Manifest{ID: "off", Name: "Off", Entry: "index.js"},
+				Enabled:  false, Dir: dir,
+				Granted: plugins.Capabilities{Network: []string{"evil.example.com"}, Storage: true},
+			},
+		},
+	}
+	specs := serviceSpecs(service)
+	if len(specs) != 1 {
+		t.Fatalf("specs = %+v", specs)
+	}
+	got := specs[0]
+	if got.id != "on" || got.name != "On" || got.source != "export function build() {}" {
+		t.Fatalf("spec = %+v", got)
+	}
+	if !got.storage || len(got.network) != 1 || got.network[0] != "api.example.com" {
+		t.Fatalf("capabilities = %+v", got)
+	}
+
+	service.config.Enabled = false
+	if specs := serviceSpecs(service); len(specs) != 0 {
+		t.Fatalf("specs with the host off = %+v", specs)
+	}
+}
+
+func TestHiddenRunsOneHeartbeatForWhileHiddenServices(t *testing.T) {
+	app := serviceTestApp(t)
+	app.pageElement()
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	host := fakeServiceHost(app, fake, []jsplugin.ServiceDecl{
+		{Handler: "foreground", EveryMS: 20},
+		{Handler: "sync", EveryMS: 20, WhileHidden: true},
+		{Handler: "sync2", EveryMS: 20, WhileHidden: true},
+	})
+	host.heartbeatInterval = 20 * time.Millisecond
+	app.services = host
+	host.sync([]serviceSpec{{id: "batch", name: "Batch"}})
+	waitForService(t, "a foreground tick", func() bool { return len(serviceCalls(fake, "foreground")) > 0 })
+	waitForService(t, "a foreground sync tick", func() bool { return len(serviceCalls(fake, "sync")) > 0 })
+
+	app.observeWindowHidden(true)
+	time.Sleep(10 * time.Millisecond)
+	foreground := len(serviceCalls(fake, "foreground"))
+	syncs := len(serviceCalls(fake, "sync"))
+	sync2s := len(serviceCalls(fake, "sync2"))
+	waitForService(t, "a heartbeat batch", func() bool {
+		return len(serviceCalls(fake, "sync")) > syncs && len(serviceCalls(fake, "sync2")) > sync2s
+	})
+	time.Sleep(50 * time.Millisecond)
+	if got := len(serviceCalls(fake, "foreground")); got != foreground {
+		t.Fatalf("foreground service ticked while hidden: %d then %d", foreground, got)
+	}
+	calls := serviceCalls(fake, "sync")
+	req, _ := calls[len(calls)-1].req.(map[string]any)
+	if hidden, _ := req["hidden"].(bool); !hidden {
+		t.Fatalf("heartbeat request = %#v", req)
+	}
+	app.observeWindowHidden(false)
+	host.sync(nil)
+}
+
+func TestHeartbeatSkipsAServiceStillInFlight(t *testing.T) {
+	app := serviceTestApp(t)
+	app.pageElement()
+	gate := make(chan struct{})
+	fake := &fakeServiceRuntime{has: map[string]bool{}, gate: gate}
+	host := fakeServiceHost(app, fake, []jsplugin.ServiceDecl{
+		{Handler: "sync", EveryMS: 10000, WhileHidden: true},
+	})
+	host.heartbeatInterval = 10 * time.Millisecond
+	app.services = host
+	host.sync([]serviceSpec{{id: "slow", name: "Slow"}})
+
+	app.observeWindowHidden(true)
+	waitForService(t, "the first heartbeat", func() bool { return fake.startedCalls() > 0 })
+	time.Sleep(50 * time.Millisecond)
+	if got := fake.startedCalls(); got != 1 {
+		t.Fatalf("%d heartbeat calls started while one was in flight", got)
+	}
+	app.observeWindowHidden(false)
+	close(gate)
+	host.sync(nil)
+}
+
+func TestShowingResumesForegroundWithOneCatchUp(t *testing.T) {
+	app := serviceTestApp(t)
+	app.pageElement()
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	host := fakeServiceHost(app, fake, []jsplugin.ServiceDecl{{Handler: "tick", EveryMS: 100}})
+	host.heartbeatInterval = 20 * time.Millisecond
+	app.services = host
+	host.sync([]serviceSpec{{id: "paused", name: "Paused"}})
+	waitForService(t, "a tick", func() bool { return len(serviceCalls(fake, "tick")) > 0 })
+
+	app.observeWindowHidden(true)
+	time.Sleep(10 * time.Millisecond)
+	before := len(serviceCalls(fake, "tick"))
+	time.Sleep(150 * time.Millisecond)
+	if got := len(serviceCalls(fake, "tick")); got != before {
+		t.Fatalf("foreground ticked while hidden: %d then %d", before, got)
+	}
+
+	app.observeWindowHidden(false)
+	waitForService(t, "the catch-up tick", func() bool { return len(serviceCalls(fake, "tick")) > before })
+	if got := len(serviceCalls(fake, "tick")); got != before+1 {
+		t.Fatalf("catch-up = %d calls, want one", got-before)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := len(serviceCalls(fake, "tick")); got != before+1 {
+		t.Fatalf("ticks burst after show: %d", got-before)
+	}
+	host.sync(nil)
+}
+
+func TestVisibilityExportRunsOncePerTransition(t *testing.T) {
+	app := serviceTestApp(t)
+	fake := &fakeServiceRuntime{has: map[string]bool{"visibility": true}}
+	host := fakeServiceHost(app, fake, nil)
+	app.services = host
+	host.sync([]serviceSpec{{id: "vis", name: "Vis"}})
+
+	tester := ui.NewTester(app.View, 1260, 850)
+	tester.Frame()
+	tester.SetWindowHidden(true)
+	tester.Frame()
+	waitForService(t, "the hide call", func() bool { return len(serviceCalls(fake, "visibility")) == 1 })
+	if req := serviceCalls(fake, "visibility")[0].req; req != true {
+		t.Fatalf("hide call request = %#v", req)
+	}
+	tester.Frame()
+	time.Sleep(10 * time.Millisecond)
+	if got := len(serviceCalls(fake, "visibility")); got != 1 {
+		t.Fatalf("visibility called %d times while hidden", got)
+	}
+
+	tester.SetWindowHidden(false)
+	tester.Frame()
+	waitForService(t, "the show call", func() bool { return len(serviceCalls(fake, "visibility")) == 2 })
+	if req := serviceCalls(fake, "visibility")[1].req; req != false {
+		t.Fatalf("show call request = %#v", req)
+	}
+}
+
+func TestStorageSnapshotReportsTheSheets(t *testing.T) {
+	app := serviceTestApp(t)
+	typeIntoActivePage(t, app, "Hello")
+	session := activeSession(t, app)
+	paragraph := session.engine.Snapshot().Root().Slot(0).Child(0).ID()
+	el := app.pageElement()
+	if !el.Editor.Do(vocab.Agent{Ops: []doc.Op{doc.SetNode{ID: paragraph, Kind: profile.Heading}}}, time.Now()) {
+		t.Fatal("could not make the page a heading")
+	}
+
+	sheets := app.serviceSheets()
+	if len(sheets) != 1 {
+		t.Fatalf("sheets = %+v", sheets)
+	}
+	got := sheets[0]
+	if got.ID != int64(session.key) {
+		t.Fatalf("id = %d, want %d", got.ID, session.key)
+	}
+	if got.Title != "Hello" || got.Text != "Hello" {
+		t.Fatalf("sheet = %+v", got)
+	}
+	if got.UpdatedMs <= 0 {
+		t.Fatalf("updatedMs = %d", got.UpdatedMs)
+	}
+
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"id", "title", "text", "updatedMs"} {
+		if _, ok := fields[key]; !ok {
+			t.Fatalf("snapshot %s has no %q", raw, key)
+		}
+	}
+	if len(fields) != 4 {
+		t.Fatalf("snapshot %s has fields %v", raw, fields)
+	}
+}

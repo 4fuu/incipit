@@ -205,6 +205,7 @@ func (a *AppState) start() {
 	if a.updater != nil {
 		a.updater.Start()
 	}
+	a.syncPluginServices()
 	a.showMain()
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
 	// On macOS Incipit keeps running with its window closed, as Mac

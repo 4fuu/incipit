@@ -32,6 +32,7 @@ func openPluginService(userData string) *plugins.ServiceImpl {
 // back to the built-ins alone, so a broken plugin never takes the editor
 // down.
 func (a *AppState) syncPlugins() {
+	a.syncPluginServices()
 	service := a.Product.Plugins
 	if service == nil {
 		return
