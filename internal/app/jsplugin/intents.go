@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
@@ -16,6 +17,14 @@ import (
 // in a command. An intent kind whose payload the bridge cannot build is
 // still matchable by a rule; it just cannot be the intent a command
 // declares.
+//
+// Intent payloads use lowerCamel JSON wire names both ways, not Go field
+// names: a field's leading capitals lowercase ("Stop" -> "stop", "ID" ->
+// "id", "GoalX" -> "goalX", "AtSurfaceEdge" -> "atSurfaceEdge"), and
+// nested structs, slices and maps follow, and a time field is RFC3339
+// text. encoding/json matches members case-insensitively, so a payload
+// coming in needs no per-type table; a doc.ID field is a handle either
+// way.
 var intentBuilders = map[string]func([]byte) (vocab.Intent, error){
 	"Type":              typedIntent[vocab.Type],
 	"Delete":            typedIntent[vocab.Delete],
@@ -84,8 +93,8 @@ func typedIntent[T vocab.Intent](raw []byte) (vocab.Intent, error) {
 	return v, nil
 }
 
-// intentFromWire builds the intent a command declares. The payload's JSON
-// keys follow encoding/json's rules, so a Go field Name reads as "Name".
+// intentFromWire builds the intent a command declares from its lowerCamel
+// payload.
 func (b *bridge) intentFromWire(in Intent) (vocab.Intent, error) {
 	if _, ok := intentKindNamed(in.Kind); !ok {
 		return nil, fmt.Errorf("unknown intent kind %q", in.Kind)
@@ -189,13 +198,38 @@ func jsonField(f reflect.StructField) (string, bool, bool) {
 	parts := strings.Split(tag, ",")
 	name := parts[0]
 	if name == "" {
-		name = f.Name
+		name = wireName(f.Name)
 	}
 	omit := false
 	for _, p := range parts[1:] {
 		omit = omit || p == "omitempty"
 	}
 	return name, omit, false
+}
+
+// wireName is a Go field's lowerCamel wire name.
+func wireName(name string) string {
+	runes := []rune(name)
+	i := 0
+	for i < len(runes) && unicode.IsUpper(runes[i]) {
+		i++
+	}
+	switch {
+	case i == 0:
+	case i == len(runes):
+		for j := range runes {
+			runes[j] = unicode.ToLower(runes[j])
+		}
+	case i > 1:
+		// An acronym keeps its last capital: it starts the next word.
+		i--
+		for j := 0; j < i; j++ {
+			runes[j] = unicode.ToLower(runes[j])
+		}
+	default:
+		runes[0] = unicode.ToLower(runes[0])
+	}
+	return string(runes)
 }
 
 // translateIntent maps the handles a command payload holds back to the

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -234,8 +235,25 @@ func (b *bridge) caretOf(c Caret) (doc.Caret, error) {
 
 func (b *bridge) selectionJSON(c *policy.Ctx) Selection {
 	sel := c.Selection()
-	if sel.Kind == doc.SelectNode {
+	switch sel.Kind {
+	case doc.SelectNode:
 		return Selection{Kind: "node", Node: b.ids.handle(sel.Node)}
+	case doc.SelectCells:
+		cells := sel.Cells
+		return Selection{
+			Kind:   "cells",
+			Anchor: b.caretJSON(c.Anchor()),
+			Head:   b.caretJSON(c.Head()),
+			Cells: &CellRange{
+				Table:        b.ids.handle(cells.Table),
+				AnchorRow:    cells.Anchor.Row,
+				AnchorColumn: cells.Anchor.Column,
+				HeadRow:      cells.Head.Row,
+				HeadColumn:   cells.Head.Column,
+				WholeRows:    cells.WholeRows,
+				WholeColumns: cells.WholeColumns,
+			},
+		}
 	}
 	return Selection{Kind: "text", Anchor: b.caretJSON(c.Anchor()), Head: b.caretJSON(c.Head())}
 }
@@ -258,27 +276,23 @@ func (b *bridge) selectionOf(s Selection) (doc.Selection, error) {
 			return doc.Selection{}, fmt.Errorf("no node %d", s.Node)
 		}
 		return doc.NodeSelection(id), nil
+	case "cells":
+		if s.Cells == nil {
+			return doc.Selection{}, fmt.Errorf("a cell selection needs cells")
+		}
+		id, ok := b.ids.id(s.Cells.Table)
+		if !ok {
+			return doc.Selection{}, fmt.Errorf("no node %d", s.Cells.Table)
+		}
+		return doc.CellSelection(doc.CellRange{
+			Table:        id,
+			Anchor:       doc.CellCoord{Row: s.Cells.AnchorRow, Column: s.Cells.AnchorColumn},
+			Head:         doc.CellCoord{Row: s.Cells.HeadRow, Column: s.Cells.HeadColumn},
+			WholeRows:    s.Cells.WholeRows,
+			WholeColumns: s.Cells.WholeColumns,
+		}), nil
 	}
 	return doc.Selection{}, fmt.Errorf("unknown selection kind %q", s.Kind)
-}
-
-// unitJSON reads one inline slot range as an analyzer or handler sees it.
-func (b *bridge) unitJSON(r doc.Reader, ref doc.SlotRef, from, to int) *Unit {
-	n, ok := r.Node(ref.Node)
-	if !ok || ref.Slot < 0 || ref.Slot >= n.NumSlots() || !n.Slot(ref.Slot).IsInline() {
-		return nil
-	}
-	spec, _ := vocab.SlotSpec(r, ref)
-	content := n.Slot(ref.Slot).Content()
-	return &Unit{
-		Ref:      b.refJSON(ref),
-		From:     from,
-		To:       to,
-		Text:     content.FlatRange(from, to),
-		Kind:     r.Schema().KindName(n.Kind()),
-		Literal:  spec.Literal,
-		HasMarks: spec.Marks != nil,
-	}
 }
 
 func factJSON(name string, f policy.Fact) FactSpan {
@@ -557,7 +571,8 @@ func attrsOfFields(fields []doc.FieldSpec, values map[string]any) (doc.Attrs, er
 		if !found {
 			return doc.Attrs{}, fmt.Errorf("unknown field %q", name)
 		}
-		v, err := valueOf(values[name])
+		spec := fieldSpec(fields, num)
+		v, err := valueOf(spec, values[name])
 		if err != nil {
 			return doc.Attrs{}, fmt.Errorf("field %s: %w", name, err)
 		}
@@ -566,7 +581,57 @@ func attrsOfFields(fields []doc.FieldSpec, values map[string]any) (doc.Attrs, er
 	return out, nil
 }
 
-func valueOf(v any) (doc.Value, error) {
+func fieldSpec(fields []doc.FieldSpec, num uint16) *doc.FieldSpec {
+	for i := range fields {
+		if fields[i].Num == num {
+			return &fields[i]
+		}
+	}
+	return nil
+}
+
+// valueOf maps one wire attribute value to doc.Value: a scalar, or a list
+// of records for a field that declares nested fields. A record's keys are
+// its nested fields' numbers, the only name the schema gives them.
+func valueOf(f *doc.FieldSpec, v any) (doc.Value, error) {
+	if list, ok := v.([]any); ok {
+		if f.NestedFields == nil {
+			return doc.Value{}, fmt.Errorf("%s is not a list of records", f.Name)
+		}
+		records := make([]doc.Attrs, 0, len(list))
+		for i, el := range list {
+			record, ok := el.(map[string]any)
+			if !ok {
+				return doc.Value{}, fmt.Errorf("element %d is not a record", i)
+			}
+			attrs, err := nestedAttrs(f, record)
+			if err != nil {
+				return doc.Value{}, fmt.Errorf("element %d: %w", i, err)
+			}
+			records = append(records, attrs)
+		}
+		return doc.List(records...), nil
+	}
+	return scalarValue(v)
+}
+
+func nestedAttrs(f *doc.FieldSpec, record map[string]any) (doc.Attrs, error) {
+	var out doc.Attrs
+	for name, v := range record {
+		num, err := strconv.ParseUint(name, 10, 16)
+		if err != nil || !f.NestedFields(uint16(num)) {
+			return doc.Attrs{}, fmt.Errorf("unknown nested field %q", name)
+		}
+		value, err := scalarValue(v)
+		if err != nil {
+			return doc.Attrs{}, err
+		}
+		out = out.With(uint16(num), value)
+	}
+	return out, nil
+}
+
+func scalarValue(v any) (doc.Value, error) {
 	switch x := v.(type) {
 	case bool:
 		return doc.Bool(x), nil
@@ -581,5 +646,5 @@ func valueOf(v any) (doc.Value, error) {
 			return doc.Int(int64(x)), nil
 		}
 	}
-	return doc.Value{}, fmt.Errorf("attribute values are text, numbers or bools, not %T", v)
+	return doc.Value{}, fmt.Errorf("attribute values are text, numbers, bools or lists of records, not %T", v)
 }

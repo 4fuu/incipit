@@ -313,8 +313,8 @@ func TestIntentPayloadsCarryHandles(t *testing.T) {
 		Node: id,
 	}
 	payload := b.payloadOf(in).(map[string]any)
-	stop := payload["Stop"].(map[string]any)
-	if stop["Node"] != h || payload["Node"] != h {
+	stop := payload["stop"].(map[string]any)
+	if stop["node"] != h || payload["node"] != h {
 		t.Fatalf("payload does not carry handles: %#v", payload)
 	}
 	back, err := b.translateIntent(vocab.Place{
