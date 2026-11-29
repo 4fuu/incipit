@@ -68,6 +68,11 @@ func (p *P) fail(format string, args ...any) {
 	p.errs = append(p.errs, fmt.Errorf("policy %s: %s", p.policy.id, fmt.Sprintf(format, args...)))
 }
 
+// Fail records a build error: Compile reports it and the program does
+// not compile. Hosts that build declarations from outside Go (as the
+// plugin bridge does) report invalid declarations through it.
+func (p *P) Fail(format string, args ...any) { p.fail(format, args...) }
+
 // --- options ----------------------------------------------------------
 
 // Values are option values by key, "policy.option". The settings layer

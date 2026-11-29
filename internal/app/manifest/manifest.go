@@ -3,6 +3,8 @@
 package manifest
 
 import (
+	"slices"
+
 	"github.com/caelyreth/incipit/internal/editor/policies/blocks"
 	"github.com/caelyreth/incipit/internal/editor/policies/cjk"
 	"github.com/caelyreth/incipit/internal/editor/policies/code"
@@ -52,6 +54,11 @@ var Manifest = policy.Manifest{
 	},
 }
 
+// Plugins are the loaded plugins' policies, set by the plugin host.
+// Compile orders them after every built-in, in the order given; they
+// resolve against built-ins only by the rules above, never by name here.
+var Plugins []*policy.Policy
+
 // Checked has every program compiled check that each rewrite's edits are
 // of the kinds it declares it Produces (§11.14): the app sets it in
 // development builds, and tests ask for it by Compile's strict.
@@ -61,6 +68,7 @@ var Checked bool
 // asks it or Checked is set.
 func Compile(values policy.Values, strict bool) (*policy.Program, error) {
 	m := Manifest
+	m.Enabled = append(slices.Clone(m.Enabled), Plugins...)
 	m.Strict = strict || Checked
 	return policy.Compile(m, values)
 }

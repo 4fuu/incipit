@@ -1,0 +1,97 @@
+// Package plugins is the plugin host: it owns the installed plugins on
+// disk, fetches and verifies registry indexes, and turns enabled
+// plugins into editor policies through jsplugin. The registry is a
+// signed index of entries pointing at plugin bundles; its URL and the
+// public key are configuration, empty until the project settles them.
+package plugins
+
+import (
+	"context"
+
+	"github.com/caelyreth/incipit/internal/editor/policy"
+)
+
+// Manifest is a plugin's plugin.json.
+type Manifest struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	API         int    `json:"api"`
+	MinApp      string `json:"minApp,omitempty"`
+	Description string `json:"description,omitempty"`
+	Author      string `json:"author,omitempty"`
+	License     string `json:"license,omitempty"`
+	Homepage    string `json:"homepage,omitempty"`
+	Entry       string `json:"entry"`
+}
+
+// Installed is one plugin on disk.
+type Installed struct {
+	Manifest Manifest
+	Enabled  bool
+	Dir      string
+	// Verified is false for a plugin loaded from a local folder in
+	// developer mode, true for one installed through a verified index.
+	Verified bool
+}
+
+// Entry is one plugin in a registry index.
+type Entry struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	Author      string    `json:"author,omitempty"`
+	License     string    `json:"license,omitempty"`
+	Repo        string    `json:"repo,omitempty"`
+	Categories  []string  `json:"categories,omitempty"`
+	Versions    []Version `json:"versions"`
+}
+
+// Version is one downloadable release of an entry.
+type Version struct {
+	Version string `json:"version"`
+	API     int    `json:"api"`
+	MinApp  string `json:"minApp,omitempty"`
+	URL     string `json:"url"`
+	SHA256  string `json:"sha256"`
+	Size    int64  `json:"size,omitempty"`
+	// Yanked marks a release withdrawn for cause; clients offer to
+	// remove it rather than install it.
+	Yanked bool `json:"yanked,omitempty"`
+}
+
+// Index is a registry's plugin list, the payload of a signed envelope.
+type Index struct {
+	V       int     `json:"v"`
+	Entries []Entry `json:"entries"`
+}
+
+// Config is the host's persisted configuration. Sources and PublicKey
+// are empty until the project chooses a registry; with no public key,
+// only developer-mode local loads are allowed.
+type Config struct {
+	Enabled   bool     `json:"enabled"`
+	Sources   []string `json:"sources,omitempty"`
+	PublicKey string   `json:"publicKey,omitempty"`
+}
+
+// Service is what the settings UI and the composition root call.
+type Service interface {
+	Config() Config
+	SetConfig(Config) error
+	List() []Installed
+	// LoadDir installs or reloads a plugin from a local folder
+	// (developer mode). It needs no key.
+	LoadDir(path string) (Installed, error)
+	// Install downloads a version, checks its SHA256, and installs it.
+	// It requires a verified index entry.
+	Install(ctx context.Context, e Entry, v Version) (Installed, error)
+	Remove(id string) error
+	SetEnabled(id string, on bool) error
+	// Browse fetches every source, verifies its signature, and merges
+	// the entries. With no sources it returns nothing.
+	Browse(ctx context.Context) ([]Entry, error)
+	// Policies builds the enabled plugins' policies for the manifest.
+	// A plugin that fails to build is reported and skipped, never fatal.
+	Policies() ([]*policy.Policy, []error)
+}
