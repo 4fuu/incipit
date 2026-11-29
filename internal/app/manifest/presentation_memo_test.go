@@ -143,8 +143,8 @@ func TestRunsAreCutAtGhostsAndStyledEdges(t *testing.T) {
 			edges := map[int]bool{}
 			for _, st := range prog.Styled() {
 				for _, f := range prog.FactsIn(store, snap, &view, s.Flow.Slot, st.Kind) {
-					if f.Outer.From.At < f.Outer.To.At {
-						spans = append(spans, span{f.Outer.From.At, f.Outer.To.At, st.Group})
+					if g := st.Group(f); g != 0 && f.Outer.From.At < f.Outer.To.At {
+						spans = append(spans, span{f.Outer.From.At, f.Outer.To.At, g})
 						edges[f.Outer.From.At], edges[f.Outer.To.At] = true, true
 					}
 				}

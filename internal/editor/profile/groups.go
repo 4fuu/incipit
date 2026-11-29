@@ -30,12 +30,22 @@ var (
 // The highlight groups of what code is written in its language: each
 // colours the code's text, as a mark does.
 var (
-	GroupCodeKeyword  = vocab.NewGroup("code.keyword", 0)
-	GroupCodeType     = vocab.NewGroup("code.type", 0)
-	GroupCodeConstant = vocab.NewGroup("code.constant", 0)
-	GroupCodeNumber   = vocab.NewGroup("code.number", 0)
-	GroupCodeString   = vocab.NewGroup("code.string", 0)
-	GroupCodeComment  = vocab.NewGroup("code.comment", 0)
+	GroupCodeKeyword     = vocab.NewGroup("code.keyword", 0)
+	GroupCodeType        = vocab.NewGroup("code.type", 0)
+	GroupCodeConstant    = vocab.NewGroup("code.constant", 0)
+	GroupCodeNumber      = vocab.NewGroup("code.number", 0)
+	GroupCodeString      = vocab.NewGroup("code.string", 0)
+	GroupCodeEscape      = vocab.NewGroup("code.escape", 0)
+	GroupCodeComment     = vocab.NewGroup("code.comment", 0)
+	GroupCodeFunc        = vocab.NewGroup("code.func", 0)
+	GroupCodeVariable    = vocab.NewGroup("code.variable", 0)
+	GroupCodeProperty    = vocab.NewGroup("code.property", 0)
+	GroupCodeOperator    = vocab.NewGroup("code.operator", 0)
+	GroupCodePunctuation = vocab.NewGroup("code.punctuation", 0)
+	GroupCodeSection     = vocab.NewGroup("code.section", 0)
+	GroupCodeInserted    = vocab.NewGroup("code.inserted", 0)
+	GroupCodeDeleted     = vocab.NewGroup("code.deleted", 0)
+	GroupCodeError       = vocab.NewGroup("code.error", 0)
 )
 
 // MarkGroup is the group of a mark kind.

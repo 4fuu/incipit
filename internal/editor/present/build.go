@@ -100,8 +100,8 @@ func flowOf(e env, p *Presentation, ref doc.SlotRef, base vocab.Group, card bool
 	var styled []styledSpan
 	for _, st := range prog.Styled() {
 		for _, f := range prog.FactsIn(store, r, view, ref, st.Kind) {
-			if f.Outer.From.At < f.Outer.To.At {
-				styled = append(styled, styledSpan{f.Outer.From.At, f.Outer.To.At, st.Group})
+			if g := st.Group(f); g != 0 && f.Outer.From.At < f.Outer.To.At {
+				styled = append(styled, styledSpan{f.Outer.From.At, f.Outer.To.At, g})
 			}
 		}
 	}

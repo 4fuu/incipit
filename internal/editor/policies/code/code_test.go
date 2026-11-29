@@ -61,18 +61,13 @@ func (p *page) classes() []string {
 	p.t.Helper()
 	block := p.e.Snapshot().Root().Slot(0).Child(0)
 	pres := p.e.Present(1, []doc.ID{block.ID()})[0]
-	names := map[string]string{
-		profile.GroupCodeKeyword.String(): "keyword", profile.GroupCodeType.String(): "type",
-		profile.GroupCodeConstant.String(): "constant", profile.GroupCodeNumber.String(): "number",
-		profile.GroupCodeString.String(): "string", profile.GroupCodeComment.String(): "comment",
-	}
 	var out []string
 	for _, it := range pres.Surfaces[0].Flow.Items {
 		if it.Kind != present.TextRun {
 			continue
 		}
 		for _, g := range it.Groups {
-			if n, ok := names[g.String()]; ok {
+			if n, ok := strings.CutPrefix(g.String(), "code."); ok {
 				out = append(out, it.Text+":"+n)
 			}
 		}
@@ -85,27 +80,86 @@ func TestCodeIsColouredByItsLanguage(t *testing.T) {
 		lang, text string
 		want       []string
 	}{
-		{"go", "func f() int { return 42 } // done", []string{"func:keyword", "int:type", "return:keyword", "42:number", "// done:comment"}},
-		{"go", "s := `a\nb` + \"x\\\"y\"", []string{"`a:string", "b`:string", "\"x\\\"y\":string"}},
-		{"python", "def f():\n    \"\"\"Doc\n    more\"\"\"\n    return None # no", []string{"def:keyword", "\"\"\"Doc:string", "    more\"\"\":string", "return:keyword", "None:constant", "# no:comment"}},
-		{"sql", "SELECT id FROM t WHERE x = 'a' -- why", []string{"SELECT:keyword", "FROM:keyword", "WHERE:keyword", "'a':string", "-- why:comment"}},
-		{"js", "/* a */ const x = null", []string{"/* a */:comment", "const:keyword", "null:constant"}},
+		{
+			"go", "func f() int { return 42 } // done",
+			[]string{"func:keyword", "f:func", "():punctuation", "int:type", "{:punctuation", "return:keyword", "42:number", "}:punctuation", "// done:comment"},
+		},
+		{
+			"go", "s := `a\nb` + \"x\\\"y\"",
+			[]string{"::punctuation", "=:operator", "`a:string", "b`:string", "+:operator", "\"x:string", "\\\":escape", "y\":string"},
+		},
+		{
+			"python", "def f():\n    \"\"\"Doc\n    more\"\"\"\n    return None # no",
+			[]string{"def:keyword", "f:func", "()::punctuation", "\"\"\"Doc:string", "    more\"\"\":string", "return:keyword", "None:constant", "# no:comment"},
+		},
+		{
+			"sql", "SELECT id FROM t WHERE x = 'a' -- why",
+			[]string{"SELECT:keyword", "FROM:keyword", "WHERE:keyword", "=:operator", "'a':string", "-- why:comment"},
+		},
+		{
+			"js", "/* a */ const x = null",
+			[]string{"/* a */:comment", "const:keyword", "=:operator", "null:constant"},
+		},
+		{
+			"json", `{"k": 1, "b": true}`,
+			[]string{"{:punctuation", `"k":property`, "::punctuation", "1:number", ",:punctuation", `"b":property`, "::punctuation", "true:constant", "}:punctuation"},
+		},
+		{
+			"diff", "@@ -1 +1 @@\n-old\n+new",
+			[]string{"@@ -1 +1 @@:keyword", "-old:deleted", "+new:inserted"},
+		},
+		{
+			"ini", "[server]\nport = 80",
+			[]string{"[server]:section", "port:property", "=:operator", "80:number"},
+		},
+		{
+			"bash", "echo $HOME # dir",
+			[]string{"echo:func", "$HOME:variable", "# dir:comment"},
+		},
+		{
+			"html", "<script>const x = 1</script><style>a{color:red}</style>",
+			[]string{"<:punctuation", "script:keyword", ">:punctuation", "const:keyword", "=:operator", "1:number", "</:punctuation", "script:keyword", "><:punctuation", "style:keyword", ">:punctuation", "{:punctuation", "color:property", "::punctuation", "}</:punctuation", "style:keyword", ">:punctuation"},
+		},
+		{
+			"go", "msg := \"你好\" // 注释",
+			[]string{"::punctuation", "=:operator", "\"你好\":string", "// 注释:comment"},
+		},
+		{
+			"golang", "return true",
+			[]string{"return:keyword", "true:constant"},
+		},
+		{
+			"Go title=\"main.go\"", "return 1",
+			[]string{"return:keyword", "1:number"},
+		},
+		{
+			"ts", "let n: number = 1",
+			[]string{"let:keyword", "::punctuation", "number:type", "=:operator", "1:number"},
+		},
+		{
+			"rs", "fn main() {}",
+			[]string{"fn:keyword", "main:func", "():punctuation", "{}:punctuation"},
+		},
 		// A string its line ends is closed there.
-		{"go", "\"open\nfunc", []string{"\"open:string", "func:keyword"}},
-		// An unknown language is left as it is written.
+		{
+			"go", "\"open\nfunc",
+			[]string{"\"open:string", "func:keyword"},
+		},
+		// Plain and unknown languages are left as written.
+		{"plain", "func 42", nil},
+		{"text", "func 42", nil},
 		{"brainfuck", "func 42", nil},
 		{"", "func 42", nil},
 	} {
 		p := open(t, tc.lang, tc.text)
 		if got := p.classes(); fmt.Sprint(got) != fmt.Sprint(tc.want) {
-			t.Errorf("%s %q: got %q, want %q", tc.lang, tc.text, got, tc.want)
+			t.Errorf("%s %q:\n got  %q\n want %q", tc.lang, tc.text, got, tc.want)
 		}
 	}
 }
 
 // TestColouringIsTheSameHoweverTheTextCameToBe edits a long block about
-// its middle, so the scan resumes from checkpoints with the text cut
-// where the last scan cut it, and reads it as a fresh scan does.
+// its middle and checks that it reads the same as a fresh scan.
 func TestColouringIsTheSameHoweverTheTextCameToBe(t *testing.T) {
 	line := "x := \"a string\" /* c */ + 12 // tail\n"
 	text := strings.Repeat(line, 40)
