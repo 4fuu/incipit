@@ -108,6 +108,7 @@ func (s *State) Decode(data []byte) error {
 	if err != nil {
 		return err
 	}
+	host := s.Plugins
 	candidate := State{
 		Presentation: PresentationState{
 			Motion:     record.Motion,
@@ -127,6 +128,7 @@ func (s *State) Decode(data []byte) error {
 		Policy:  values,
 		Program: prog,
 	}
+	candidate.Plugins = host
 	*s = candidate
 	return nil
 }

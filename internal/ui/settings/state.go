@@ -79,6 +79,8 @@ type State struct {
 	keyReturn   string
 	keyQuiet    string
 	keyConflict *keyConflict
+	// pluginPath is the folder the Plugins page's developer row loads.
+	pluginPath string
 	// recorders is what each open or closing recorder shows, by host.
 	recorders map[string]recorderView
 	// reported is the recording last told to Recording.

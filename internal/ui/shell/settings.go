@@ -89,6 +89,8 @@ func settingsCategoryIcon(category string) components.IconName {
 		return components.IconName("palette")
 	case "editor":
 		return components.IconName("pen-line")
+	case "plugins":
+		return components.IconPuzzle
 	case "updates":
 		return components.IconRefresh
 	case "keymap":

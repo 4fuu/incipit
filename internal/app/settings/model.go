@@ -3,6 +3,7 @@ package settings
 import (
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	"github.com/caelyreth/incipit/internal/app/keymap"
+	"github.com/caelyreth/incipit/internal/app/plugins"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/locales"
 )
@@ -13,12 +14,13 @@ type Category uint8
 const (
 	Appearance Category = iota + 1
 	Editor
+	Plugins
 	Updates
 	Keymap
 )
 
 // AllCategories is display order.
-var AllCategories = [...]Category{Appearance, Editor, Updates, Keymap}
+var AllCategories = [...]Category{Appearance, Editor, Plugins, Updates, Keymap}
 
 // Key names the category where the field's query does, $in:Keymap, and
 // in its sections' identities, in every language.
@@ -26,6 +28,8 @@ func (c Category) Key() string {
 	switch c {
 	case Editor:
 		return "Editor"
+	case Plugins:
+		return "Plugins"
 	case Updates:
 		return "Updates"
 	case Keymap:
@@ -40,6 +44,8 @@ func (c Category) Title() string {
 	switch c {
 	case Editor:
 		return locales.CategoryEditor()
+	case Plugins:
+		return locales.CategoryPlugins()
 	case Updates:
 		return locales.CategoryUpdates()
 	case Keymap:
@@ -55,6 +61,8 @@ func (c Category) Description() string {
 	switch c {
 	case Editor:
 		return locales.CategoryEditorDescription()
+	case Plugins:
+		return locales.CategoryPluginsDescription()
 	case Updates:
 		return locales.CategoryUpdatesDescription()
 	case Keymap:
@@ -103,6 +111,7 @@ type Data struct {
 	PolicyValues     policy.Values
 	Appearance       []ToggleSetting
 	AppearanceValues AppearanceSettings
+	Plugins          PluginsData
 }
 
 // Shortcut returns command's entry.
@@ -137,6 +146,12 @@ const (
 	ChangeResetBinding
 	ChangeAppearance
 	ChangePolicy
+	ChangePluginsEnabled
+	ChangePluginEnabled
+	ChangePluginRemove
+	ChangePluginInstall
+	ChangePluginBrowse
+	ChangePluginLoad
 )
 
 // Change is a complete settings mutation. Only fields selected by Kind are read.
@@ -153,6 +168,17 @@ type Change struct {
 	// Option and OptionValue are a policy option and its new value.
 	Option      string
 	OptionValue any
+	// PluginID, PluginInstall and PluginPath select what a plugin change
+	// acts on.
+	PluginID      string
+	PluginInstall *PluginInstall
+	PluginPath    string
+}
+
+// PluginInstall is one registry release an install change installs.
+type PluginInstall struct {
+	Entry   plugins.Entry
+	Version plugins.Version
 }
 
 // SetPresentation turns one writing mode on or off.

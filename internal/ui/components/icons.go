@@ -50,6 +50,7 @@ const (
 	IconPin             IconName = "pin"
 	IconPencilSpark     IconName = "pencil-sparkles"
 	IconPlus            IconName = "plus"
+	IconPuzzle          IconName = "puzzle"
 	IconSearch          IconName = "search"
 	IconSettings        IconName = "settings"
 	IconStrike          IconName = "strikethrough"
@@ -113,6 +114,7 @@ var AllIcons = [...]IconName{
 	IconPin,
 	IconPencilSpark,
 	IconPlus,
+	IconPuzzle,
 	IconSearch,
 	IconSettings,
 	IconShrinkSelection,

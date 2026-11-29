@@ -204,6 +204,142 @@
     "description": "A category of Settings: how the page answers what is written."
   },
   "categoryEditorDescription": "How the page answers what you write.",
+  "categoryPlugins": "Plugins",
+  "@categoryPlugins": {
+    "description": "A category of Settings: plugins that add editing behavior."
+  },
+  "categoryPluginsDescription": "Extend Incipit with plugins.",
+  "pluginsKeywords": "Plugins Extensions Add-ons Install Remove Enable Browse Sources Developer Folder",
+  "pluginsSection": "Plugin support",
+  "@pluginsSection": {
+    "description": "The Plugins section: the master switch for the plugin host."
+  },
+  "pluginsSectionDescription": "Plugins add editing behavior to Incipit.",
+  "pluginsEnable": "Enable plugins",
+  "@pluginsEnable": {
+    "description": "A setting: whether the plugin host runs the plugins installed."
+  },
+  "pluginsEnableDescription": "Use the plugins installed on this computer.",
+  "pluginsUnavailable": "Plugins are unavailable in this build.",
+  "@pluginsUnavailable": {
+    "description": "The Plugins page's notice when the build has no plugin host."
+  },
+  "pluginsUnavailableDescription": "This build was made without the plugin host.",
+  "pluginsInstalled": "Installed",
+  "@pluginsInstalled": {
+    "description": "The Plugins section listing the plugins installed on this computer."
+  },
+  "pluginsInstalledDescription": "Plugins installed on this computer.",
+  "pluginsNone": "No plugins installed.",
+  "@pluginsNone": {
+    "description": "The Installed section's empty state."
+  },
+  "pluginsNoneDescription": "Browse for a plugin, or load one from a folder.",
+  "pluginsVersion": "v{version}",
+  "@pluginsVersion": {
+    "description": "A plugin's release number, as in v1.2.0."
+  },
+  "pluginsByAuthor": "by {author} · v{version}",
+  "@pluginsByAuthor": {
+    "description": "A plugin's author and release number."
+  },
+  "pluginsVerified": "Verified",
+  "@pluginsVerified": {
+    "description": "A badge: the plugin came through a signed registry."
+  },
+  "pluginsDeveloper": "Developer",
+  "@pluginsDeveloper": {
+    "description": "A badge, and the Plugins section that loads from a folder: a developer build."
+  },
+  "pluginsEnableNamed": "Enable {name}",
+  "@pluginsEnableNamed": {
+    "description": "Assistive technology: a plugin's switch."
+  },
+  "pluginsRemove": "Remove",
+  "@pluginsRemove": {
+    "description": "The tooltip of the action that removes an installed plugin."
+  },
+  "pluginsRemoveNamed": "Remove {name}",
+  "@pluginsRemoveNamed": {
+    "description": "Assistive technology: the action that removes the named plugin."
+  },
+  "pluginsBrowse": "Browse",
+  "@pluginsBrowse": {
+    "description": "The Plugins section listing the registry's plugins."
+  },
+  "pluginsBrowseDescription": "Plugins available from the configured sources.",
+  "pluginsBrowseAvailable": "Available plugins",
+  "@pluginsBrowseAvailable": {
+    "description": "The Browse section's row holding the refresh action."
+  },
+  "pluginsBrowseAvailableDescription": "Refresh to fetch the latest list from the sources.",
+  "pluginsRefresh": "Refresh",
+  "@pluginsRefresh": {
+    "description": "The action that fetches the plugin registry again."
+  },
+  "pluginsNoSources": "No plugin sources are configured.",
+  "@pluginsNoSources": {
+    "description": "The Browse section's empty state when no registry is configured."
+  },
+  "pluginsNoSourcesDescription": "A source is set in the plugin configuration.",
+  "pluginsBrowseEmpty": "No plugins to browse.",
+  "@pluginsBrowseEmpty": {
+    "description": "The Browse section before a registry has been fetched."
+  },
+  "pluginsBrowseEmptyDescription": "Refresh to look for plugins.",
+  "pluginsBrowseNothing": "No plugins available.",
+  "@pluginsBrowseNothing": {
+    "description": "The Browse section when a fetch returned no plugins."
+  },
+  "pluginsBrowseNothingDescription": "The configured sources returned no plugins.",
+  "pluginsBrowseFailed": "Couldn't fetch plugins.",
+  "@pluginsBrowseFailed": {
+    "description": "The Browse section's notice when a fetch failed."
+  },
+  "pluginsWithdrawn": "Withdrawn",
+  "@pluginsWithdrawn": {
+    "description": "A badge: the release was withdrawn by its author."
+  },
+  "pluginsWithdrawnDescription": "This release was withdrawn by its author.",
+  "pluginsInstalledBadge": "Installed",
+  "@pluginsInstalledBadge": {
+    "description": "A badge: the registry entry is already installed."
+  },
+  "pluginsInstall": "Install",
+  "@pluginsInstall": {
+    "description": "The action that installs a registry entry."
+  },
+  "pluginsInstallFailed": "Couldn't install the plugin",
+  "@pluginsInstallFailed": {
+    "description": "The Plugins page's notice when an install failed."
+  },
+  "pluginsRemoveFailed": "Couldn't remove the plugin",
+  "@pluginsRemoveFailed": {
+    "description": "The Plugins page's notice when a removal failed."
+  },
+  "pluginsEnableFailed": "Couldn't change the plugin",
+  "@pluginsEnableFailed": {
+    "description": "The Plugins page's notice when a plugin could not be enabled or disabled."
+  },
+  "pluginsSettingsFailed": "Couldn't change plugin settings",
+  "@pluginsSettingsFailed": {
+    "description": "The Plugins page's notice when the plugin configuration could not be saved."
+  },
+  "pluginsDeveloperDescription": "Load a plugin from a folder on this computer.",
+  "pluginsFolder": "Plugin folder",
+  "@pluginsFolder": {
+    "description": "The label of the field naming the folder to load a plugin from."
+  },
+  "pluginsFolderDescription": "The folder holding the plugin's plugin.json.",
+  "pluginsFolderPlaceholder": "Path to a plugin folder",
+  "pluginsLoad": "Load",
+  "@pluginsLoad": {
+    "description": "The action that loads a plugin from the folder named."
+  },
+  "pluginsLoadFailed": "Couldn't load the plugin",
+  "@pluginsLoadFailed": {
+    "description": "The Plugins page's notice when a developer load failed."
+  },
   "categoryKeymap": "Keymap",
   "@categoryKeymap": {
     "description": "A category of Settings: the keyboard shortcuts."

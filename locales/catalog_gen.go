@@ -785,6 +785,596 @@ func (msgs Messages) CategoryEditorDescription() string {
 	return Catalog.Format(msgs.locale, "categoryEditorDescription", nil)
 }
 
+// CategoryPlugins says "Plugins"
+// in the language the app shows.
+//
+// A category of Settings: plugins that add editing behavior.
+func CategoryPlugins() string { return In(i18n.Locale()).CategoryPlugins() }
+
+// CategoryPlugins says "Plugins"
+// in the language of msgs.
+//
+// A category of Settings: plugins that add editing behavior.
+func (msgs Messages) CategoryPlugins() string {
+	return Catalog.Format(msgs.locale, "categoryPlugins", nil)
+}
+
+// CategoryPluginsDescription says "Extend Incipit with plugins."
+// in the language the app shows.
+func CategoryPluginsDescription() string { return In(i18n.Locale()).CategoryPluginsDescription() }
+
+// CategoryPluginsDescription says "Extend Incipit with plugins."
+// in the language of msgs.
+func (msgs Messages) CategoryPluginsDescription() string {
+	return Catalog.Format(msgs.locale, "categoryPluginsDescription", nil)
+}
+
+// PluginsKeywords says "Plugins Extensions Add-ons Install Remove Enable Browse Sources Developer Folder"
+// in the language the app shows.
+func PluginsKeywords() string { return In(i18n.Locale()).PluginsKeywords() }
+
+// PluginsKeywords says "Plugins Extensions Add-ons Install Remove Enable Browse Sources Developer Folder"
+// in the language of msgs.
+func (msgs Messages) PluginsKeywords() string {
+	return Catalog.Format(msgs.locale, "pluginsKeywords", nil)
+}
+
+// PluginsSection says "Plugins"
+// in the language the app shows.
+//
+// The Plugins section: the master switch for the plugin host.
+func PluginsSection() string { return In(i18n.Locale()).PluginsSection() }
+
+// PluginsSection says "Plugins"
+// in the language of msgs.
+//
+// The Plugins section: the master switch for the plugin host.
+func (msgs Messages) PluginsSection() string {
+	return Catalog.Format(msgs.locale, "pluginsSection", nil)
+}
+
+// PluginsSectionDescription says "Plugins add editing behavior to Incipit."
+// in the language the app shows.
+func PluginsSectionDescription() string { return In(i18n.Locale()).PluginsSectionDescription() }
+
+// PluginsSectionDescription says "Plugins add editing behavior to Incipit."
+// in the language of msgs.
+func (msgs Messages) PluginsSectionDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsSectionDescription", nil)
+}
+
+// PluginsEnable says "Enable plugins"
+// in the language the app shows.
+//
+// A setting: whether the plugin host runs the plugins installed.
+func PluginsEnable() string { return In(i18n.Locale()).PluginsEnable() }
+
+// PluginsEnable says "Enable plugins"
+// in the language of msgs.
+//
+// A setting: whether the plugin host runs the plugins installed.
+func (msgs Messages) PluginsEnable() string {
+	return Catalog.Format(msgs.locale, "pluginsEnable", nil)
+}
+
+// PluginsEnableDescription says "Use the plugins installed on this computer."
+// in the language the app shows.
+func PluginsEnableDescription() string { return In(i18n.Locale()).PluginsEnableDescription() }
+
+// PluginsEnableDescription says "Use the plugins installed on this computer."
+// in the language of msgs.
+func (msgs Messages) PluginsEnableDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsEnableDescription", nil)
+}
+
+// PluginsUnavailable says "Plugins are unavailable in this build."
+// in the language the app shows.
+//
+// The Plugins page's notice when the build has no plugin host.
+func PluginsUnavailable() string { return In(i18n.Locale()).PluginsUnavailable() }
+
+// PluginsUnavailable says "Plugins are unavailable in this build."
+// in the language of msgs.
+//
+// The Plugins page's notice when the build has no plugin host.
+func (msgs Messages) PluginsUnavailable() string {
+	return Catalog.Format(msgs.locale, "pluginsUnavailable", nil)
+}
+
+// PluginsUnavailableDescription says "This build was made without the plugin host."
+// in the language the app shows.
+func PluginsUnavailableDescription() string { return In(i18n.Locale()).PluginsUnavailableDescription() }
+
+// PluginsUnavailableDescription says "This build was made without the plugin host."
+// in the language of msgs.
+func (msgs Messages) PluginsUnavailableDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsUnavailableDescription", nil)
+}
+
+// PluginsInstalled says "Installed"
+// in the language the app shows.
+//
+// The Plugins section listing the plugins installed on this computer.
+func PluginsInstalled() string { return In(i18n.Locale()).PluginsInstalled() }
+
+// PluginsInstalled says "Installed"
+// in the language of msgs.
+//
+// The Plugins section listing the plugins installed on this computer.
+func (msgs Messages) PluginsInstalled() string {
+	return Catalog.Format(msgs.locale, "pluginsInstalled", nil)
+}
+
+// PluginsInstalledDescription says "Plugins installed on this computer."
+// in the language the app shows.
+func PluginsInstalledDescription() string { return In(i18n.Locale()).PluginsInstalledDescription() }
+
+// PluginsInstalledDescription says "Plugins installed on this computer."
+// in the language of msgs.
+func (msgs Messages) PluginsInstalledDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsInstalledDescription", nil)
+}
+
+// PluginsNone says "No plugins installed."
+// in the language the app shows.
+//
+// The Installed section's empty state.
+func PluginsNone() string { return In(i18n.Locale()).PluginsNone() }
+
+// PluginsNone says "No plugins installed."
+// in the language of msgs.
+//
+// The Installed section's empty state.
+func (msgs Messages) PluginsNone() string {
+	return Catalog.Format(msgs.locale, "pluginsNone", nil)
+}
+
+// PluginsNoneDescription says "Browse for a plugin, or load one from a folder."
+// in the language the app shows.
+func PluginsNoneDescription() string { return In(i18n.Locale()).PluginsNoneDescription() }
+
+// PluginsNoneDescription says "Browse for a plugin, or load one from a folder."
+// in the language of msgs.
+func (msgs Messages) PluginsNoneDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsNoneDescription", nil)
+}
+
+// PluginsVersion says "v{version}"
+// in the language the app shows.
+//
+// A plugin's release number, as in v1.2.0.
+func PluginsVersion(version string) string { return In(i18n.Locale()).PluginsVersion(version) }
+
+// PluginsVersion says "v{version}"
+// in the language of msgs.
+//
+// A plugin's release number, as in v1.2.0.
+func (msgs Messages) PluginsVersion(version string) string {
+	return Catalog.Format(msgs.locale, "pluginsVersion", map[string]any{"version": version})
+}
+
+// PluginsByAuthor says "by {author} · v{version}"
+// in the language the app shows.
+//
+// A plugin's author and release number.
+func PluginsByAuthor(author string, version string) string {
+	return In(i18n.Locale()).PluginsByAuthor(author, version)
+}
+
+// PluginsByAuthor says "by {author} · v{version}"
+// in the language of msgs.
+//
+// A plugin's author and release number.
+func (msgs Messages) PluginsByAuthor(author string, version string) string {
+	return Catalog.Format(msgs.locale, "pluginsByAuthor", map[string]any{"author": author, "version": version})
+}
+
+// PluginsVerified says "Verified"
+// in the language the app shows.
+//
+// A badge: the plugin came through a signed registry.
+func PluginsVerified() string { return In(i18n.Locale()).PluginsVerified() }
+
+// PluginsVerified says "Verified"
+// in the language of msgs.
+//
+// A badge: the plugin came through a signed registry.
+func (msgs Messages) PluginsVerified() string {
+	return Catalog.Format(msgs.locale, "pluginsVerified", nil)
+}
+
+// PluginsDeveloper says "Developer"
+// in the language the app shows.
+//
+// A badge, and the Plugins section that loads from a folder: a developer
+// build.
+func PluginsDeveloper() string { return In(i18n.Locale()).PluginsDeveloper() }
+
+// PluginsDeveloper says "Developer"
+// in the language of msgs.
+//
+// A badge, and the Plugins section that loads from a folder: a developer
+// build.
+func (msgs Messages) PluginsDeveloper() string {
+	return Catalog.Format(msgs.locale, "pluginsDeveloper", nil)
+}
+
+// PluginsEnableNamed says "Enable {name}"
+// in the language the app shows.
+//
+// Assistive technology: a plugin's switch.
+func PluginsEnableNamed(name string) string { return In(i18n.Locale()).PluginsEnableNamed(name) }
+
+// PluginsEnableNamed says "Enable {name}"
+// in the language of msgs.
+//
+// Assistive technology: a plugin's switch.
+func (msgs Messages) PluginsEnableNamed(name string) string {
+	return Catalog.Format(msgs.locale, "pluginsEnableNamed", map[string]any{"name": name})
+}
+
+// PluginsRemove says "Remove"
+// in the language the app shows.
+//
+// The tooltip of the action that removes an installed plugin.
+func PluginsRemove() string { return In(i18n.Locale()).PluginsRemove() }
+
+// PluginsRemove says "Remove"
+// in the language of msgs.
+//
+// The tooltip of the action that removes an installed plugin.
+func (msgs Messages) PluginsRemove() string {
+	return Catalog.Format(msgs.locale, "pluginsRemove", nil)
+}
+
+// PluginsRemoveNamed says "Remove {name}"
+// in the language the app shows.
+//
+// Assistive technology: the action that removes the named plugin.
+func PluginsRemoveNamed(name string) string { return In(i18n.Locale()).PluginsRemoveNamed(name) }
+
+// PluginsRemoveNamed says "Remove {name}"
+// in the language of msgs.
+//
+// Assistive technology: the action that removes the named plugin.
+func (msgs Messages) PluginsRemoveNamed(name string) string {
+	return Catalog.Format(msgs.locale, "pluginsRemoveNamed", map[string]any{"name": name})
+}
+
+// PluginsBrowse says "Browse"
+// in the language the app shows.
+//
+// The Plugins section listing the registry's plugins.
+func PluginsBrowse() string { return In(i18n.Locale()).PluginsBrowse() }
+
+// PluginsBrowse says "Browse"
+// in the language of msgs.
+//
+// The Plugins section listing the registry's plugins.
+func (msgs Messages) PluginsBrowse() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowse", nil)
+}
+
+// PluginsBrowseDescription says "Plugins available from the configured sources."
+// in the language the app shows.
+func PluginsBrowseDescription() string { return In(i18n.Locale()).PluginsBrowseDescription() }
+
+// PluginsBrowseDescription says "Plugins available from the configured sources."
+// in the language of msgs.
+func (msgs Messages) PluginsBrowseDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowseDescription", nil)
+}
+
+// PluginsBrowseAvailable says "Available plugins"
+// in the language the app shows.
+//
+// The Browse section's row holding the refresh action.
+func PluginsBrowseAvailable() string { return In(i18n.Locale()).PluginsBrowseAvailable() }
+
+// PluginsBrowseAvailable says "Available plugins"
+// in the language of msgs.
+//
+// The Browse section's row holding the refresh action.
+func (msgs Messages) PluginsBrowseAvailable() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowseAvailable", nil)
+}
+
+// PluginsBrowseAvailableDescription says "Refresh to fetch the latest list from the sources."
+// in the language the app shows.
+func PluginsBrowseAvailableDescription() string {
+	return In(i18n.Locale()).PluginsBrowseAvailableDescription()
+}
+
+// PluginsBrowseAvailableDescription says "Refresh to fetch the latest list from the sources."
+// in the language of msgs.
+func (msgs Messages) PluginsBrowseAvailableDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowseAvailableDescription", nil)
+}
+
+// PluginsRefresh says "Refresh"
+// in the language the app shows.
+//
+// The action that fetches the plugin registry again.
+func PluginsRefresh() string { return In(i18n.Locale()).PluginsRefresh() }
+
+// PluginsRefresh says "Refresh"
+// in the language of msgs.
+//
+// The action that fetches the plugin registry again.
+func (msgs Messages) PluginsRefresh() string {
+	return Catalog.Format(msgs.locale, "pluginsRefresh", nil)
+}
+
+// PluginsNoSources says "No plugin sources are configured."
+// in the language the app shows.
+//
+// The Browse section's empty state when no registry is configured.
+func PluginsNoSources() string { return In(i18n.Locale()).PluginsNoSources() }
+
+// PluginsNoSources says "No plugin sources are configured."
+// in the language of msgs.
+//
+// The Browse section's empty state when no registry is configured.
+func (msgs Messages) PluginsNoSources() string {
+	return Catalog.Format(msgs.locale, "pluginsNoSources", nil)
+}
+
+// PluginsNoSourcesDescription says "A source is set in the plugin configuration."
+// in the language the app shows.
+func PluginsNoSourcesDescription() string { return In(i18n.Locale()).PluginsNoSourcesDescription() }
+
+// PluginsNoSourcesDescription says "A source is set in the plugin configuration."
+// in the language of msgs.
+func (msgs Messages) PluginsNoSourcesDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsNoSourcesDescription", nil)
+}
+
+// PluginsBrowseEmpty says "No plugins to browse."
+// in the language the app shows.
+//
+// The Browse section before a registry has been fetched.
+func PluginsBrowseEmpty() string { return In(i18n.Locale()).PluginsBrowseEmpty() }
+
+// PluginsBrowseEmpty says "No plugins to browse."
+// in the language of msgs.
+//
+// The Browse section before a registry has been fetched.
+func (msgs Messages) PluginsBrowseEmpty() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowseEmpty", nil)
+}
+
+// PluginsBrowseEmptyDescription says "Refresh to look for plugins."
+// in the language the app shows.
+func PluginsBrowseEmptyDescription() string { return In(i18n.Locale()).PluginsBrowseEmptyDescription() }
+
+// PluginsBrowseEmptyDescription says "Refresh to look for plugins."
+// in the language of msgs.
+func (msgs Messages) PluginsBrowseEmptyDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowseEmptyDescription", nil)
+}
+
+// PluginsBrowseNothing says "No plugins available."
+// in the language the app shows.
+//
+// The Browse section when a fetch returned no plugins.
+func PluginsBrowseNothing() string { return In(i18n.Locale()).PluginsBrowseNothing() }
+
+// PluginsBrowseNothing says "No plugins available."
+// in the language of msgs.
+//
+// The Browse section when a fetch returned no plugins.
+func (msgs Messages) PluginsBrowseNothing() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowseNothing", nil)
+}
+
+// PluginsBrowseNothingDescription says "The configured sources returned no plugins."
+// in the language the app shows.
+func PluginsBrowseNothingDescription() string {
+	return In(i18n.Locale()).PluginsBrowseNothingDescription()
+}
+
+// PluginsBrowseNothingDescription says "The configured sources returned no plugins."
+// in the language of msgs.
+func (msgs Messages) PluginsBrowseNothingDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowseNothingDescription", nil)
+}
+
+// PluginsBrowseFailed says "Couldn't fetch plugins."
+// in the language the app shows.
+//
+// The Browse section's notice when a fetch failed.
+func PluginsBrowseFailed() string { return In(i18n.Locale()).PluginsBrowseFailed() }
+
+// PluginsBrowseFailed says "Couldn't fetch plugins."
+// in the language of msgs.
+//
+// The Browse section's notice when a fetch failed.
+func (msgs Messages) PluginsBrowseFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsBrowseFailed", nil)
+}
+
+// PluginsWithdrawn says "Withdrawn"
+// in the language the app shows.
+//
+// A badge: the release was withdrawn by its author.
+func PluginsWithdrawn() string { return In(i18n.Locale()).PluginsWithdrawn() }
+
+// PluginsWithdrawn says "Withdrawn"
+// in the language of msgs.
+//
+// A badge: the release was withdrawn by its author.
+func (msgs Messages) PluginsWithdrawn() string {
+	return Catalog.Format(msgs.locale, "pluginsWithdrawn", nil)
+}
+
+// PluginsWithdrawnDescription says "This release was withdrawn by its author."
+// in the language the app shows.
+func PluginsWithdrawnDescription() string { return In(i18n.Locale()).PluginsWithdrawnDescription() }
+
+// PluginsWithdrawnDescription says "This release was withdrawn by its author."
+// in the language of msgs.
+func (msgs Messages) PluginsWithdrawnDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsWithdrawnDescription", nil)
+}
+
+// PluginsInstalledBadge says "Installed"
+// in the language the app shows.
+//
+// A badge: the registry entry is already installed.
+func PluginsInstalledBadge() string { return In(i18n.Locale()).PluginsInstalledBadge() }
+
+// PluginsInstalledBadge says "Installed"
+// in the language of msgs.
+//
+// A badge: the registry entry is already installed.
+func (msgs Messages) PluginsInstalledBadge() string {
+	return Catalog.Format(msgs.locale, "pluginsInstalledBadge", nil)
+}
+
+// PluginsInstall says "Install"
+// in the language the app shows.
+//
+// The action that installs a registry entry.
+func PluginsInstall() string { return In(i18n.Locale()).PluginsInstall() }
+
+// PluginsInstall says "Install"
+// in the language of msgs.
+//
+// The action that installs a registry entry.
+func (msgs Messages) PluginsInstall() string {
+	return Catalog.Format(msgs.locale, "pluginsInstall", nil)
+}
+
+// PluginsInstallFailed says "Couldn't install the plugin"
+// in the language the app shows.
+//
+// The Plugins page's notice when an install failed.
+func PluginsInstallFailed() string { return In(i18n.Locale()).PluginsInstallFailed() }
+
+// PluginsInstallFailed says "Couldn't install the plugin"
+// in the language of msgs.
+//
+// The Plugins page's notice when an install failed.
+func (msgs Messages) PluginsInstallFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsInstallFailed", nil)
+}
+
+// PluginsRemoveFailed says "Couldn't remove the plugin"
+// in the language the app shows.
+//
+// The Plugins page's notice when a removal failed.
+func PluginsRemoveFailed() string { return In(i18n.Locale()).PluginsRemoveFailed() }
+
+// PluginsRemoveFailed says "Couldn't remove the plugin"
+// in the language of msgs.
+//
+// The Plugins page's notice when a removal failed.
+func (msgs Messages) PluginsRemoveFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsRemoveFailed", nil)
+}
+
+// PluginsEnableFailed says "Couldn't change the plugin"
+// in the language the app shows.
+//
+// The Plugins page's notice when a plugin could not be enabled or disabled.
+func PluginsEnableFailed() string { return In(i18n.Locale()).PluginsEnableFailed() }
+
+// PluginsEnableFailed says "Couldn't change the plugin"
+// in the language of msgs.
+//
+// The Plugins page's notice when a plugin could not be enabled or disabled.
+func (msgs Messages) PluginsEnableFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsEnableFailed", nil)
+}
+
+// PluginsSettingsFailed says "Couldn't change plugin settings"
+// in the language the app shows.
+//
+// The Plugins page's notice when the plugin configuration could not be
+// saved.
+func PluginsSettingsFailed() string { return In(i18n.Locale()).PluginsSettingsFailed() }
+
+// PluginsSettingsFailed says "Couldn't change plugin settings"
+// in the language of msgs.
+//
+// The Plugins page's notice when the plugin configuration could not be
+// saved.
+func (msgs Messages) PluginsSettingsFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsSettingsFailed", nil)
+}
+
+// PluginsDeveloperDescription says "Load a plugin from a folder on this computer."
+// in the language the app shows.
+func PluginsDeveloperDescription() string { return In(i18n.Locale()).PluginsDeveloperDescription() }
+
+// PluginsDeveloperDescription says "Load a plugin from a folder on this computer."
+// in the language of msgs.
+func (msgs Messages) PluginsDeveloperDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsDeveloperDescription", nil)
+}
+
+// PluginsFolder says "Plugin folder"
+// in the language the app shows.
+//
+// The label of the field naming the folder to load a plugin from.
+func PluginsFolder() string { return In(i18n.Locale()).PluginsFolder() }
+
+// PluginsFolder says "Plugin folder"
+// in the language of msgs.
+//
+// The label of the field naming the folder to load a plugin from.
+func (msgs Messages) PluginsFolder() string {
+	return Catalog.Format(msgs.locale, "pluginsFolder", nil)
+}
+
+// PluginsFolderDescription says "The folder holding the plugin's plugin.json."
+// in the language the app shows.
+func PluginsFolderDescription() string { return In(i18n.Locale()).PluginsFolderDescription() }
+
+// PluginsFolderDescription says "The folder holding the plugin's plugin.json."
+// in the language of msgs.
+func (msgs Messages) PluginsFolderDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsFolderDescription", nil)
+}
+
+// PluginsFolderPlaceholder says "Path to a plugin folder"
+// in the language the app shows.
+func PluginsFolderPlaceholder() string { return In(i18n.Locale()).PluginsFolderPlaceholder() }
+
+// PluginsFolderPlaceholder says "Path to a plugin folder"
+// in the language of msgs.
+func (msgs Messages) PluginsFolderPlaceholder() string {
+	return Catalog.Format(msgs.locale, "pluginsFolderPlaceholder", nil)
+}
+
+// PluginsLoad says "Load"
+// in the language the app shows.
+//
+// The action that loads a plugin from the folder named.
+func PluginsLoad() string { return In(i18n.Locale()).PluginsLoad() }
+
+// PluginsLoad says "Load"
+// in the language of msgs.
+//
+// The action that loads a plugin from the folder named.
+func (msgs Messages) PluginsLoad() string {
+	return Catalog.Format(msgs.locale, "pluginsLoad", nil)
+}
+
+// PluginsLoadFailed says "Couldn't load the plugin"
+// in the language the app shows.
+//
+// The Plugins page's notice when a developer load failed.
+func PluginsLoadFailed() string { return In(i18n.Locale()).PluginsLoadFailed() }
+
+// PluginsLoadFailed says "Couldn't load the plugin"
+// in the language of msgs.
+//
+// The Plugins page's notice when a developer load failed.
+func (msgs Messages) PluginsLoadFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsLoadFailed", nil)
+}
+
 // CategoryKeymap says "Keymap"
 // in the language the app shows.
 //

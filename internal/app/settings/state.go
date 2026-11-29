@@ -5,6 +5,7 @@ import (
 	"maps"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
+	"github.com/caelyreth/incipit/internal/app/plugins"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/locales"
 )
@@ -26,6 +27,14 @@ type State struct {
 	// compile to.
 	Policy  policy.Values
 	Program *policy.Program
+	// Plugins is the host the Plugins page drives. It is nil when this
+	// build has no host, and the page then says so and offers nothing.
+	Plugins plugins.Service
+	// pluginBrowse is the last registry fetch, pluginBrowsed whether one
+	// ran, and pluginNotice the last failure the page reports.
+	pluginBrowse  []plugins.Entry
+	pluginBrowsed bool
+	pluginNotice  *PluginNotice
 }
 
 // DefaultState matches Incipit's initial settings.
@@ -79,6 +88,9 @@ func (s *State) Apply(change Change) (Outcome, error) {
 		return s.applyKeymap(change)
 	case ChangePolicy:
 		return s.applyPolicy(change)
+	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
+		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad:
+		return s.applyPlugins(change)
 	default:
 		return Outcome{}, ErrInvalidChange
 	}
@@ -138,6 +150,7 @@ func (s State) Data() Data {
 	}
 	data.Policies = s.policies(data.Shortcuts)
 	data.PolicyValues = maps.Clone(s.Policy)
+	data.Plugins = s.pluginsData()
 	return data
 }
 
