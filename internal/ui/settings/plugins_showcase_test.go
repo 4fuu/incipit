@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -35,6 +36,8 @@ func syncPolicy() *policy.Policy {
 			{Value: "manual", Label: "仅手动"},
 		}, policy.Label("同步频率"))
 		policy.Get(p, freq)
+		token := policy.Text("token", "", policy.Label("MCP token"), policy.Description("The raw Weiyun MCP token."))
+		policy.Get(p, token)
 	}, policy.Label("云同步"), policy.Description("把笔记本同步到云端"))
 }
 
@@ -65,7 +68,8 @@ func TestShowcaseChinesePlugins(t *testing.T) {
 	t.Cleanup(func() { manifest.Plugins = before })
 
 	syncDir := pluginDir(t, `export function build(host) {
-  host.service({ handler: "sync", everyMs: 30000, whileHidden: true });
+  host.option({ id: "token", kind: "text", default: "", label: "MCP token", description: "The raw Weiyun MCP token." });
+  host.service({ handler: "sync", everyMs: 30000, whileHidden: true, label: "Sync now", timeoutMs: 300000 });
 }
 export async function sync() {}`)
 	aiDir := pluginDir(t, `export function build(host) {}
@@ -136,6 +140,12 @@ export async function predict(req) { return { text: "" }; }`)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
+	texts := tester.Texts()
+	for _, want := range []string{"MCP token", locales.PluginsServices(), locales.PluginsRunNow()} {
+		if !slices.Contains(texts, want) {
+			t.Fatalf("plugin panel is missing %q: %v", want, texts)
+		}
+	}
 	shootPlugins(t, tester, "zh-plugin-panel-sync")
 
 	if access, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsAccess()); ok {

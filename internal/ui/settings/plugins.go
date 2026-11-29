@@ -380,6 +380,43 @@ func (s *State) pluginPanel(c *ui.Context, semantic theme.Theme, sec Section) {
 		})
 	}
 
+	if len(detail.Services) > 0 {
+		ui.Column(c).WidthPercent(100).Padding(sectionGap, 0, 0, 0).Gap(theme.Space08.DIPs(scale)).Children(func() {
+			components.SectionHeader{Label: locales.PluginsServices()}.View(c, semantic)
+			components.SettingGroup{
+				Key: "plugin-services-" + detail.ID, Label: locales.PluginsServices(),
+				Children: func() {
+					for i, service := range detail.Services {
+						label := service.Label
+						if label == "" {
+							label = service.Handler
+						}
+						description := ""
+						if service.RunsWhileHidden {
+							description = locales.PluginsRunsWhileHidden()
+						}
+						components.SettingRow{
+							Label: label, Description: description, Last: i == len(detail.Services)-1,
+							Control: func() {
+								components.Button{
+									Key:      "plugin-service-run-" + detail.ID + "-" + service.Handler,
+									Label:    locales.PluginsRunNow(),
+									Style:    components.OutlinedButton,
+									Size:     components.CompactButton,
+									Disabled: !detail.Enabled,
+									Animate:  animate,
+									Action: func() {
+										s.apply(appsettings.RunPluginService(detail.ID, service.Handler))
+									},
+								}.View(c, semantic)
+							},
+						}.View(c, semantic)
+					}
+				},
+			}.View(c, semantic)
+		})
+	}
+
 	if detail.Showcase != nil {
 		ui.Column(c).WidthPercent(100).Padding(sectionGap, 0, 0, 0).Children(func() {
 			s.policyShowcase(c, semantic, appsettings.Policy{

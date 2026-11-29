@@ -1,12 +1,14 @@
 package settings
 
 import (
+	"encoding/json"
 	"errors"
 	"maps"
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	"github.com/caelyreth/incipit/internal/app/keymap"
+	"github.com/caelyreth/incipit/internal/editor/policy"
 )
 
 func TestSettingsRoundTrip(t *testing.T) {
@@ -96,5 +98,22 @@ func TestDecodeNewerVersionReturnsErrNewerVersion(t *testing.T) {
 	err := s.Decode([]byte(`{"version": 999, "theme": "system", "uiFontSize": 13, "proseFontSize": 17, "lineSpacing": 1.6}`))
 	if !errors.Is(err, ErrNewerVersion) {
 		t.Fatalf("err = %v, want ErrNewerVersion", err)
+	}
+}
+
+func TestTextOptionParsesAndValidates(t *testing.T) {
+	info := policy.OptionInfo{Kind: policy.OptionText}
+	value, ok, err := parseOption(info, json.RawMessage(`"a token"`))
+	if err != nil || !ok || value != "a token" {
+		t.Fatalf("parseOption = %#v, %v, %v", value, ok, err)
+	}
+	if !valid(info, "a token") {
+		t.Fatal("a string is not a valid text value")
+	}
+	if valid(info, true) {
+		t.Fatal("a bool is a valid text value")
+	}
+	if _, ok, _ := parseOption(info, json.RawMessage(`3`)); ok {
+		t.Fatal("a number parsed as text")
 	}
 }

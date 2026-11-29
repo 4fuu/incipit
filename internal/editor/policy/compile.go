@@ -58,6 +58,7 @@ type OptionInfo struct {
 	// ChoiceLabels are the choices' label keys, in Choices' order.
 	ChoiceLabels []string
 	Min, Max     int
+	Secret       bool
 	Label        string
 	Description  string
 	Group        string
@@ -288,7 +289,7 @@ func Compile(m Manifest, values Values) (*Program, error) {
 		info.Options = append(info.Options, OptionInfo{Key: EnabledKey(pol.id), Kind: OptionBool, Default: true, Label: "settings." + pol.id + ".enabled"})
 		for _, o := range p.options {
 			info.Options = append(info.Options, OptionInfo{Key: o.Key, Kind: o.Kind, Default: o.Default, Choices: o.Choices, ChoiceLabels: o.ChoiceLabels,
-				Min: o.Min, Max: o.Max, Label: o.meta.label, Description: o.meta.description, Group: o.meta.group, Requires: o.meta.requires})
+				Min: o.Min, Max: o.Max, Secret: o.Secret, Label: o.meta.label, Description: o.meta.description, Group: o.meta.group, Requires: o.meta.requires})
 		}
 		prog.catalog.Policies = append(prog.catalog.Policies, info)
 		prog.catalog.Commands = append(prog.catalog.Commands, p.commands...)

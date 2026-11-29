@@ -388,7 +388,7 @@ func TestServiceSpecsUseEnabledPluginsAndGrantedCapabilities(t *testing.T) {
 			},
 		},
 	}
-	specs := serviceSpecs(service)
+	specs := (&AppState{}).serviceSpecs(service)
 	if len(specs) != 1 {
 		t.Fatalf("specs = %+v", specs)
 	}
@@ -401,7 +401,7 @@ func TestServiceSpecsUseEnabledPluginsAndGrantedCapabilities(t *testing.T) {
 	}
 
 	service.config.Enabled = false
-	if specs := serviceSpecs(service); len(specs) != 0 {
+	if specs := (&AppState{}).serviceSpecs(service); len(specs) != 0 {
 		t.Fatalf("specs with the host off = %+v", specs)
 	}
 }

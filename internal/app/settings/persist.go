@@ -268,6 +268,12 @@ func parseOption(info policy.OptionInfo, raw json.RawMessage) (any, bool, error)
 			return nil, false, nil
 		}
 		return value, true, nil
+	case policy.OptionText:
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return nil, false, nil
+		}
+		return value, true, nil
 	case policy.OptionEnum:
 		return parseChoice(info.Choices, raw)
 	case policy.OptionList:

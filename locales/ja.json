@@ -1025,5 +1025,8 @@
   "settingsVersionNewer": "保存された設定は新しいバージョンのものです",
   "settingsVersionNewerDescription": "保存済みの設定を上書きせず、今回はデフォルト設定で開きます。",
   "onboardingOpening": "開いています…",
-  "commandCloseWindow": "ウインドウを閉じる"
+  "commandCloseWindow": "ウインドウを閉じる",
+  "save": "保存",
+  "pluginsServices": "サービス",
+  "pluginsRunNow": "今すぐ実行"
 }

@@ -1025,5 +1025,8 @@
   "settingsVersionNewer": "已保存的设置来自更新版本",
   "settingsVersionNewerDescription": "本次运行将暂用默认设置，不会覆盖你原有的偏好配置。",
   "onboardingOpening": "正在打开…",
-  "commandCloseWindow": "关闭窗口"
+  "commandCloseWindow": "关闭窗口",
+  "save": "保存",
+  "pluginsServices": "服务",
+  "pluginsRunNow": "立即运行"
 }

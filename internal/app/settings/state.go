@@ -109,6 +109,10 @@ func (s *State) Apply(change Change) (Outcome, error) {
 		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
 		ChangePluginOpen, ChangePluginClose, ChangePluginAccessOpen, ChangePluginAccessClose:
 		return s.applyPlugins(change)
+	case ChangePluginRun:
+		// The window owns the service runtimes; the settings state only
+		// carries the request.
+		return Outcome{Applied: true}, nil
 	default:
 		return Outcome{}, ErrInvalidChange
 	}

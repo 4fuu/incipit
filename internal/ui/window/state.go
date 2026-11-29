@@ -508,6 +508,10 @@ func (a *AppState) refreshSettingsData() {
 	a.Settings.Languages, a.Settings.Language, a.Settings.SetLanguage = mygo.App.Languages(), a.language, a.chooseLanguage
 	a.bindUpdaterSettings()
 	a.Settings.Apply = func(change appsettings.Change) {
+		if change.Kind == appsettings.ChangePluginRun {
+			a.runPluginService(change.PluginID, change.PluginService)
+			return
+		}
 		outcome, err := a.Product.Apply(change)
 		if err != nil {
 			a.fail(locales.CouldntChangeSetting(), err)
@@ -518,6 +522,7 @@ func (a *AppState) refreshSettingsData() {
 				a.syncPlugins()
 			}
 			a.applyPolicy()
+			a.syncPluginServices()
 		}
 		if outcome.KeymapChanged {
 			a.syncMenu()

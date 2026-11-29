@@ -162,6 +162,8 @@ const (
 	// and ChangePluginAccessClose returns to its panel.
 	ChangePluginAccessOpen
 	ChangePluginAccessClose
+	// ChangePluginRun runs one of an installed plugin's services now.
+	ChangePluginRun
 )
 
 // Change is a complete settings mutation. Only fields selected by Kind are read.
@@ -182,6 +184,7 @@ type Change struct {
 	// acts on. PluginConfirmed marks an install or load the page has shown
 	// the capabilities of and the person approved.
 	PluginID        string
+	PluginService   string
 	PluginInstall   *PluginInstall
 	PluginPath      string
 	PluginConfirmed bool
