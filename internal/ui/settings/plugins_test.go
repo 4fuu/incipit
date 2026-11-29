@@ -18,10 +18,12 @@ import (
 )
 
 type pagePluginHost struct {
-	config    plugins.Config
-	installed []plugins.Installed
-	entries   []plugins.Entry
-	browseErr error
+	config     plugins.Config
+	installed  []plugins.Installed
+	entries    []plugins.Entry
+	preview    plugins.Manifest
+	previewErr error
+	browseErr  error
 }
 
 func (f *pagePluginHost) Config() plugins.Config { return f.config }
@@ -35,13 +37,28 @@ func (f *pagePluginHost) List() []plugins.Installed {
 	return append([]plugins.Installed(nil), f.installed...)
 }
 
+func (f *pagePluginHost) PreviewDir(path string) (plugins.Manifest, error) {
+	if f.previewErr != nil {
+		return plugins.Manifest{}, f.previewErr
+	}
+	if f.preview.ID == "" {
+		return plugins.Manifest{ID: "loaded", Name: "Loaded from Folder", Version: "0.1.0", API: jsplugin.API}, nil
+	}
+	return f.preview, nil
+}
+
 func (f *pagePluginHost) LoadDir(path string) (plugins.Installed, error) {
+	manifest := f.preview
+	if manifest.ID == "" {
+		manifest = plugins.Manifest{ID: "loaded", Name: "Loaded from Folder", Version: "0.1.0", Author: "Dev"}
+	}
 	installed := plugins.Installed{
-		Manifest: plugins.Manifest{ID: "loaded", Name: "Loaded from Folder", Version: "0.1.0", Author: "Dev"},
+		Manifest: manifest,
 		Enabled:  true,
 		Dir:      path,
+		Granted:  manifest.Capabilities,
 	}
-	f.installed = append(f.installed, installed)
+	f.installed = f.put(installed)
 	return installed, nil
 }
 
@@ -50,9 +67,20 @@ func (f *pagePluginHost) Install(_ context.Context, entry plugins.Entry, version
 		Manifest: plugins.Manifest{ID: entry.ID, Name: entry.Name, Version: version.Version, Author: entry.Author},
 		Enabled:  true,
 		Verified: true,
+		Granted:  version.Capabilities,
 	}
-	f.installed = append(f.installed, installed)
+	f.installed = f.put(installed)
 	return installed, nil
+}
+
+func (f *pagePluginHost) put(installed plugins.Installed) []plugins.Installed {
+	for i := range f.installed {
+		if f.installed[i].Manifest.ID == installed.Manifest.ID {
+			f.installed[i] = installed
+			return f.installed
+		}
+	}
+	return append(f.installed, installed)
 }
 
 func (f *pagePluginHost) Remove(id string) error {
@@ -299,6 +327,148 @@ func TestPluginsPageDeveloperLoad(t *testing.T) {
 	}
 	if !tester.HasText("Loaded from Folder") || !tester.HasText(locales.PluginsDeveloper()) {
 		t.Fatalf("loaded plugin = %#v", tester.Texts())
+	}
+}
+
+func TestPluginsPageInstallAsksForCapabilities(t *testing.T) {
+	entry := pageEntry()
+	entry.Versions[0].Capabilities = plugins.Capabilities{
+		Network: []string{"api.example.com", "*.example.com"},
+		Storage: true,
+	}
+	host := &pagePluginHost{
+		config:  plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		entries: []plugins.Entry{entry},
+	}
+	_, state := pluginsPage(t, host)
+	tester := ui.NewTester(state.cards(appsettings.Plugins), 640, 2200)
+	tester.Frame()
+	if err := tester.Click(locales.PluginsRefresh()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if tester.HasText(locales.PluginsAccess()) {
+		t.Fatal("the page asks for access before an install is chosen")
+	}
+	if err := tester.Click(locales.PluginsInstall()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if len(host.installed) != 0 {
+		t.Fatalf("installed before approval: %#v", host.installed)
+	}
+	hosts := "api.example.com, *.example.com"
+	for _, text := range []string{
+		locales.PluginsAccess(),
+		locales.PluginsAccessNetwork(hosts),
+		locales.PluginsAccessStorage(),
+		locales.PluginsConfirm(),
+		locales.Cancel(),
+	} {
+		if !tester.HasText(text) {
+			t.Fatalf("missing %q in %#v", text, tester.Texts())
+		}
+	}
+	shootPlugins(t, tester, "plugins-approval-install")
+
+	if err := tester.Click(locales.PluginsConfirm()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if len(host.installed) != 1 || host.installed[0].Manifest.ID != "focus" {
+		t.Fatalf("installed = %#v", host.installed)
+	}
+	if tester.HasText(locales.PluginsAccessNetwork(hosts)) {
+		t.Fatalf("the approval survives the install: %#v", tester.Texts())
+	}
+	for _, text := range []string{
+		locales.PluginsGrantedNetwork(hosts),
+		locales.PluginsGrantedStorage(),
+	} {
+		if !tester.HasText(text) {
+			t.Fatalf("missing %q in %#v", text, tester.Texts())
+		}
+	}
+	shootPlugins(t, tester, "plugins-installed-access")
+}
+
+func TestPluginsPageCancelApprovalKeepsThePluginOut(t *testing.T) {
+	entry := pageEntry()
+	entry.Versions[0].Capabilities = plugins.Capabilities{Network: []string{"api.example.com"}}
+	host := &pagePluginHost{
+		config:  plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		entries: []plugins.Entry{entry},
+	}
+	_, state := pluginsPage(t, host)
+	tester := ui.NewTester(state.cards(appsettings.Plugins), 640, 2200)
+	tester.Frame()
+	if err := tester.Click(locales.PluginsRefresh()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if err := tester.Click(locales.PluginsInstall()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if err := tester.Click(locales.Cancel()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if len(host.installed) != 0 {
+		t.Fatalf("cancel installed the plugin: %#v", host.installed)
+	}
+	if tester.HasText(locales.PluginsAccessNetwork("api.example.com")) {
+		t.Fatalf("the approval survives the cancel: %#v", tester.Texts())
+	}
+	shootPlugins(t, tester, "plugins-approval-cancelled")
+}
+
+func TestPluginsPageDeveloperLoadAsksForCapabilities(t *testing.T) {
+	host := &pagePluginHost{
+		config: plugins.Config{Enabled: true},
+		preview: plugins.Manifest{
+			ID: "local", Name: "Local Tool", Version: "0.2.0", Author: "Dev", API: jsplugin.API,
+			Capabilities: plugins.Capabilities{Storage: true},
+		},
+	}
+	_, state := pluginsPage(t, host)
+	state.pluginPath = "/tmp/local-tool"
+	tester := ui.NewTester(state.cards(appsettings.Plugins), 640, 2200)
+	tester.Frame()
+	if err := tester.Click(locales.PluginsLoad()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if len(host.installed) != 0 {
+		t.Fatalf("loaded before approval: %#v", host.installed)
+	}
+	for _, text := range []string{
+		"Local Tool", locales.PluginsAccess(), locales.PluginsAccessStorage(),
+		locales.PluginsConfirm(), locales.Cancel(),
+	} {
+		if !tester.HasText(text) {
+			t.Fatalf("missing %q in %#v", text, tester.Texts())
+		}
+	}
+	shootPlugins(t, tester, "plugins-approval-load")
+
+	if err := tester.Click(locales.PluginsConfirm()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if len(host.installed) != 1 || host.installed[0].Manifest.ID != "local" || !host.installed[0].Granted.Storage {
+		t.Fatalf("installed = %#v", host.installed)
+	}
+	if !tester.HasText(locales.PluginsGrantedStorage()) {
+		t.Fatalf("granted storage is not shown: %#v", tester.Texts())
 	}
 }
 

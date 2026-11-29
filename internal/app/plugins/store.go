@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
@@ -24,8 +25,9 @@ const (
 var pluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 type storedState struct {
-	Enabled  map[string]bool `json:"enabled,omitempty"`
-	Verified map[string]bool `json:"verified,omitempty"`
+	Enabled  map[string]bool         `json:"enabled,omitempty"`
+	Verified map[string]bool         `json:"verified,omitempty"`
+	Granted  map[string]Capabilities `json:"granted,omitempty"`
 }
 
 func validID(id string) bool {
@@ -54,6 +56,9 @@ func readState(path string) (storedState, error) {
 	}
 	if state.Verified == nil {
 		state.Verified = make(map[string]bool)
+	}
+	if state.Granted == nil {
+		state.Granted = make(map[string]Capabilities)
 	}
 	return state, nil
 }
@@ -117,13 +122,17 @@ func (s *ServiceImpl) saveStateLocked() error {
 			verified[id] = true
 		}
 	}
-	if err := writeJSON(filepath.Join(s.root, stateName), storedState{Enabled: enabled, Verified: verified}); err != nil {
+	granted := make(map[string]Capabilities, len(s.installed))
+	for id, installed := range s.installed {
+		granted[id] = cloneCapabilities(installed.Granted)
+	}
+	if err := writeJSON(filepath.Join(s.root, stateName), storedState{Enabled: enabled, Verified: verified, Granted: granted}); err != nil {
 		return fmt.Errorf("plugins: writing state: %w", err)
 	}
 	return nil
 }
 
-func (s *ServiceImpl) scan() error {
+func (s *ServiceImpl) scan(granted map[string]Capabilities) error {
 	entries, err := os.ReadDir(s.root)
 	if err != nil {
 		return fmt.Errorf("plugins: reading store: %w", err)
@@ -137,7 +146,11 @@ func (s *ServiceImpl) scan() error {
 		if err != nil || manifest.ID != entry.Name() {
 			continue
 		}
-		s.installed[manifest.ID] = Installed{Manifest: manifest, Dir: dir}
+		s.installed[manifest.ID] = Installed{
+			Manifest: manifest,
+			Dir:      dir,
+			Granted:  cloneCapabilities(granted[manifest.ID]),
+		}
 	}
 	return nil
 }
@@ -178,7 +191,60 @@ func validateManifest(dir string, manifest Manifest) error {
 	if _, err := readLocales(dir, manifest); err != nil {
 		return err
 	}
+	if err := validateCapabilities(manifest.Capabilities); err != nil {
+		return err
+	}
 	return nil
+}
+
+// validateCapabilities checks the network patterns a manifest asks with:
+// a lowercase host, optionally prefixed "*." for its subdomains, with no
+// scheme, path, port or other wildcard.
+func validateCapabilities(caps Capabilities) error {
+	for _, pattern := range caps.Network {
+		if !validNetworkPattern(pattern) {
+			return fmt.Errorf("%s: capabilities: invalid network host %q", manifestName, pattern)
+		}
+	}
+	return nil
+}
+
+func validNetworkPattern(pattern string) bool {
+	host, _ := strings.CutPrefix(pattern, "*.")
+	if host == "" || strings.Contains(host, "*") || len(host) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 {
+			return false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+				continue
+			}
+			return false
+		}
+	}
+	return true
+}
+
+// capabilitiesWithin reports whether requested asks nothing beyond
+// allowed.
+func capabilitiesWithin(requested, allowed Capabilities) bool {
+	for _, host := range requested.Network {
+		if !slices.Contains(allowed.Network, host) {
+			return false
+		}
+	}
+	return !requested.Storage || allowed.Storage
+}
+
+func cloneCapabilities(caps Capabilities) Capabilities {
+	caps.Network = append([]string(nil), caps.Network...)
+	return caps
 }
 
 func containedPath(dir, name string) (string, error) {

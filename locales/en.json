@@ -230,6 +230,14 @@
     "description": "The Plugins section listing the plugins installed on this computer."
   },
   "pluginsInstalledDescription": "Plugins installed on this computer.",
+  "pluginsGrantedNetwork": "Can reach: {hosts}",
+  "@pluginsGrantedNetwork": {
+    "description": "An installed plugin's granted network hosts."
+  },
+  "pluginsGrantedStorage": "Can read this notebook's contents.",
+  "@pluginsGrantedStorage": {
+    "description": "An installed plugin's granted access to the notebook."
+  },
   "pluginsNone": "No plugins installed.",
   "@pluginsNone": {
     "description": "The Installed section's empty state."
@@ -250,6 +258,22 @@
   "pluginsDeveloper": "Developer",
   "@pluginsDeveloper": {
     "description": "A badge, and the Plugins section that loads from a folder: a developer build."
+  },
+  "pluginsAccess": "Access",
+  "@pluginsAccess": {
+    "description": "A badge: the plugin is asking for the capabilities listed beside it."
+  },
+  "pluginsAccessNetwork": "This plugin will be able to reach: {hosts}",
+  "@pluginsAccessNetwork": {
+    "description": "A plugin's request to reach the network hosts named."
+  },
+  "pluginsAccessStorage": "This plugin will be able to read this notebook's contents.",
+  "@pluginsAccessStorage": {
+    "description": "A plugin's request to read the notebook."
+  },
+  "pluginsConfirm": "Confirm",
+  "@pluginsConfirm": {
+    "description": "The action that approves a plugin's capabilities and installs it."
   },
   "pluginsEnableNamed": "Enable {name}",
   "@pluginsEnableNamed": {

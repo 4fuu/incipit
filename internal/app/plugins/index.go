@@ -145,13 +145,20 @@ func (s *ServiceImpl) Install(ctx context.Context, entry Entry, version Version)
 	if manifest.ID != entry.ID {
 		return Installed{}, fmt.Errorf("plugins: installing %s: bundle declares plugin %s", entry.ID, manifest.ID)
 	}
+	if !capabilitiesWithin(manifest.Capabilities, release.Capabilities) {
+		return Installed{}, fmt.Errorf("plugins: installing %s: bundle asks for capabilities the verified release does not declare", entry.ID)
+	}
 	target := s.pluginDir(manifest.ID)
 	if err := s.replaceDir(target, staged, filepath.Join(tmp, "old")); err != nil {
 		return Installed{}, fmt.Errorf("plugins: installing %s: %w", entry.ID, err)
 	}
 
 	s.mu.Lock()
-	s.installed[manifest.ID] = Installed{Manifest: manifest, Dir: target}
+	s.installed[manifest.ID] = Installed{
+		Manifest: manifest,
+		Dir:      target,
+		Granted:  cloneCapabilities(manifest.Capabilities),
+	}
 	s.verifiedIDs[manifest.ID] = true
 	installed := s.installed[manifest.ID]
 	installed.Enabled = s.enabled[manifest.ID]
