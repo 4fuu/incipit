@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
 	"github.com/caelyreth/incipit/internal/app/phrases"
@@ -64,8 +63,10 @@ type PluginListing struct {
 	Entry   plugins.Entry
 	Version plugins.Version
 	// Installed is true when this publisher's plugin is installed, and
-	// Update when Version is newer than the installed copy's.
+	// Enabled when the installed copy is turned on. Update is true when
+	// Version is newer than the installed copy's.
 	Installed        bool
+	Enabled          bool
 	Update           bool
 	Verified         bool
 	InstalledVersion string
@@ -78,86 +79,42 @@ func (l PluginListing) Key() string { return pluginListingKey(l.Entry.Origin, l.
 // Name is the listing's name, its id where it has none.
 func (l PluginListing) Name() string { return pluginName(l.Entry.Name, l.Entry.ID) }
 
-// PluginSort orders the unified plugin list.
-type PluginSort uint8
-
-const (
-	// PluginSortStars is the default: the most-starred first, our
-	// substitute for download counts.
-	PluginSortStars PluginSort = iota + 1
-	PluginSortUpdated
-	PluginSortReleased
-	PluginSortName
-)
-
-// AllPluginSorts is the sort menu's order.
-var AllPluginSorts = [...]PluginSort{PluginSortStars, PluginSortUpdated, PluginSortReleased, PluginSortName}
-
-// Key names the sort in a settings record.
-func (s PluginSort) Key() string {
-	switch s {
-	case PluginSortUpdated:
-		return "updated"
-	case PluginSortReleased:
-		return "released"
-	case PluginSortName:
-		return "name"
-	default:
-		return "stars"
+// Matches reports whether the settings' words find the listing by its
+// name, author or description, as they find a section.
+func (l PluginListing) Matches(words string) bool {
+	query := strings.ToLower(strings.TrimSpace(words))
+	if query == "" {
+		return true
 	}
+	return strings.Contains(strings.ToLower(l.Entry.Name+" "+l.Entry.Author+" "+l.Entry.Description), query)
 }
 
-// Title names the sort in the language the app shows.
-func (s PluginSort) Title() string {
-	switch s {
-	case PluginSortUpdated:
-		return locales.PluginsSortRecentlyUpdated()
-	case PluginSortReleased:
-		return locales.PluginsSortRecentlyReleased()
-	case PluginSortName:
-		return locales.PluginsSortAlphabetical()
-	default:
-		return locales.PluginsSortMostStars()
-	}
-}
-
-func parsePluginSort(key string) PluginSort {
-	switch key {
-	case "updated":
-		return PluginSortUpdated
-	case "released":
-		return PluginSortReleased
-	case "name":
-		return PluginSortName
-	default:
-		return PluginSortStars
-	}
-}
-
-// PluginSubpage is one level below the plugin list or a plugin's detail
-// page: the detail's access or options, or the list's folder load.
+// PluginSubpage is one level below a plugin's detail page: its access or
+// its options.
 type PluginSubpage uint8
 
 const (
 	PluginSubpageNone PluginSubpage = iota
 	PluginSubpageAccess
 	PluginSubpageOptions
-	PluginSubpageDeveloper
 )
 
-// PluginApprovalKind says what a pending plugin approval would add: a
-// registry install or a developer folder load.
+// PluginApprovalKind says what a pending plugin approval would do: install
+// a registry release, load a developer folder, or turn the plugin host on
+// for the first time.
 type PluginApprovalKind uint8
 
 const (
 	PluginApprovalInstall PluginApprovalKind = iota + 1
 	PluginApprovalLoad
+	PluginApprovalEnable
 )
 
 // PluginApproval is a plugin waiting for the person to approve the
 // capabilities it asks: the network hosts it may reach and whether it may
 // read the notebook. Entry and Release are the install a confirmation
-// runs; Path is the folder a developer load confirms.
+// runs; Path is the folder a developer load confirms. An enable approval
+// carries only its kind: it asks whether to run plugins at all.
 type PluginApproval struct {
 	Kind    PluginApprovalKind
 	ID      string
@@ -210,8 +167,8 @@ type PluginService struct {
 }
 
 // PluginsData is the Plugins page's declarative snapshot: one list of
-// installed and market plugins, ordered and filtered as the page asks,
-// and the detail page or subpage open over it.
+// installed and market plugins, each drawn as its own card, and the detail
+// page or subpage open over it.
 type PluginsData struct {
 	// Available is false when the build has no plugin host.
 	Available bool
@@ -220,10 +177,8 @@ type PluginsData struct {
 	Listings  []PluginListing
 	// Browse is the market entries among Listings, for callers that read
 	// the fetched entries apart from the plugins on disk.
-	Browse        []PluginListing
-	Installed     int
-	Sort          PluginSort
-	InstalledOnly bool
+	Browse    []PluginListing
+	Installed int
 	// DiscoverNotice is the last GitHub scan's failure, or nil.
 	DiscoverNotice *PluginNotice
 	// Pending is the plugin the page asks the person to approve, or nil.
@@ -244,9 +199,17 @@ type PluginsData struct {
 	Notice *PluginNotice
 }
 
-// SetPluginsEnabled turns the plugin host on or off.
+// SetPluginsEnabled turns the plugin host on or off directly, as a host
+// starting from its own configuration does.
 func SetPluginsEnabled(on bool) Change {
 	return Change{Kind: ChangePluginsEnabled, Value: on}
+}
+
+// EnablePlugins asks to turn the plugin host on from the settings. The
+// first enable waits for the person to accept the risk; only the
+// confirmation turns it on.
+func EnablePlugins() Change {
+	return Change{Kind: ChangePluginsEnabled, Value: true, PluginRequested: true}
 }
 
 // SetPluginEnabled turns one installed plugin on or off.
@@ -271,8 +234,8 @@ func InstallPlugin(entry plugins.Entry, version plugins.Version) Change {
 	return Change{Kind: ChangePluginInstall, PluginInstall: &PluginInstall{Entry: entry, Version: version}}
 }
 
-// ConfirmPlugin approves what the page asked and runs the staged install
-// or developer load.
+// ConfirmPlugin approves what the page asked and runs the staged install,
+// developer load or first enable.
 func ConfirmPlugin(approval PluginApproval) Change {
 	switch approval.Kind {
 	case PluginApprovalInstall:
@@ -283,6 +246,8 @@ func ConfirmPlugin(approval PluginApproval) Change {
 		}
 	case PluginApprovalLoad:
 		return Change{Kind: ChangePluginLoad, PluginPath: approval.Path, PluginConfirmed: true}
+	case PluginApprovalEnable:
+		return Change{Kind: ChangePluginsEnabled, Value: true, PluginRequested: true, PluginConfirmed: true}
 	}
 	return Change{}
 }
@@ -322,27 +287,6 @@ func ClosePluginOptions() Change {
 	return Change{Kind: ChangePluginOptionsClose}
 }
 
-// OpenPluginDeveloper shows the folder-load subpage.
-func OpenPluginDeveloper() Change {
-	return Change{Kind: ChangePluginDeveloperOpen}
-}
-
-// ClosePluginDeveloper returns from the folder-load subpage to the list.
-func ClosePluginDeveloper() Change {
-	return Change{Kind: ChangePluginDeveloperClose}
-}
-
-// SetPluginSort orders the unified plugin list.
-func SetPluginSort(sort PluginSort) Change {
-	return Change{Kind: ChangePluginSort, PluginSort: sort}
-}
-
-// SetPluginInstalledOnly narrows the unified plugin list to installed
-// plugins.
-func SetPluginInstalledOnly(on bool) Change {
-	return Change{Kind: ChangePluginInstalledOnly, PluginInstalledOnly: on}
-}
-
 // BrowsePlugins fetches every configured source.
 func BrowsePlugins() Change {
 	return Change{Kind: ChangePluginBrowse}
@@ -365,10 +309,29 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			s.pluginNotice = nil
 			return Outcome{Applied: true}, nil
 		}
+		if change.Value {
+			if change.PluginRequested && !change.PluginConfirmed && !s.pluginRiskAccepted {
+				if s.pluginApproval != nil && s.pluginApproval.Kind == PluginApprovalEnable {
+					return Outcome{Applied: true}, nil
+				}
+				s.pluginApproval = &PluginApproval{Kind: PluginApprovalEnable}
+				s.pluginNotice = nil
+				return Outcome{Applied: true}, nil
+			}
+			if change.PluginConfirmed && !s.confirmsEnable() {
+				return Outcome{}, nil
+			}
+		}
 		config.Enabled = change.Value
 		if err := s.Plugins.SetConfig(config); err != nil {
 			s.noticePlugin(PluginNoticeSettings, locales.PluginsSettingsFailed(), err)
 			return Outcome{Applied: true}, nil
+		}
+		if change.Value {
+			s.pluginRiskAccepted = true
+			if s.pluginApproval != nil && s.pluginApproval.Kind == PluginApprovalEnable {
+				s.pluginApproval = nil
+			}
 		}
 		s.pluginNotice = nil
 		return Outcome{Applied: true, PolicyChanged: true}, nil
@@ -567,35 +530,6 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		}
 		s.pluginSubpage = PluginSubpageNone
 		return Outcome{Applied: true}, nil
-	case ChangePluginDeveloperOpen:
-		if s.pluginSubpage == PluginSubpageDeveloper {
-			return Outcome{Applied: true}, nil
-		}
-		s.pluginSelected = ""
-		s.pluginSubpage = PluginSubpageDeveloper
-		s.clearPluginReadme()
-		return Outcome{Applied: true}, nil
-	case ChangePluginDeveloperClose:
-		if s.pluginSubpage != PluginSubpageDeveloper {
-			return Outcome{}, nil
-		}
-		s.pluginSubpage = PluginSubpageNone
-		return Outcome{Applied: true}, nil
-	case ChangePluginSort:
-		if change.PluginSort < PluginSortStars || change.PluginSort > PluginSortName {
-			return Outcome{}, ErrInvalidChange
-		}
-		if s.pluginSort == change.PluginSort {
-			return Outcome{Applied: true}, nil
-		}
-		s.pluginSort = change.PluginSort
-		return Outcome{Applied: true}, nil
-	case ChangePluginInstalledOnly:
-		if s.pluginInstalledOnly == change.PluginInstalledOnly {
-			return Outcome{Applied: true}, nil
-		}
-		s.pluginInstalledOnly = change.PluginInstalledOnly
-		return Outcome{Applied: true}, nil
 	case ChangePluginReadme:
 		readme := change.PluginReadme
 		if readme == nil || readme.Run != s.pluginReadmeRun || readme.Key != s.pluginReadmeKey {
@@ -748,6 +682,12 @@ func (s State) confirmsLoad(path string) bool {
 	return approval != nil && approval.Kind == PluginApprovalLoad && approval.Path == path
 }
 
+// confirmsEnable reports whether the page asks the person to turn plugins
+// on, so a confirmation carried from another approval enables nothing.
+func (s State) confirmsEnable() bool {
+	return s.pluginApproval != nil && s.pluginApproval.Kind == PluginApprovalEnable
+}
+
 // installedPlugin is the installed plugin with id, when there is one.
 func (s State) installedPlugin(id string) (plugins.Installed, bool) {
 	if s.Plugins == nil {
@@ -858,8 +798,6 @@ func (s State) pluginsData() PluginsData {
 		Listings:       listings,
 		Browse:         browse,
 		Installed:      len(installed),
-		Sort:           s.pluginSort,
-		InstalledOnly:  s.pluginInstalledOnly,
 		DiscoverNotice: s.pluginDiscoverNotice,
 		Pending:        pending,
 		Detail:         detail,
@@ -871,9 +809,9 @@ func (s State) pluginsData() PluginsData {
 }
 
 // pluginListings merges the registry's and the GitHub scan's entries with
-// the plugins on disk, each publisher's plugin once, ordered as the page
-// asks. An installed plugin whose publisher offers no compatible release
-// is still listed, as itself.
+// the plugins on disk, each publisher's plugin once, the installed first
+// and each group by name. An installed plugin whose publisher offers no
+// compatible release is still listed, as itself.
 func (s State) pluginListings(installed []plugins.Installed) []PluginListing {
 	installedByKey := make(map[string]plugins.Installed, len(installed))
 	for _, item := range installed {
@@ -897,6 +835,7 @@ func (s State) pluginListings(installed []plugins.Installed) []PluginListing {
 		current, installedNow := installedByKey[key]
 		listing := PluginListing{Entry: entry, Version: version, Installed: installedNow}
 		if installedNow {
+			listing.Enabled = current.Enabled
 			listing.Verified = current.Verified
 			listing.InstalledVersion = current.Manifest.Version
 			listing.Update = !version.Yanked && current.Origin == entry.Origin &&
@@ -918,7 +857,7 @@ func (s State) pluginListings(installed []plugins.Installed) []PluginListing {
 		seen[key] = true
 		listings = append(listings, installedListing(item))
 	}
-	sortPluginListings(listings, s.pluginSort)
+	sortPluginListings(listings)
 	return listings
 }
 
@@ -934,6 +873,7 @@ func installedListing(item plugins.Installed) PluginListing {
 			Origin: item.Origin,
 		},
 		Installed:        true,
+		Enabled:          item.Enabled,
 		Verified:         item.Verified,
 		InstalledVersion: manifest.Version,
 	}
@@ -1186,106 +1126,14 @@ func pluginListingKey(origin, id string) string {
 	return origin + "\x00" + id
 }
 
-// FilterPluginListings narrows listings to those matching query and, when
-// installedOnly, to installed ones. Each word of the query must be found
-// in the plugin's name, author, description or id, as written or as a
-// subsequence, so a few letters of a remembered name find it.
-func FilterPluginListings(listings []PluginListing, query string, installedOnly bool) []PluginListing {
-	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
-	out := make([]PluginListing, 0, len(listings))
-	for _, listing := range listings {
-		if installedOnly && !listing.Installed {
-			continue
-		}
-		if matchesPluginTerms(listing.Entry, terms) {
-			out = append(out, listing)
-		}
-	}
-	return out
-}
-
-func matchesPluginTerms(entry plugins.Entry, terms []string) bool {
-	fields := []string{entry.Name, entry.Author, entry.Description, entry.ID}
-	for _, term := range terms {
-		found := false
-		for _, field := range fields {
-			field = strings.ToLower(field)
-			if strings.Contains(field, term) || len(term) >= 3 && wordSubsequence(field, term) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return false
-		}
-	}
-	return true
-}
-
-// wordSubsequence reports whether term's letters appear in one word of
-// text in order, so a few letters of a remembered word find it without
-// matching letters scattered across a sentence.
-func wordSubsequence(text, term string) bool {
-	for _, word := range strings.FieldsFunc(text, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}) {
-		if subsequence(word, term) {
-			return true
-		}
-	}
-	return false
-}
-
-// subsequence reports whether term's letters appear in text in order, as a
-// fuzzy match finds an abbreviation.
-func subsequence(text, term string) bool {
-	if term == "" {
-		return true
-	}
-	rest := []rune(term)
-	for _, r := range text {
-		if r == rest[0] {
-			rest = rest[1:]
-			if len(rest) == 0 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// sortPluginListings orders listings in place as mode asks, breaking ties
-// by the next measure so the order is steady.
-func sortPluginListings(listings []PluginListing, mode PluginSort) {
+// sortPluginListings orders listings in place: the plugins on disk first,
+// then the market, each by name, with the publisher breaking a shared
+// name so the order is steady.
+func sortPluginListings(listings []PluginListing) {
 	sort.SliceStable(listings, func(i, j int) bool {
 		left, right := listings[i], listings[j]
-		switch mode {
-		case PluginSortUpdated:
-			if order := compareUpdated(left.Entry.UpdatedAt, right.Entry.UpdatedAt); order != 0 {
-				return order > 0
-			}
-		case PluginSortReleased:
-			// Entries carry no release timestamp; the newest version
-			// stands in for the most recent release.
-			if order := compareVersions(listingVersion(left), listingVersion(right)); order != 0 {
-				return order > 0
-			}
-		case PluginSortName:
-			if order := strings.Compare(strings.ToLower(left.Name()), strings.ToLower(right.Name())); order != 0 {
-				return order < 0
-			}
-		default:
-			if left.Entry.Stars != right.Entry.Stars {
-				return left.Entry.Stars > right.Entry.Stars
-			}
-		}
-		if mode != PluginSortUpdated {
-			if order := compareUpdated(left.Entry.UpdatedAt, right.Entry.UpdatedAt); order != 0 {
-				return order > 0
-			}
-		}
-		if left.Entry.Stars != right.Entry.Stars {
-			return left.Entry.Stars > right.Entry.Stars
+		if left.Installed != right.Installed {
+			return left.Installed
 		}
 		if order := strings.Compare(strings.ToLower(left.Name()), strings.ToLower(right.Name())); order != 0 {
 			return order < 0
@@ -1295,46 +1143,6 @@ func sortPluginListings(listings []PluginListing, mode PluginSort) {
 		}
 		return left.Entry.Origin < right.Entry.Origin
 	})
-}
-
-// listingVersion is the release a listing offers, or the installed version
-// when its publisher offers none.
-func listingVersion(listing PluginListing) string {
-	if listing.Version.Version != "" {
-		return listing.Version.Version
-	}
-	return listing.InstalledVersion
-}
-
-// parseUpdated reads a repository timestamp, with or without a time of
-// day.
-func parseUpdated(value string) (time.Time, error) {
-	if at, err := time.Parse(time.RFC3339, value); err == nil {
-		return at, nil
-	}
-	return time.Parse("2006-01-02", value)
-}
-
-// compareUpdated orders two timestamps, newer first, a missing or unread
-// one last.
-func compareUpdated(left, right string) int {
-	leftTime, leftErr := parseUpdated(left)
-	rightTime, rightErr := parseUpdated(right)
-	switch {
-	case leftErr == nil && rightErr == nil:
-		switch {
-		case leftTime.After(rightTime):
-			return 1
-		case leftTime.Before(rightTime):
-			return -1
-		}
-		return 0
-	case leftErr == nil:
-		return 1
-	case rightErr == nil:
-		return -1
-	}
-	return strings.Compare(left, right)
 }
 
 // currentAppVersion is the version releases' MinApp is measured against.

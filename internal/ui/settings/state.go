@@ -4,8 +4,6 @@
 package settings
 
 import (
-	"time"
-
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
@@ -81,20 +79,11 @@ type State struct {
 	keyReturn   string
 	keyQuiet    string
 	keyConflict *keyConflict
-	// pluginPath is the folder the Plugins page's developer row loads.
+	// pluginPath is the folder the Plugins page's developer card loads.
 	pluginPath string
-	// pluginSearch is the marketplace's search text, pluginQuerySeen the
-	// settings query it was last synced from, and pluginFilter the text
-	// the grid is filtered by after the debounce.
-	pluginSearch    string
-	pluginQuerySeen string
-	pluginFilter    string
-	pluginFilterAt  time.Time
-	// pluginBatch is how many cards the grid shows, 0 for its first batch,
-	// and pluginLast the listing last opened, so the list marks it as it
-	// returns.
-	pluginBatch int
-	pluginLast  string
+	// pluginLast is the listing last opened, so its card is focused as the
+	// detail closes.
+	pluginLast string
 	// textDrafts are free-form option values being edited, by option key;
 	// a draft is applied by its Save button or Enter.
 	textDrafts map[string]string

@@ -216,24 +216,53 @@ func listingOf(data PluginsData, id string) (PluginListing, bool) {
 	return PluginListing{}, false
 }
 
-func TestPluginsMasterSwitchPersists(t *testing.T) {
+func TestPluginsMasterSwitchAsksBeforeTheFirstEnable(t *testing.T) {
 	host := &fakePluginHost{}
 	state := pluginHostState(host)
 	if state.Data().Plugins.Enabled {
 		t.Fatal("plugins start enabled")
 	}
-	outcome, err := state.Apply(SetPluginsEnabled(true))
-	if err != nil || !outcome.Applied || !outcome.PolicyChanged {
+	outcome, err := state.Apply(EnablePlugins())
+	if err != nil || !outcome.Applied || outcome.PolicyChanged {
 		t.Fatalf("enable = %#v, %v", outcome, err)
 	}
-	if !host.config.Enabled {
-		t.Fatal("the host's config was not saved")
+	if host.config.Enabled {
+		t.Fatal("the host ran before the risk was accepted")
 	}
-	if data := state.Data().Plugins; !data.Available || !data.Enabled {
+	pending := state.Data().Plugins.Pending
+	if pending == nil || pending.Kind != PluginApprovalEnable {
+		t.Fatalf("pending = %#v", pending)
+	}
+	if data := state.Data().Plugins; !data.Available || data.Enabled {
 		t.Fatalf("page = %#v", data)
 	}
+
+	// A confirmation from another approval enables nothing.
+	foreign := PluginApproval{
+		Kind:    PluginApprovalInstall,
+		Entry:   plugins.Entry{ID: "other"},
+		Release: plugins.Version{Version: "1.0.0"},
+	}
+	if outcome, err := state.Apply(ConfirmPlugin(foreign)); err != nil || outcome.Applied {
+		t.Fatalf("a foreign confirmation = %#v, %v", outcome, err)
+	}
+	if host.config.Enabled || state.Data().Plugins.Pending == nil {
+		t.Fatal("a foreign confirmation enabled the host or spent the risk")
+	}
+
+	outcome, err = state.Apply(ConfirmPlugin(*pending))
+	if err != nil || !outcome.Applied || !outcome.PolicyChanged {
+		t.Fatalf("confirm = %#v, %v", outcome, err)
+	}
+	if !host.config.Enabled || !state.Data().Plugins.Enabled {
+		t.Fatal("the confirmation did not turn the host on")
+	}
+	if state.Data().Plugins.Pending != nil {
+		t.Fatal("the risk survives the confirmation")
+	}
+
 	host.calls = nil
-	outcome, err = state.Apply(SetPluginsEnabled(true))
+	outcome, err = state.Apply(EnablePlugins())
 	if err != nil || !outcome.Applied || outcome.PolicyChanged {
 		t.Fatalf("repeated enable = %#v, %v", outcome, err)
 	}
@@ -242,6 +271,31 @@ func TestPluginsMasterSwitchPersists(t *testing.T) {
 	}
 	if _, err := state.Apply(SetPluginsEnabled(false)); err != nil || host.config.Enabled {
 		t.Fatalf("disable = %v, %v", host.config.Enabled, err)
+	}
+	// The risk was accepted once: turning the host on again is direct.
+	if outcome, err := state.Apply(EnablePlugins()); err != nil || !outcome.PolicyChanged || !host.config.Enabled {
+		t.Fatalf("second enable = %#v, %v", outcome, err)
+	}
+	if state.Data().Plugins.Pending != nil {
+		t.Fatal("the second enable asked again")
+	}
+}
+
+func TestPluginsRiskCancelLeavesTheHostOff(t *testing.T) {
+	host := &fakePluginHost{}
+	state := pluginHostState(host)
+	if _, err := state.Apply(EnablePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	if state.Data().Plugins.Pending == nil {
+		t.Fatal("no risk asked")
+	}
+	outcome, err := state.Apply(CancelPlugin())
+	if err != nil || !outcome.Applied {
+		t.Fatalf("cancel = %#v, %v", outcome, err)
+	}
+	if state.Data().Plugins.Pending != nil || host.config.Enabled {
+		t.Fatal("cancel left the risk or the host on")
 	}
 }
 
@@ -298,48 +352,46 @@ func TestPluginsUnifiedListingMergesInstalledAndMarket(t *testing.T) {
 	}
 }
 
-// Search folds name, author and description, matching words as written or
-// as a subsequence, and installed-only hides the rest.
-func TestPluginsSearchSortAndInstalledOnly(t *testing.T) {
-	listings := []PluginListing{
-		{Entry: plugins.Entry{ID: "focus", Name: "Focus Mode", Author: "Ada", Description: "Dims everything but the paragraph.", Stars: 5, UpdatedAt: "2026-11-20T10:00:00Z"}, Version: plugins.Version{Version: "1.5.0"}, Installed: true, InstalledVersion: "1.0.0"},
-		{Entry: plugins.Entry{ID: "canvas", Name: "Canvas Bridge", Author: "Nia", Description: "Draws a canvas beside the page.", Stars: 50, UpdatedAt: "2026-11-10T10:00:00Z"}, Version: plugins.Version{Version: "2.0.0"}},
-		{Entry: plugins.Entry{ID: "outline", Name: "Outline", Author: "Lin", Description: "A sidebar outline.", Stars: 500, UpdatedAt: "2026-11-01T10:00:00Z"}, Version: plugins.Version{Version: "0.2.0"}},
+// The settings' words find a plugin by its name, author or description,
+// as they find a section.
+func TestPluginListingMatchesWords(t *testing.T) {
+	listing := PluginListing{Entry: plugins.Entry{
+		ID: "focus", Name: "Focus Mode", Author: "Ada",
+		Description: "Dims everything but the paragraph.",
+	}}
+	for _, words := range []string{"", "focus", "FOCUS MODE", "ada", "paragraph", "focus mode ada"} {
+		if !listing.Matches(words) {
+			t.Fatalf("%q did not find the plugin", words)
+		}
 	}
-	got := FilterPluginListings(listings, "ada", false)
-	if len(got) != 1 || got[0].Entry.ID != "focus" {
-		t.Fatalf("author search = %#v", got)
+	for _, words := range []string{"canvas", "focus canvas", "ada nia"} {
+		if listing.Matches(words) {
+			t.Fatalf("%q found the plugin", words)
+		}
 	}
-	got = FilterPluginListings(listings, "dms", false)
-	if len(got) != 1 || got[0].Entry.ID != "focus" {
-		t.Fatalf("fuzzy search = %#v", got)
-	}
-	got = FilterPluginListings(listings, "canvas nia", false)
-	if len(got) != 1 || got[0].Entry.ID != "canvas" {
-		t.Fatalf("two-word search = %#v", got)
-	}
-	if got := FilterPluginListings(listings, "", true); len(got) != 1 || got[0].Entry.ID != "focus" {
-		t.Fatalf("installed only = %#v", got)
-	}
-	if got := FilterPluginListings(listings, "nothing", false); len(got) != 0 {
-		t.Fatalf("empty search = %#v", got)
-	}
+}
 
-	sortPluginListings(listings, PluginSortStars)
-	if listings[0].Entry.ID != "outline" || listings[2].Entry.ID != "focus" {
-		t.Fatalf("stars order = %#v", listings)
+// The cards stand installed first, each group by name, with the publisher
+// breaking a shared name.
+func TestPluginListingsOrderInstalledFirstThenByName(t *testing.T) {
+	listings := []PluginListing{
+		{Entry: plugins.Entry{ID: "zeta", Name: "Zeta"}},
+		{Entry: plugins.Entry{ID: "focus", Name: "Focus", Origin: "https://b.example"}},
+		{Entry: plugins.Entry{ID: "alpha", Name: "Alpha"}, Installed: true},
+		{Entry: plugins.Entry{ID: "focus", Name: "Focus", Origin: "https://a.example"}, Installed: true},
+		{Entry: plugins.Entry{ID: "beta", Name: "Beta"}, Installed: true},
 	}
-	sortPluginListings(listings, PluginSortUpdated)
-	if listings[0].Entry.ID != "focus" || listings[2].Entry.ID != "outline" {
-		t.Fatalf("updated order = %#v", listings)
+	sortPluginListings(listings)
+	var got []string
+	for _, listing := range listings {
+		got = append(got, listing.Entry.ID+"@"+listing.Entry.Origin)
 	}
-	sortPluginListings(listings, PluginSortReleased)
-	if listings[0].Entry.ID != "canvas" || listings[2].Entry.ID != "outline" {
-		t.Fatalf("released order = %#v", listings)
+	want := []string{
+		"alpha@", "beta@", "focus@https://a.example",
+		"focus@https://b.example", "zeta@",
 	}
-	sortPluginListings(listings, PluginSortName)
-	if listings[0].Entry.ID != "canvas" || listings[2].Entry.ID != "outline" {
-		t.Fatalf("name order = %#v", listings)
+	if !slices.Equal(got, want) {
+		t.Fatalf("order = %v, want %v", got, want)
 	}
 }
 
@@ -716,30 +768,39 @@ func TestPluginsHostSurvivesDecode(t *testing.T) {
 	}
 }
 
-// The marketplace's order and installed-only filter are kept between
-// launches.
-func TestPluginsSortAndInstalledOnlyPersist(t *testing.T) {
-	state := pluginHostState(&fakePluginHost{})
-	if _, err := state.Apply(SetPluginSort(PluginSortName)); err != nil {
+// The risk accepted once is kept between launches, so turning plugins on
+// asks only the first time.
+func TestPluginsRiskAcceptancePersists(t *testing.T) {
+	host := &fakePluginHost{}
+	state := pluginHostState(host)
+	if _, err := state.Apply(EnablePlugins()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := state.Apply(SetPluginInstalledOnly(true)); err != nil {
+	pending := state.Data().Plugins.Pending
+	if pending == nil {
+		t.Fatal("no risk asked")
+	}
+	if _, err := state.Apply(ConfirmPlugin(*pending)); err != nil {
 		t.Fatal(err)
 	}
 	data, err := state.Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
+	freshHost := &fakePluginHost{}
 	var restored State
 	if err := restored.Decode(data); err != nil {
 		t.Fatal(err)
 	}
-	restored.Plugins = &fakePluginHost{}
-	if restored.pluginSort != PluginSortName || !restored.pluginInstalledOnly {
-		t.Fatalf("restored sort = %v, installed only = %v", restored.pluginSort, restored.pluginInstalledOnly)
+	restored.Plugins = freshHost
+	if !restored.pluginRiskAccepted {
+		t.Fatal("the accepted risk was not kept")
 	}
-	if data := restored.Data().Plugins; data.Sort != PluginSortName || !data.InstalledOnly {
-		t.Fatalf("page sort = %#v", data)
+	if outcome, err := restored.Apply(EnablePlugins()); err != nil || !outcome.PolicyChanged {
+		t.Fatalf("enable = %#v, %v", outcome, err)
+	}
+	if restored.Data().Plugins.Pending != nil || !freshHost.config.Enabled {
+		t.Fatal("the restored state asked for the risk again")
 	}
 }
 
@@ -840,18 +901,6 @@ func TestPluginsDetailData(t *testing.T) {
 	}
 	if state.Data().Plugins.Detail != nil {
 		t.Fatal("the detail survives the close")
-	}
-	if _, err := state.Apply(OpenPluginDeveloper()); err != nil {
-		t.Fatal(err)
-	}
-	if state.Data().Plugins.Subpage != PluginSubpageDeveloper {
-		t.Fatalf("developer subpage = %v", state.Data().Plugins.Subpage)
-	}
-	if _, err := state.Apply(ClosePluginDeveloper()); err != nil {
-		t.Fatal(err)
-	}
-	if state.Data().Plugins.Subpage != PluginSubpageNone {
-		t.Fatalf("developer subpage = %v", state.Data().Plugins.Subpage)
 	}
 }
 
