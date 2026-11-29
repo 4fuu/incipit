@@ -19,6 +19,8 @@ type fakePluginHost struct {
 	config     plugins.Config
 	installed  []plugins.Installed
 	entries    []plugins.Entry
+	preview    plugins.Manifest
+	previewErr error
 	browseErr  error
 	installErr error
 	removeErr  error
@@ -43,17 +45,33 @@ func (f *fakePluginHost) List() []plugins.Installed {
 	return append([]plugins.Installed(nil), f.installed...)
 }
 
+func (f *fakePluginHost) PreviewDir(path string) (plugins.Manifest, error) {
+	f.calls = append(f.calls, "preview:"+path)
+	if f.previewErr != nil {
+		return plugins.Manifest{}, f.previewErr
+	}
+	if f.preview.ID == "" {
+		return plugins.Manifest{ID: "loaded", Name: "Loaded", Version: "1.0.0", API: jsplugin.API, Locales: []string{"en"}}, nil
+	}
+	return f.preview, nil
+}
+
 func (f *fakePluginHost) LoadDir(path string) (plugins.Installed, error) {
 	f.calls = append(f.calls, "load:"+path)
 	if f.loadErr != nil {
 		return plugins.Installed{}, f.loadErr
 	}
+	manifest := f.preview
+	if manifest.ID == "" {
+		manifest = plugins.Manifest{ID: "loaded", Name: "Loaded", Version: "1.0.0", API: jsplugin.API}
+	}
 	installed := plugins.Installed{
-		Manifest: plugins.Manifest{ID: "loaded", Name: "Loaded", Version: "1.0.0", API: jsplugin.API},
+		Manifest: manifest,
 		Enabled:  true,
 		Dir:      path,
+		Granted:  manifest.Capabilities,
 	}
-	f.installed = append(f.installed, installed)
+	f.installed = f.put(installed)
 	return installed, nil
 }
 
@@ -66,9 +84,21 @@ func (f *fakePluginHost) Install(_ context.Context, entry plugins.Entry, version
 		Manifest: plugins.Manifest{ID: entry.ID, Name: entry.Name, Version: version.Version, Author: entry.Author},
 		Enabled:  true,
 		Verified: true,
+		Granted:  version.Capabilities,
 	}
-	f.installed = append(f.installed, installed)
+	f.installed = f.put(installed)
 	return installed, nil
+}
+
+// put adds installed, replacing the one with its id as the host does.
+func (f *fakePluginHost) put(installed plugins.Installed) []plugins.Installed {
+	for i := range f.installed {
+		if f.installed[i].Manifest.ID == installed.Manifest.ID {
+			f.installed[i] = installed
+			return f.installed
+		}
+	}
+	return append(f.installed, installed)
 }
 
 func (f *fakePluginHost) Remove(id string) error {
@@ -302,6 +332,168 @@ func TestPluginsDeveloperLoad(t *testing.T) {
 	}
 	if _, err := state.Apply(LoadPluginDir("   ")); !errors.Is(err, ErrInvalidChange) {
 		t.Fatalf("blank path = %v", err)
+	}
+}
+
+func TestPluginsInstallAsksBeforeGrantingCapabilities(t *testing.T) {
+	host := &fakePluginHost{}
+	state := pluginHostState(host)
+	entry := plugins.Entry{ID: "net", Name: "Net"}
+	version := plugins.Version{
+		Version: "1.0.0",
+		API:     jsplugin.API,
+		Capabilities: plugins.Capabilities{
+			Network: []string{"api.example.com", "*.example.com"},
+			Storage: true,
+		},
+	}
+	outcome, err := state.Apply(InstallPlugin(entry, version))
+	if err != nil || !outcome.Applied || outcome.PolicyChanged {
+		t.Fatalf("install = %#v, %v", outcome, err)
+	}
+	if slices.Contains(host.calls, "install:net@1.0.0") {
+		t.Fatalf("installed before approval: %v", host.calls)
+	}
+	data := state.Data().Plugins
+	if data.Pending == nil {
+		t.Fatal("no approval asked")
+	}
+	pending := *data.Pending
+	if pending.Kind != PluginApprovalInstall || pending.ID != "net" || pending.Name != "Net" ||
+		pending.Version != "1.0.0" || !slices.Equal(pending.Network, version.Capabilities.Network) || !pending.Storage {
+		t.Fatalf("pending = %#v", pending)
+	}
+	if pending.Entry.ID != "net" || pending.Release.Version != "1.0.0" {
+		t.Fatalf("the approval cannot be confirmed: %#v", pending)
+	}
+
+	outcome, err = state.Apply(ConfirmPlugin(pending))
+	if err != nil || !outcome.Applied || !outcome.PolicyChanged {
+		t.Fatalf("confirm = %#v, %v", outcome, err)
+	}
+	if !slices.Contains(host.calls, "install:net@1.0.0") {
+		t.Fatalf("confirmation did not install: %v", host.calls)
+	}
+	if state.Data().Plugins.Pending != nil {
+		t.Fatal("the approval survives the install")
+	}
+	if len(host.installed) != 1 || !slices.Equal(host.installed[0].Granted.Network, version.Capabilities.Network) {
+		t.Fatalf("installed = %#v", host.installed)
+	}
+}
+
+func TestPluginsCancelKeepsThePluginOut(t *testing.T) {
+	host := &fakePluginHost{}
+	state := pluginHostState(host)
+	version := plugins.Version{
+		Version:      "1.0.0",
+		API:          jsplugin.API,
+		Capabilities: plugins.Capabilities{Network: []string{"api.example.com"}},
+	}
+	if _, err := state.Apply(InstallPlugin(plugins.Entry{ID: "net", Name: "Net"}, version)); err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := state.Apply(CancelPlugin())
+	if err != nil || !outcome.Applied {
+		t.Fatalf("cancel = %#v, %v", outcome, err)
+	}
+	if state.Data().Plugins.Pending != nil {
+		t.Fatal("the approval survives the cancel")
+	}
+	if slices.Contains(host.calls, "install:net@1.0.0") {
+		t.Fatalf("cancel installed the plugin: %v", host.calls)
+	}
+}
+
+func TestPluginsUpdateAsksOnlyWhenCapabilitiesWiden(t *testing.T) {
+	entry := plugins.Entry{ID: "net", Name: "Net"}
+	host := &fakePluginHost{installed: []plugins.Installed{{
+		Manifest: plugins.Manifest{ID: "net", Name: "Net", Version: "1.0.0"},
+		Verified: true,
+		Granted:  plugins.Capabilities{Network: []string{"api.example.com"}},
+	}}}
+	state := pluginHostState(host)
+
+	unchanged := plugins.Version{
+		Version:      "1.1.0",
+		API:          jsplugin.API,
+		Capabilities: plugins.Capabilities{Network: []string{"api.example.com"}},
+	}
+	outcome, err := state.Apply(InstallPlugin(entry, unchanged))
+	if err != nil || !outcome.PolicyChanged {
+		t.Fatalf("unchanged update = %#v, %v", outcome, err)
+	}
+	if !slices.Contains(host.calls, "install:net@1.1.0") || state.Data().Plugins.Pending != nil {
+		t.Fatalf("unchanged update asked: calls %v, pending %#v", host.calls, state.Data().Plugins.Pending)
+	}
+
+	widened := plugins.Version{
+		Version:      "1.2.0",
+		API:          jsplugin.API,
+		Capabilities: plugins.Capabilities{Network: []string{"api.example.com", "*.other.com"}, Storage: true},
+	}
+	outcome, err = state.Apply(InstallPlugin(entry, widened))
+	if err != nil || !outcome.Applied || outcome.PolicyChanged {
+		t.Fatalf("widened update = %#v, %v", outcome, err)
+	}
+	if slices.Contains(host.calls, "install:net@1.2.0") {
+		t.Fatalf("widened update installed before approval: %v", host.calls)
+	}
+	pending := state.Data().Plugins.Pending
+	if pending == nil || pending.Kind != PluginApprovalInstall || !pending.Storage ||
+		!slices.Equal(pending.Network, widened.Capabilities.Network) {
+		t.Fatalf("pending = %#v", pending)
+	}
+	if outcome, err := state.Apply(ConfirmPlugin(*pending)); err != nil || !outcome.PolicyChanged {
+		t.Fatalf("confirm = %#v, %v", outcome, err)
+	}
+	if !slices.Contains(host.calls, "install:net@1.2.0") {
+		t.Fatalf("confirmation did not install: %v", host.calls)
+	}
+}
+
+func TestPluginsDeveloperLoadAsksForCapabilities(t *testing.T) {
+	host := &fakePluginHost{preview: plugins.Manifest{
+		ID: "local", Name: "Local", Version: "0.1.0", API: jsplugin.API,
+		Capabilities: plugins.Capabilities{Storage: true},
+	}}
+	state := pluginHostState(host)
+	outcome, err := state.Apply(LoadPluginDir("  /tmp/local  "))
+	if err != nil || !outcome.Applied || outcome.PolicyChanged {
+		t.Fatalf("load = %#v, %v", outcome, err)
+	}
+	if slices.Contains(host.calls, "load:/tmp/local") {
+		t.Fatalf("loaded before approval: %v", host.calls)
+	}
+	pending := state.Data().Plugins.Pending
+	if pending == nil || pending.Kind != PluginApprovalLoad || pending.Path != "/tmp/local" || !pending.Storage {
+		t.Fatalf("pending = %#v", pending)
+	}
+	outcome, err = state.Apply(ConfirmPlugin(*pending))
+	if err != nil || !outcome.PolicyChanged {
+		t.Fatalf("confirm = %#v, %v", outcome, err)
+	}
+	if !slices.Contains(host.calls, "load:/tmp/local") {
+		t.Fatalf("confirmation did not load: %v", host.calls)
+	}
+	if len(host.installed) != 1 || !host.installed[0].Granted.Storage {
+		t.Fatalf("installed = %#v", host.installed)
+	}
+}
+
+func TestPluginsDeveloperLoadPreviewFailureIsANotice(t *testing.T) {
+	host := &fakePluginHost{previewErr: errors.New("no plugin.json")}
+	state := pluginHostState(host)
+	outcome, err := state.Apply(LoadPluginDir("/tmp/bad"))
+	if err != nil || !outcome.Applied {
+		t.Fatalf("load = %#v, %v", outcome, err)
+	}
+	notice := state.Data().Plugins.Notice
+	if notice == nil || notice.Kind != PluginNoticeLoad || !strings.Contains(notice.Detail, "no plugin.json") {
+		t.Fatalf("notice = %#v", notice)
+	}
+	if slices.Contains(host.calls, "load:/tmp/bad") {
+		t.Fatalf("a failed preview loaded the folder: %v", host.calls)
 	}
 }
 

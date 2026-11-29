@@ -819,13 +819,13 @@ func (msgs Messages) PluginsKeywords() string {
 	return Catalog.Format(msgs.locale, "pluginsKeywords", nil)
 }
 
-// PluginsSection says "Plugins"
+// PluginsSection says "Plugin support"
 // in the language the app shows.
 //
 // The Plugins section: the master switch for the plugin host.
 func PluginsSection() string { return In(i18n.Locale()).PluginsSection() }
 
-// PluginsSection says "Plugins"
+// PluginsSection says "Plugin support"
 // in the language of msgs.
 //
 // The Plugins section: the master switch for the plugin host.
@@ -915,6 +915,36 @@ func (msgs Messages) PluginsInstalledDescription() string {
 	return Catalog.Format(msgs.locale, "pluginsInstalledDescription", nil)
 }
 
+// PluginsGrantedNetwork says "Can reach: {hosts}"
+// in the language the app shows.
+//
+// An installed plugin's granted network hosts.
+func PluginsGrantedNetwork(hosts string) string {
+	return In(i18n.Locale()).PluginsGrantedNetwork(hosts)
+}
+
+// PluginsGrantedNetwork says "Can reach: {hosts}"
+// in the language of msgs.
+//
+// An installed plugin's granted network hosts.
+func (msgs Messages) PluginsGrantedNetwork(hosts string) string {
+	return Catalog.Format(msgs.locale, "pluginsGrantedNetwork", map[string]any{"hosts": hosts})
+}
+
+// PluginsGrantedStorage says "Can read this notebook's contents."
+// in the language the app shows.
+//
+// An installed plugin's granted access to the notebook.
+func PluginsGrantedStorage() string { return In(i18n.Locale()).PluginsGrantedStorage() }
+
+// PluginsGrantedStorage says "Can read this notebook's contents."
+// in the language of msgs.
+//
+// An installed plugin's granted access to the notebook.
+func (msgs Messages) PluginsGrantedStorage() string {
+	return Catalog.Format(msgs.locale, "pluginsGrantedStorage", nil)
+}
+
 // PluginsNone says "No plugins installed."
 // in the language the app shows.
 //
@@ -997,6 +1027,62 @@ func PluginsDeveloper() string { return In(i18n.Locale()).PluginsDeveloper() }
 // build.
 func (msgs Messages) PluginsDeveloper() string {
 	return Catalog.Format(msgs.locale, "pluginsDeveloper", nil)
+}
+
+// PluginsAccess says "Access"
+// in the language the app shows.
+//
+// A badge: the plugin is asking for the capabilities listed beside it.
+func PluginsAccess() string { return In(i18n.Locale()).PluginsAccess() }
+
+// PluginsAccess says "Access"
+// in the language of msgs.
+//
+// A badge: the plugin is asking for the capabilities listed beside it.
+func (msgs Messages) PluginsAccess() string {
+	return Catalog.Format(msgs.locale, "pluginsAccess", nil)
+}
+
+// PluginsAccessNetwork says "This plugin will be able to reach: {hosts}"
+// in the language the app shows.
+//
+// A plugin's request to reach the network hosts named.
+func PluginsAccessNetwork(hosts string) string { return In(i18n.Locale()).PluginsAccessNetwork(hosts) }
+
+// PluginsAccessNetwork says "This plugin will be able to reach: {hosts}"
+// in the language of msgs.
+//
+// A plugin's request to reach the network hosts named.
+func (msgs Messages) PluginsAccessNetwork(hosts string) string {
+	return Catalog.Format(msgs.locale, "pluginsAccessNetwork", map[string]any{"hosts": hosts})
+}
+
+// PluginsAccessStorage says "This plugin will be able to read this notebook's contents."
+// in the language the app shows.
+//
+// A plugin's request to read the notebook.
+func PluginsAccessStorage() string { return In(i18n.Locale()).PluginsAccessStorage() }
+
+// PluginsAccessStorage says "This plugin will be able to read this notebook's contents."
+// in the language of msgs.
+//
+// A plugin's request to read the notebook.
+func (msgs Messages) PluginsAccessStorage() string {
+	return Catalog.Format(msgs.locale, "pluginsAccessStorage", nil)
+}
+
+// PluginsConfirm says "Confirm"
+// in the language the app shows.
+//
+// The action that approves a plugin's capabilities and installs it.
+func PluginsConfirm() string { return In(i18n.Locale()).PluginsConfirm() }
+
+// PluginsConfirm says "Confirm"
+// in the language of msgs.
+//
+// The action that approves a plugin's capabilities and installs it.
+func (msgs Messages) PluginsConfirm() string {
+	return Catalog.Format(msgs.locale, "pluginsConfirm", nil)
 }
 
 // PluginsEnableNamed says "Enable {name}"

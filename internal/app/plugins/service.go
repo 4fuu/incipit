@@ -55,7 +55,7 @@ func New(root string) (*ServiceImpl, error) {
 		verifiedIDs: state.Verified,
 		catalog:     make(map[string]Entry),
 	}
-	if err := s.scan(); err != nil {
+	if err := s.scan(state.Granted); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -91,6 +91,7 @@ func (s *ServiceImpl) List() []Installed {
 		installed := s.installed[id]
 		installed.Enabled = s.enabled[id]
 		installed.Verified = s.verifiedIDs[id]
+		installed.Granted = cloneCapabilities(installed.Granted)
 		list = append(list, installed)
 	}
 	return list
@@ -136,7 +137,11 @@ func (s *ServiceImpl) LoadDir(path string) (Installed, error) {
 	}
 
 	s.mu.Lock()
-	s.installed[manifest.ID] = Installed{Manifest: manifest, Dir: target}
+	s.installed[manifest.ID] = Installed{
+		Manifest: manifest,
+		Dir:      target,
+		Granted:  cloneCapabilities(manifest.Capabilities),
+	}
 	delete(s.verifiedIDs, manifest.ID)
 	delete(s.catalog, manifest.ID)
 	installed := s.installed[manifest.ID]

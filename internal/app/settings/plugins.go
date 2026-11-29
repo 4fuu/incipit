@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +56,31 @@ type PluginListing struct {
 	Installed bool
 }
 
+// PluginApprovalKind says what a pending plugin approval would add: a
+// registry install or a developer folder load.
+type PluginApprovalKind uint8
+
+const (
+	PluginApprovalInstall PluginApprovalKind = iota + 1
+	PluginApprovalLoad
+)
+
+// PluginApproval is a plugin waiting for the person to approve the
+// capabilities it asks: the network hosts it may reach and whether it may
+// read the notebook. Entry and Release are the install a confirmation
+// runs; Path is the folder a developer load confirms.
+type PluginApproval struct {
+	Kind    PluginApprovalKind
+	ID      string
+	Name    string
+	Version string
+	Entry   plugins.Entry
+	Release plugins.Version
+	Path    string
+	Network []string
+	Storage bool
+}
+
 // PluginsData is the Plugins page's declarative snapshot.
 type PluginsData struct {
 	// Available is false when the build has no plugin host.
@@ -63,6 +89,8 @@ type PluginsData struct {
 	Sources   int
 	Installed []plugins.Installed
 	Browse    []PluginListing
+	// Pending is the plugin the page asks the person to approve, or nil.
+	Pending *PluginApproval
 	// Browsed is whether a fetch has run, so an empty list reads as "none
 	// found" rather than "not looked for".
 	Browsed bool
@@ -84,9 +112,32 @@ func RemovePlugin(id string) Change {
 	return Change{Kind: ChangePluginRemove, PluginID: id}
 }
 
-// InstallPlugin installs one release of a registry entry.
+// InstallPlugin installs one release of a registry entry. A release asking
+// capabilities the installed plugin was not granted waits for approval
+// first.
 func InstallPlugin(entry plugins.Entry, version plugins.Version) Change {
 	return Change{Kind: ChangePluginInstall, PluginInstall: &PluginInstall{Entry: entry, Version: version}}
+}
+
+// ConfirmPlugin approves what the page asked and runs the staged install
+// or developer load.
+func ConfirmPlugin(approval PluginApproval) Change {
+	switch approval.Kind {
+	case PluginApprovalInstall:
+		return Change{
+			Kind:            ChangePluginInstall,
+			PluginInstall:   &PluginInstall{Entry: approval.Entry, Version: approval.Release},
+			PluginConfirmed: true,
+		}
+	case PluginApprovalLoad:
+		return Change{Kind: ChangePluginLoad, PluginPath: approval.Path, PluginConfirmed: true}
+	}
+	return Change{}
+}
+
+// CancelPlugin dismisses a pending approval without installing.
+func CancelPlugin() Change {
+	return Change{Kind: ChangePluginCancel}
 }
 
 // BrowsePlugins fetches every configured source.
@@ -94,7 +145,8 @@ func BrowsePlugins() Change {
 	return Change{Kind: ChangePluginBrowse}
 }
 
-// LoadPluginDir installs or reloads a plugin from a local folder.
+// LoadPluginDir installs or reloads a plugin from a local folder. A folder
+// whose manifest asks capabilities waits for approval first.
 func LoadPluginDir(path string) Change {
 	return Change{Kind: ChangePluginLoad, PluginPath: path}
 }
@@ -142,14 +194,30 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		if install == nil || install.Entry.ID == "" || install.Version.Version == "" {
 			return Outcome{}, ErrInvalidChange
 		}
-		ctx, cancel := pluginContext()
-		defer cancel()
-		if _, err := s.Plugins.Install(ctx, install.Entry, install.Version); err != nil {
-			s.noticePlugin(PluginNoticeInstall, locales.PluginsInstallFailed(), err)
-			return Outcome{Applied: true}, nil
+		if change.PluginConfirmed {
+			if !s.confirmsInstall(install) {
+				return Outcome{}, nil
+			}
+			return s.installPlugin(install)
+		}
+		if !s.pluginAsksMore(install.Entry.ID, install.Version.Capabilities) {
+			return s.installPlugin(install)
+		}
+		entry := install.Entry
+		entry.Categories = append([]string(nil), entry.Categories...)
+		entry.Versions = append([]plugins.Version(nil), entry.Versions...)
+		s.pluginApproval = &PluginApproval{
+			Kind:    PluginApprovalInstall,
+			ID:      entry.ID,
+			Name:    pluginName(entry.Name, entry.ID),
+			Version: install.Version.Version,
+			Entry:   entry,
+			Release: install.Version,
+			Network: append([]string(nil), install.Version.Capabilities.Network...),
+			Storage: install.Version.Capabilities.Storage,
 		}
 		s.pluginNotice = nil
-		return Outcome{Applied: true, PolicyChanged: true}, nil
+		return Outcome{Applied: true}, nil
 	case ChangePluginBrowse:
 		ctx, cancel := pluginContext()
 		defer cancel()
@@ -168,14 +236,107 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		if path == "" {
 			return Outcome{}, ErrInvalidChange
 		}
-		if _, err := s.Plugins.LoadDir(path); err != nil {
+		if change.PluginConfirmed {
+			if !s.confirmsLoad(path) {
+				return Outcome{}, nil
+			}
+			return s.loadPlugin(path)
+		}
+		manifest, err := s.Plugins.PreviewDir(path)
+		if err != nil {
 			s.noticePlugin(PluginNoticeLoad, locales.PluginsLoadFailed(), err)
 			return Outcome{Applied: true}, nil
 		}
+		if !s.pluginAsksMore(manifest.ID, manifest.Capabilities) {
+			return s.loadPlugin(path)
+		}
+		s.pluginApproval = &PluginApproval{
+			Kind:    PluginApprovalLoad,
+			ID:      manifest.ID,
+			Name:    pluginName(manifest.Name, manifest.ID),
+			Version: manifest.Version,
+			Path:    path,
+			Network: append([]string(nil), manifest.Capabilities.Network...),
+			Storage: manifest.Capabilities.Storage,
+		}
 		s.pluginNotice = nil
-		return Outcome{Applied: true, PolicyChanged: true}, nil
+		return Outcome{Applied: true}, nil
+	case ChangePluginCancel:
+		if s.pluginApproval == nil {
+			return Outcome{}, nil
+		}
+		s.pluginApproval = nil
+		return Outcome{Applied: true}, nil
 	}
 	return Outcome{}, ErrInvalidChange
+}
+
+// installPlugin installs a release the person has approved, or one that
+// asks nothing they were not granted.
+func (s *State) installPlugin(install *PluginInstall) (Outcome, error) {
+	ctx, cancel := pluginContext()
+	defer cancel()
+	if _, err := s.Plugins.Install(ctx, install.Entry, install.Version); err != nil {
+		s.noticePlugin(PluginNoticeInstall, locales.PluginsInstallFailed(), err)
+		return Outcome{Applied: true}, nil
+	}
+	s.pluginNotice = nil
+	s.pluginApproval = nil
+	return Outcome{Applied: true, PolicyChanged: true}, nil
+}
+
+// loadPlugin installs a folder the person has approved, or one that asks
+// nothing they were not granted.
+func (s *State) loadPlugin(path string) (Outcome, error) {
+	if _, err := s.Plugins.LoadDir(path); err != nil {
+		s.noticePlugin(PluginNoticeLoad, locales.PluginsLoadFailed(), err)
+		return Outcome{Applied: true}, nil
+	}
+	s.pluginNotice = nil
+	s.pluginApproval = nil
+	return Outcome{Applied: true, PolicyChanged: true}, nil
+}
+
+// confirmsInstall reports whether install is the approval the page shows,
+// so a stale confirmation changes nothing.
+func (s State) confirmsInstall(install *PluginInstall) bool {
+	approval := s.pluginApproval
+	return approval != nil && approval.Kind == PluginApprovalInstall &&
+		approval.ID == install.Entry.ID && approval.Release.Version == install.Version.Version
+}
+
+// confirmsLoad reports whether path is the approval the page shows.
+func (s State) confirmsLoad(path string) bool {
+	approval := s.pluginApproval
+	return approval != nil && approval.Kind == PluginApprovalLoad && approval.Path == path
+}
+
+// pluginAsksMore reports whether asked reaches beyond what the installed
+// plugin was granted; a plugin not installed at all asks for everything it
+// lists.
+func (s State) pluginAsksMore(id string, asked plugins.Capabilities) bool {
+	if len(asked.Network) == 0 && !asked.Storage {
+		return false
+	}
+	for _, item := range s.Plugins.List() {
+		if item.Manifest.ID != id {
+			continue
+		}
+		for _, host := range asked.Network {
+			if !slices.Contains(item.Granted.Network, host) {
+				return true
+			}
+		}
+		return asked.Storage && !item.Granted.Storage
+	}
+	return true
+}
+
+func pluginName(name, id string) string {
+	if name != "" {
+		return name
+	}
+	return id
 }
 
 func (s *State) noticePlugin(kind PluginNoticeKind, title string, err error) {
@@ -223,12 +384,19 @@ func (s State) pluginsData() PluginsData {
 		}
 		return browse[i].Entry.ID < browse[j].Entry.ID
 	})
+	var pending *PluginApproval
+	if s.pluginApproval != nil {
+		approval := *s.pluginApproval
+		approval.Network = append([]string(nil), approval.Network...)
+		pending = &approval
+	}
 	return PluginsData{
 		Available: true,
 		Enabled:   config.Enabled,
 		Sources:   len(config.Sources),
 		Installed: installed,
 		Browse:    browse,
+		Pending:   pending,
 		Browsed:   s.pluginBrowsed,
 		Notice:    s.pluginNotice,
 	}

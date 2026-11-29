@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/caelyreth/incipit/internal/app/plugins"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
@@ -36,7 +37,8 @@ func (s *State) pluginsSections(add func(key, title, description string, match f
 		" " + locales.PluginsNone() + " " + locales.PluginsNoneDescription()
 	for _, item := range data.Installed {
 		installedWords += " " + item.Manifest.Name + " " + item.Manifest.ID + " " +
-			item.Manifest.Author + " " + item.Manifest.Version + " " + item.Manifest.Description
+			item.Manifest.Author + " " + item.Manifest.Version + " " + item.Manifest.Description + " " +
+			strings.Join(item.Granted.Network, " ")
 	}
 	browseWords := locales.PluginsBrowse() + " " + locales.PluginsBrowseDescription() +
 		" " + locales.PluginsNoSources() + " " + locales.PluginsNoSourcesDescription() +
@@ -45,6 +47,17 @@ func (s *State) pluginsSections(add func(key, title, description string, match f
 	for _, item := range data.Browse {
 		browseWords += " " + item.Entry.Name + " " + item.Entry.ID + " " + item.Entry.Author + " " +
 			item.Entry.Description + " " + item.Version.Version
+	}
+	developerWords := locales.PluginsDeveloper() + " " + locales.PluginsDeveloperDescription() + " " +
+		locales.PluginsFolder() + " " + locales.PluginsFolderDescription() + " " +
+		locales.PluginsLoad() + " " + locales.PluginsKeywords()
+	if pending := data.Pending; pending != nil {
+		words := " " + pending.Name + " " + pending.ID + " " + strings.Join(pending.Network, " ") + " " + locales.PluginsAccess()
+		if pending.Kind == appsettings.PluginApprovalInstall {
+			browseWords += words
+		} else {
+			developerWords += words
+		}
 	}
 	items := []sectionInfo{
 		{
@@ -71,9 +84,7 @@ func (s *State) pluginsSections(add func(key, title, description string, match f
 			key:         pluginsDeveloperKey,
 			title:       locales.PluginsDeveloper(),
 			description: locales.PluginsDeveloperDescription(),
-			words: locales.PluginsDeveloper() + " " + locales.PluginsDeveloperDescription() + " " +
-				locales.PluginsFolder() + " " + locales.PluginsFolderDescription() + " " +
-				locales.PluginsLoad() + " " + locales.PluginsKeywords(),
+			words:       developerWords,
 		},
 	}
 	for _, item := range items {
@@ -171,6 +182,7 @@ func (s *State) pluginsInstalled(c *ui.Context, semantic theme.Theme, sec Sectio
 						components.Label(c, manifest.Description, theme.TextSmall, semantic.Text.Muted).
 							WidthPercent(100).MinWidth(0)
 					}
+					s.pluginGranted(c, semantic, item.Granted)
 				},
 				Control: func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(s.Theme.UIFontSize)).Children(func() {
@@ -207,6 +219,7 @@ func (s *State) pluginsInstalled(c *ui.Context, semantic theme.Theme, sec Sectio
 func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Section) {
 	data := s.Data.Plugins
 	notice := pluginNoticeOf(data.Notice, appsettings.PluginNoticeBrowse)
+	approval := pluginApprovalOf(data.Pending, appsettings.PluginApprovalInstall)
 	s.section(c, semantic, sec, func() {
 		if data.Sources == 0 {
 			components.SettingRow{
@@ -221,7 +234,7 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 		components.SettingRow{
 			Label:       locales.PluginsBrowseAvailable(),
 			Description: locales.PluginsBrowseAvailableDescription(),
-			Last:        rows == 0 && notice == nil,
+			Last:        rows == 0 && notice == nil && approval == nil,
 			Control: func() {
 				components.Button{
 					Key:     "plugins-refresh",
@@ -235,6 +248,9 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 				}.View(c, semantic)
 			},
 		}.View(c, semantic)
+		if approval != nil {
+			s.pluginApproval(c, semantic, approval, rows == 0 && notice == nil)
+		}
 		switch {
 		case rows > 0 || notice != nil:
 		case !data.Browsed:
@@ -284,7 +300,7 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 					}
 				},
 				Control: func() {
-					if item.Installed || withdrawn {
+					if item.Installed || withdrawn || (approval != nil && approval.ID == item.Entry.ID) {
 						return
 					}
 					components.Button{
@@ -306,6 +322,7 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 
 func (s *State) pluginsDeveloperSection(c *ui.Context, semantic theme.Theme, sec Section) {
 	notice := pluginNoticeOf(s.Data.Plugins.Notice, appsettings.PluginNoticeLoad)
+	approval := pluginApprovalOf(s.Data.Plugins.Pending, appsettings.PluginApprovalLoad)
 	scale := s.Theme.UIFontSize
 	inset := theme.Space16.DIPs(scale)
 	animate := s.motion(c)
@@ -313,7 +330,7 @@ func (s *State) pluginsDeveloperSection(c *ui.Context, semantic theme.Theme, sec
 		components.SettingRow{
 			Label:       locales.PluginsFolder(),
 			Description: locales.PluginsFolderDescription(),
-			Last:        notice == nil,
+			Last:        notice == nil && approval == nil,
 			Footer: func() {
 				ui.Row(c).WidthPercent(100).MinWidth(0).
 					Padding(0, inset, theme.Space12.DIPs(scale), inset).
@@ -342,8 +359,87 @@ func (s *State) pluginsDeveloperSection(c *ui.Context, semantic theme.Theme, sec
 				})
 			},
 		}.View(c, semantic)
+		if approval != nil {
+			s.pluginApproval(c, semantic, approval, notice == nil)
+		}
 		s.pluginNotice(c, semantic, notice)
 	})
+}
+
+// pluginGranted names what an installed plugin was granted, as a compact
+// line under its description.
+func (s *State) pluginGranted(c *ui.Context, semantic theme.Theme, granted plugins.Capabilities) {
+	if len(granted.Network) > 0 {
+		components.Label(c, locales.PluginsGrantedNetwork(strings.Join(granted.Network, ", ")),
+			theme.TextXSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+	}
+	if granted.Storage {
+		components.Label(c, locales.PluginsGrantedStorage(), theme.TextXSmall,
+			semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+	}
+}
+
+// pluginApproval asks the person to approve what a plugin would be
+// granted: the network hosts it may reach, the notebook it may read, and
+// the decision.
+func (s *State) pluginApproval(c *ui.Context, semantic theme.Theme, approval *appsettings.PluginApproval, last bool) {
+	name := approval.Name
+	if name == "" {
+		name = approval.ID
+	}
+	components.SettingRow{
+		Label: name,
+		Last:  last,
+		LabelText: func() {
+			components.Label(c, name, theme.TextDefault, semantic.Text.Default).MinWidth(0)
+			s.pluginBadge(c, semantic, locales.PluginsAccess(),
+				semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
+		},
+		DescriptionText: func() {
+			if approval.Version != "" {
+				s.pluginMeta(c, semantic, "", approval.Version)
+			}
+			if len(approval.Network) > 0 {
+				components.Label(c, locales.PluginsAccessNetwork(strings.Join(approval.Network, ", ")),
+					theme.TextSmall, semantic.Text.Default).WidthPercent(100).MinWidth(0)
+			}
+			if approval.Storage {
+				components.Label(c, locales.PluginsAccessStorage(), theme.TextSmall,
+					semantic.Text.Default).WidthPercent(100).MinWidth(0)
+			}
+		},
+		Control: func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(s.Theme.UIFontSize)).Children(func() {
+				components.Button{
+					Key:     "plugin-approval-cancel",
+					Label:   locales.Cancel(),
+					Style:   components.SubtleButton,
+					Size:    components.MediumButton,
+					Animate: s.motion(c),
+					Action: func() {
+						s.apply(appsettings.CancelPlugin())
+					},
+				}.View(c, semantic)
+				components.Button{
+					Key:     "plugin-approval-confirm",
+					Label:   locales.PluginsConfirm(),
+					Style:   components.PrimaryButton,
+					Size:    components.MediumButton,
+					Animate: s.motion(c),
+					Action: func() {
+						s.apply(appsettings.ConfirmPlugin(*approval))
+					},
+				}.View(c, semantic)
+			})
+		},
+	}.View(c, semantic)
+}
+
+func pluginApprovalOf(pending *appsettings.PluginApproval, kind appsettings.PluginApprovalKind) *appsettings.PluginApproval {
+	if pending == nil || pending.Kind != kind {
+		return nil
+	}
+	return pending
 }
 
 func (s *State) pluginMeta(c *ui.Context, semantic theme.Theme, author, version string) {

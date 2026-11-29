@@ -35,6 +35,9 @@ type State struct {
 	pluginBrowse  []plugins.Entry
 	pluginBrowsed bool
 	pluginNotice  *PluginNotice
+	// pluginApproval is the install or developer load waiting for the
+	// person to approve the capabilities it asks.
+	pluginApproval *PluginApproval
 }
 
 // DefaultState matches Incipit's initial settings.
@@ -89,7 +92,7 @@ func (s *State) Apply(change Change) (Outcome, error) {
 	case ChangePolicy:
 		return s.applyPolicy(change)
 	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
-		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad:
+		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel:
 		return s.applyPlugins(change)
 	default:
 		return Outcome{}, ErrInvalidChange

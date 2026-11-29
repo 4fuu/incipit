@@ -152,6 +152,8 @@ const (
 	ChangePluginInstall
 	ChangePluginBrowse
 	ChangePluginLoad
+	// ChangePluginCancel dismisses a pending plugin approval.
+	ChangePluginCancel
 )
 
 // Change is a complete settings mutation. Only fields selected by Kind are read.
@@ -169,10 +171,12 @@ type Change struct {
 	Option      string
 	OptionValue any
 	// PluginID, PluginInstall and PluginPath select what a plugin change
-	// acts on.
-	PluginID      string
-	PluginInstall *PluginInstall
-	PluginPath    string
+	// acts on. PluginConfirmed marks an install or load the page has shown
+	// the capabilities of and the person approved.
+	PluginID        string
+	PluginInstall   *PluginInstall
+	PluginPath      string
+	PluginConfirmed bool
 }
 
 // PluginInstall is one registry release an install change installs.
