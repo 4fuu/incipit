@@ -38,9 +38,17 @@ type Decls struct {
 // the background (its result enters the engine as an Agent intent).
 // Effect-named exports (predict, media, lookUp, learnWord) are routed
 // from dispatch effects without a declaration.
+//
+// Background ticks pause while the window is hidden (minimized, on
+// another space, or covered), as the app's motion does, and refresh once
+// when it shows again. WhileHidden keeps a service ticking through
+// hiding, for work that must run in background such as sync; the plugin
+// panel discloses it. The host also calls a visibility(hidden) export,
+// when the module has one, as the window hides and shows.
 type ServiceDecl struct {
-	Handler string `json:"handler"`
-	EveryMS int64  `json:"everyMs,omitempty"`
+	Handler     string `json:"handler"`
+	EveryMS     int64  `json:"everyMs,omitempty"`
+	WhileHidden bool   `json:"whileHidden,omitempty"`
 }
 
 // PaintDecl styles where a place stands, as p.Paint.
