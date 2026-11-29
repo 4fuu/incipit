@@ -209,54 +209,39 @@
     "description": "A category of Settings: plugins that add editing behavior."
   },
   "categoryPluginsDescription": "Extend Incipit with plugins.",
-  "pluginsKeywords": "Plugins Extensions Add-ons Install Remove Enable Browse Marketplace Stars Sort Installed Sources Developer Folder",
-  "pluginsSection": "Plugin marketplace",
-  "@pluginsSection": {
-    "description": "The Plugins section: the unified marketplace and installed plugins."
-  },
-  "pluginsSectionDescription": "Browse the marketplace and manage installed plugins.",
+  "pluginsKeywords": "Plugins Extensions Add-ons Install Update Remove Enable Disable Browse Refresh Stars Installed Sources Developer Folder Trust Risk",
   "pluginsEnable": "Enable plugins",
   "@pluginsEnable": {
-    "description": "A setting: whether the plugin host runs the plugins installed."
+    "description": "The Plugins category's master switch, and its card's title."
   },
   "pluginsEnableDescription": "Use the plugins installed on this computer.",
+  "@pluginsEnableDescription": {
+    "description": "The master switch's description."
+  },
+  "pluginsRiskTitle": "Turn on plugins?",
+  "@pluginsRiskTitle": {
+    "description": "The first enable's warning: plugins run code of their own."
+  },
+  "pluginsRiskBody": "Plugins are made by other people. They run inside Incipit, and when they ask they can reach the network or read this notebook. Turn them on only if you trust the plugins you install.",
+  "@pluginsRiskBody": {
+    "description": "What turning plugins on allows, before the first enable."
+  },
+  "pluginsRiskConfirm": "Turn on anyway",
+  "@pluginsRiskConfirm": {
+    "description": "The action that accepts the plugin risk and turns the host on."
+  },
   "pluginsUnavailable": "Plugins are unavailable in this build.",
   "@pluginsUnavailable": {
     "description": "The Plugins page's notice when the build has no plugin host."
   },
   "pluginsUnavailableDescription": "This build was made without the plugin host.",
-  "pluginsInstalled": "Installed",
-  "@pluginsInstalled": {
-    "description": "The Plugins section listing the plugins installed on this computer."
-  },
-  "pluginsInstalledDescription": "Plugins installed on this computer.",
   "pluginsOpenNamed": "Open {name} settings",
   "@pluginsOpenNamed": {
-    "description": "Assistive technology: an installed plugin's row, which opens its panel."
+    "description": "Assistive technology: a plugin card's action that opens its full page."
   },
   "pluginsBackToList": "All plugins",
   "@pluginsBackToList": {
-    "description": "The action that closes a plugin's panel and returns to the list."
-  },
-  "pluginsPanelDescription": "This plugin's settings and access.",
-  "@pluginsPanelDescription": {
-    "description": "The description of one plugin's panel."
-  },
-  "pluginsSearchPlaceholder": "Search plugins",
-  "@pluginsSearchPlaceholder": {
-    "description": "The marketplace search field's placeholder."
-  },
-  "pluginsResultCount": "{count, plural, one {# plugin} other {# plugins}}",
-  "@pluginsResultCount": {
-    "description": "How many plugins the marketplace search and filter show."
-  },
-  "pluginsEmptyTitle": "No plugins match",
-  "@pluginsEmptyTitle": {
-    "description": "The marketplace's empty state when search or the installed filter hides every plugin."
-  },
-  "pluginsEmptyDescription": "Try another search, or turn off Installed only.",
-  "@pluginsEmptyDescription": {
-    "description": "The marketplace's empty state advice."
+    "description": "The action that closes a plugin's full page and returns to the cards."
   },
   "pluginsStars": "{count, plural, one {# star} other {# stars}}",
   "@pluginsStars": {
@@ -269,30 +254,6 @@
   "pluginsLastUpdated": "Last updated {time}",
   "@pluginsLastUpdated": {
     "description": "A plugin detail's link to its repository's last update."
-  },
-  "pluginsSort": "Sort",
-  "@pluginsSort": {
-    "description": "The marketplace's sort menu."
-  },
-  "pluginsSortMostStars": "Most stars",
-  "@pluginsSortMostStars": {
-    "description": "A marketplace sort: the most-starred plugins first."
-  },
-  "pluginsSortRecentlyUpdated": "Recently updated",
-  "@pluginsSortRecentlyUpdated": {
-    "description": "A marketplace sort: the most recently updated plugins first."
-  },
-  "pluginsSortRecentlyReleased": "Recently released",
-  "@pluginsSortRecentlyReleased": {
-    "description": "A marketplace sort: the newest releases first."
-  },
-  "pluginsSortAlphabetical": "Alphabetical",
-  "@pluginsSortAlphabetical": {
-    "description": "A marketplace sort: by name."
-  },
-  "pluginsInstalledOnly": "Installed only",
-  "@pluginsInstalledOnly": {
-    "description": "The marketplace filter that hides plugins that are not installed."
   },
   "pluginsFetching": "Fetching…",
   "@pluginsFetching": {
@@ -330,10 +291,6 @@
   "@pluginsInstalledVersion": {
     "description": "The version installed beside the release a plugin offers."
   },
-  "pluginsShowMore": "{count, plural, one {Show # more} other {Show # more}}",
-  "@pluginsShowMore": {
-    "description": "The marketplace's action that renders the next batch of plugins."
-  },
   "pluginsLoadFromFolder": "Load from folder",
   "@pluginsLoadFromFolder": {
     "description": "The marketplace action that opens the developer folder loader."
@@ -342,33 +299,17 @@
   "@pluginsDetailDescription": {
     "description": "The description of one plugin's full page."
   },
-  "pluginsEnabled": "Enabled",
-  "@pluginsEnabled": {
-    "description": "A plugin panel's row for its switch."
+  "pluginsCardAbout": "About, README and access",
+  "@pluginsCardAbout": {
+    "description": "A plugin card's row that opens its full page."
   },
-  "pluginsEnabledDescription": "Run this plugin while plugins are on.",
-  "@pluginsEnabledDescription": {
-    "description": "A plugin panel's row for its switch."
-  },
-  "pluginsAbout": "About",
-  "@pluginsAbout": {
-    "description": "A plugin panel's row holding its metadata."
-  },
-  "pluginsLicense": "License: {license}",
-  "@pluginsLicense": {
-    "description": "A plugin's license, in its panel."
-  },
-  "pluginsHomepage": "Homepage: {homepage}",
-  "@pluginsHomepage": {
-    "description": "A plugin's homepage, in its panel; a link when it can open."
+  "pluginsTurnOnToEnable": "Turn on plugins to enable this one.",
+  "@pluginsTurnOnToEnable": {
+    "description": "An installed plugin card while the plugin host is off."
   },
   "pluginsOpenHomepage": "Homepage",
   "@pluginsOpenHomepage": {
     "description": "The button that opens a plugin's homepage in the browser."
-  },
-  "pluginsOpenRepo": "Open {repo} in the browser",
-  "@pluginsOpenRepo": {
-    "description": "Assistive technology: a plugin's repository link."
   },
   "pluginsNoAccess": "No network or notebook access.",
   "@pluginsNoAccess": {
@@ -386,11 +327,11 @@
   "@pluginsGrantedStorage": {
     "description": "An installed plugin's granted access to the notebook."
   },
-  "pluginsNone": "No plugins installed.",
+  "pluginsNone": "No plugins yet.",
   "@pluginsNone": {
-    "description": "The Installed section's empty state."
+    "description": "The Plugins category's empty state when no plugin is installed or fetched."
   },
-  "pluginsNoneDescription": "Browse for a plugin, or load one from a folder.",
+  "pluginsNoneDescription": "Refresh to look for plugins, or load one from a folder.",
   "pluginsVersion": "v{version}",
   "@pluginsVersion": {
     "description": "A plugin's release number, as in v1.2.0."
@@ -398,10 +339,6 @@
   "pluginsByAuthor": "by {author} · v{version}",
   "@pluginsByAuthor": {
     "description": "A plugin's author and release number."
-  },
-  "pluginsVerified": "Verified",
-  "@pluginsVerified": {
-    "description": "A badge: the plugin came through a signed registry."
   },
   "pluginsDeveloper": "Developer",
   "@pluginsDeveloper": {
@@ -439,75 +376,26 @@
   "@pluginsEnableNamed": {
     "description": "Assistive technology: a plugin's switch."
   },
-  "pluginsRemove": "Remove",
-  "@pluginsRemove": {
-    "description": "The tooltip of the action that removes an installed plugin."
-  },
-  "pluginsRemoveNamed": "Remove {name}",
-  "@pluginsRemoveNamed": {
-    "description": "Assistive technology: the action that removes the named plugin."
-  },
-  "pluginsBrowse": "Browse",
-  "@pluginsBrowse": {
-    "description": "The Plugins section listing the registry's plugins."
-  },
-  "pluginsBrowseDescription": "Plugins available from the configured sources.",
-  "pluginsBrowseAvailable": "Available plugins",
-  "@pluginsBrowseAvailable": {
-    "description": "The Browse section's row holding the refresh action."
-  },
-  "pluginsBrowseAvailableDescription": "Refresh to fetch the latest list from the sources.",
   "pluginsRefresh": "Refresh",
   "@pluginsRefresh": {
-    "description": "The action that fetches the plugin registry again."
+    "description": "The action that fetches the plugin sources again."
   },
-  "pluginsNoSources": "No plugin sources are configured.",
-  "@pluginsNoSources": {
-    "description": "The Browse section's empty state when no registry is configured."
-  },
-  "pluginsNoSourcesDescription": "A source is set in the plugin configuration.",
-  "pluginsBrowseEmpty": "No plugins to browse.",
-  "@pluginsBrowseEmpty": {
-    "description": "The Browse section before a registry has been fetched."
-  },
-  "pluginsBrowseEmptyDescription": "Refresh to look for plugins.",
-  "pluginsBrowseNothing": "No plugins available.",
-  "@pluginsBrowseNothing": {
-    "description": "The Browse section when a fetch returned no plugins."
-  },
-  "pluginsBrowseNothingDescription": "The configured sources returned no plugins.",
   "pluginsBrowseFailed": "Couldn't fetch plugins.",
   "@pluginsBrowseFailed": {
-    "description": "The Browse section's notice when a fetch failed."
+    "description": "The Plugins category's notice when a fetch failed."
   },
-  "pluginsDiscovered": "Community",
-  "@pluginsDiscovered": {
-    "description": "The Browse subsection listing plugins discovered on GitHub."
-  },
-  "pluginsDiscoveredDescription": "Found on GitHub by topic; not reviewed by Incipit.",
   "pluginsUnreviewed": "Unreviewed",
   "@pluginsUnreviewed": {
     "description": "A badge: the plugin was discovered on GitHub and has not been reviewed."
   },
-  "pluginsDiscoverEmpty": "No community plugins yet.",
-  "@pluginsDiscoverEmpty": {
-    "description": "The community subsection before a GitHub scan."
-  },
-  "pluginsDiscoverEmptyDescription": "Refresh to scan GitHub for plugins.",
-  "pluginsDiscoverNothing": "No community plugins found.",
-  "@pluginsDiscoverNothing": {
-    "description": "The community subsection when a scan found no repositories."
-  },
-  "pluginsDiscoverNothingDescription": "No GitHub repositories are tagged as Incipit plugins.",
   "pluginsDiscoverFailed": "Couldn't scan GitHub.",
   "@pluginsDiscoverFailed": {
-    "description": "The community subsection's notice when the GitHub scan failed."
+    "description": "The Plugins category's notice when the GitHub scan failed."
   },
   "pluginsWithdrawn": "Withdrawn",
   "@pluginsWithdrawn": {
     "description": "A badge: the release was withdrawn by its author."
   },
-  "pluginsWithdrawnDescription": "This release was withdrawn by its author.",
   "pluginsInstalledBadge": "Installed",
   "@pluginsInstalledBadge": {
     "description": "A badge: the registry entry is already installed."

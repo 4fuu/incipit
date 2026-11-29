@@ -145,17 +145,23 @@ export async function predict(req) { return { text: "" }; }`)
 			},
 		},
 	}
-	_, state := pluginsPage(t, host)
-	tester := ui.NewTester(state.cardsWidth(920, appsettings.Plugins), 960, 2600)
+	product, state := pluginsPage(t, host)
+	tester := ui.NewTester(state.cardsWidth(920, appsettings.Plugins), 960, 3200)
 	tester.Frame()
 	if err := tester.Click(locales.PluginsRefresh()); err != nil {
 		t.Fatal(err)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
-	shootPlugins(t, tester, "zh-plugins-unified")
+	shootPlugins(t, tester, "zh-plugins-native-cards")
 
-	if err := tester.Click("云同步"); err != nil {
+	state.Query = "同步"
+	tester.Frame()
+	shootPlugins(t, tester, "zh-plugins-native-search")
+	state.Query = ""
+	tester.Frame()
+
+	if err := tester.Click(locales.PluginsOpenNamed("云同步")); err != nil {
 		t.Fatal(err)
 	}
 	tester.Advance(time.Second)
@@ -195,10 +201,28 @@ export async function predict(req) { return { text: "" }; }`)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
-	if err := tester.Click("AI 续写"); err != nil {
+	if err := tester.Click(locales.PluginsOpenNamed("AI 续写")); err != nil {
 		t.Fatal(err)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
 	shootPlugins(t, tester, "zh-plugin-detail-ai")
+
+	state.Apply(appsettings.ClosePlugin())
+	host.config.Enabled = false
+	state.Data = product.Data()
+	riskTester := ui.NewTester(state.cardsWidth(920, appsettings.Plugins), 960, 3200)
+	riskTester.Frame()
+	master, ok := riskTester.AccessByRole(ui.RoleSwitch, locales.PluginsEnable())
+	if !ok {
+		t.Fatalf("no master switch: %#v", riskTester.AccessAll())
+	}
+	riskTester.ClickAt(master.Bounds.X+master.Bounds.W/2, master.Bounds.Y+master.Bounds.H/2)
+	riskTester.Frame()
+	shootPlugins(t, riskTester, "zh-plugin-risk")
+	if err := riskTester.Click(locales.PluginsRiskConfirm()); err != nil {
+		t.Fatal(err)
+	}
+	riskTester.Frame()
+	shootPlugins(t, riskTester, "zh-plugin-risk-confirmed")
 }

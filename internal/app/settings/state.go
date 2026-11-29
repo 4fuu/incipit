@@ -59,12 +59,11 @@ type State struct {
 	pluginApproval *PluginApproval
 	// pluginSelected is the listing whose full page the page shows.
 	pluginSelected string
-	// pluginSubpage is the level open below the list or the detail.
+	// pluginSubpage is the level open below the detail.
 	pluginSubpage PluginSubpage
-	// pluginSort and pluginInstalledOnly order and narrow the unified
-	// list, and are kept between launches.
-	pluginSort          PluginSort
-	pluginInstalledOnly bool
+	// pluginRiskAccepted records that the person has approved turning the
+	// plugin host on, so only the first enable asks.
+	pluginRiskAccepted bool
 	// pluginReadme is the selected plugin's README, pluginReadmeFailed
 	// whether its fetch failed, and pluginReadmeKey the selection it
 	// belongs to; pluginReadmeRun makes a fetch for a selection since
@@ -97,7 +96,6 @@ func DefaultState() State {
 		Program:      prog,
 		pluginDecls:  newPluginDeclCache(),
 		pluginNotice: notice,
-		pluginSort:   PluginSortStars,
 	}
 }
 
@@ -145,9 +143,7 @@ func (s *State) Apply(change Change) (Outcome, error) {
 		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
 		ChangePluginFetched, ChangePluginInstalled, ChangePluginReadme,
 		ChangePluginOpen, ChangePluginClose, ChangePluginAccessOpen, ChangePluginAccessClose,
-		ChangePluginOptionsOpen, ChangePluginOptionsClose,
-		ChangePluginDeveloperOpen, ChangePluginDeveloperClose,
-		ChangePluginSort, ChangePluginInstalledOnly:
+		ChangePluginOptionsOpen, ChangePluginOptionsClose:
 		return s.applyPlugins(change)
 	case ChangePluginRun:
 		// The window owns the service runtimes; the settings state only

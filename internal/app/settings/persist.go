@@ -40,10 +40,9 @@ type persisted struct {
 	Menus        string                     `json:"menus,omitempty"`
 	Keymap       map[string]*persistedChord `json:"keymap,omitempty"`
 	PolicyValues map[string]json.RawMessage `json:"policy,omitempty"`
-	// PluginSort and PluginInstalledOnly keep the marketplace's order and
-	// filter.
-	PluginSort          string `json:"pluginSort,omitempty"`
-	PluginInstalledOnly bool   `json:"pluginInstalledOnly,omitempty"`
+	// PluginRiskAccepted keeps the person's approval of the plugin host,
+	// so turning plugins on asks only the first time.
+	PluginRiskAccepted bool `json:"pluginRiskAccepted,omitempty"`
 }
 
 type persistedChord struct {
@@ -62,21 +61,20 @@ func (s State) Encode() ([]byte, error) {
 		return nil, fmt.Errorf("settings: encode policy values: %w", err)
 	}
 	record := persisted{
-		Version:             persistedVersion,
-		Motion:              s.Presentation.Motion,
-		Typewriter:          s.Presentation.Typewriter,
-		Theme:               themeName(s.Appearance.Appearance),
-		UIFontSize:          s.Appearance.UIFontSize,
-		ProseSize:           s.Appearance.ProseFontSize,
-		LineSpacing:         s.Appearance.LineSpacing,
-		Typeface:            strings.ToLower(s.Appearance.Typeface.String()),
-		ProseFont:           s.Appearance.ProseFont,
-		CJKForms:            s.Appearance.CJKForms,
-		Menus:               menusName(s.Appearance.DrawnMenus),
-		Keymap:              persistedOverrides(s.Keymap),
-		PolicyValues:        policyValues,
-		PluginSort:          s.pluginSort.Key(),
-		PluginInstalledOnly: s.pluginInstalledOnly,
+		Version:            persistedVersion,
+		Motion:             s.Presentation.Motion,
+		Typewriter:         s.Presentation.Typewriter,
+		Theme:              themeName(s.Appearance.Appearance),
+		UIFontSize:         s.Appearance.UIFontSize,
+		ProseSize:          s.Appearance.ProseFontSize,
+		LineSpacing:        s.Appearance.LineSpacing,
+		Typeface:           strings.ToLower(s.Appearance.Typeface.String()),
+		ProseFont:          s.Appearance.ProseFont,
+		CJKForms:           s.Appearance.CJKForms,
+		Menus:              menusName(s.Appearance.DrawnMenus),
+		Keymap:             persistedOverrides(s.Keymap),
+		PolicyValues:       policyValues,
+		PluginRiskAccepted: s.pluginRiskAccepted,
 	}
 	return json.Marshal(record)
 }
@@ -122,6 +120,11 @@ func (s *State) Decode(data []byte) error {
 		return err
 	}
 	host := s.Plugins
+	riskAccepted := record.PluginRiskAccepted
+	if host != nil && host.Config().Enabled {
+		// The host already runs: the risk was accepted before it was kept.
+		riskAccepted = true
+	}
 	candidate := State{
 		Presentation: PresentationState{
 			Motion:     record.Motion,
@@ -137,13 +140,12 @@ func (s *State) Decode(data []byte) error {
 			CJKForms:      record.CJKForms,
 			DrawnMenus:    record.Menus == "drawn",
 		}.Normalized(),
-		Keymap:              keys,
-		Policy:              values,
-		Program:             prog,
-		pluginDecls:         newPluginDeclCache(),
-		pluginNotice:        notice,
-		pluginSort:          parsePluginSort(record.PluginSort),
-		pluginInstalledOnly: record.PluginInstalledOnly,
+		Keymap:             keys,
+		Policy:             values,
+		Program:            prog,
+		pluginDecls:        newPluginDeclCache(),
+		pluginNotice:       notice,
+		pluginRiskAccepted: riskAccepted,
 	}
 	candidate.Plugins = host
 	*s = candidate

@@ -170,18 +170,10 @@ const (
 	// ChangePluginReadme carries a detail page's README back from the
 	// work that fetched it.
 	ChangePluginReadme
-	// ChangePluginSort orders the unified plugin list, and
-	// ChangePluginInstalledOnly narrows it to installed plugins.
-	ChangePluginSort
-	ChangePluginInstalledOnly
 	// ChangePluginOptionsOpen shows the selected plugin's options
 	// subpage, and ChangePluginOptionsClose returns to its detail page.
 	ChangePluginOptionsOpen
 	ChangePluginOptionsClose
-	// ChangePluginDeveloperOpen shows the folder-load subpage, and
-	// ChangePluginDeveloperClose returns to the plugin list.
-	ChangePluginDeveloperOpen
-	ChangePluginDeveloperClose
 	// ChangePluginRun runs one of an installed plugin's services now.
 	ChangePluginRun
 )
@@ -200,23 +192,23 @@ type Change struct {
 	// Option and OptionValue are a policy option and its new value.
 	Option      string
 	OptionValue any
-	// PluginID, PluginInstall and PluginPath select what a plugin change
-	// acts on. PluginConfirmed marks an install or load the page has shown
-	// the capabilities of and the person approved.
+	// PluginID, PluginService, PluginInstall and PluginPath select what a
+	// plugin change acts on. PluginRequested marks an enable asked for by
+	// the settings, which waits for the risk to be accepted the first
+	// time. PluginConfirmed marks an install, load or first enable the
+	// page has shown the person and the person approved.
 	PluginID        string
 	PluginService   string
 	PluginInstall   *PluginInstall
 	PluginPath      string
+	PluginRequested bool
 	PluginConfirmed bool
 	// PluginFetch and PluginInstalled are the results plugin work that ran
 	// off the UI thread reports back through State.Deliver.
 	PluginFetch     *PluginFetch
 	PluginInstalled *PluginInstallResult
-	// PluginReadme is a detail page's fetched README, and PluginSort and
-	// PluginInstalledOnly are the unified list's order and filter.
-	PluginReadme        *PluginReadme
-	PluginSort          PluginSort
-	PluginInstalledOnly bool
+	// PluginReadme is a detail page's fetched README.
+	PluginReadme *PluginReadme
 }
 
 // PluginReadme is a README fetched for the selected plugin. Run is the
