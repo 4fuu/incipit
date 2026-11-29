@@ -1,20 +1,10 @@
 {
   description = "Incipit - a writing workspace built with Go and MyGo";
 
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    gomod2nix = {
-      url = "github:nix-community/gomod2nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-  };
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
   outputs =
-    { self
-    , nixpkgs
-    , gomod2nix
-    ,
-    }:
+    { self, nixpkgs }:
     let
       linuxSystems = [
         "x86_64-linux"
@@ -25,17 +15,7 @@
       ];
       forLinuxSystems = nixpkgs.lib.genAttrs linuxSystems;
       forDevSystems = nixpkgs.lib.genAttrs devSystems;
-      mkPackage =
-        pkgs:
-        let
-          inherit
-            (pkgs.callPackage "${gomod2nix}/builder" {
-              gomod2nix = gomod2nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
-            })
-            buildGoApplication
-            ;
-        in
-        import ./nix/package.nix { inherit pkgs buildGoApplication; };
+      mkPackage = pkgs: import ./nix/package.nix { inherit pkgs; };
     in
     {
       packages = forLinuxSystems (
@@ -72,9 +52,6 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          desktopLibraries = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (
-            import ./nix/desktop-libraries.nix { inherit pkgs; }
-          );
         in
         {
           default = pkgs.mkShell {
@@ -85,16 +62,10 @@
               gopls
               nixpkgs-fmt
               jq
-              gomod2nix.packages.${system}.default
             ];
 
             GOTOOLCHAIN = "go1.27.3+auto";
             CGO_ENABLED = "0";
-
-            shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-              export LD_LIBRARY_PATH="/run/opengl-driver/lib:${pkgs.lib.makeLibraryPath desktopLibraries}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-              export XDG_DATA_DIRS="${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.hicolor-icon-theme}/share''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
-            '';
           };
         }
       );
