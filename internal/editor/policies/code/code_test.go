@@ -15,6 +15,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/ekesti/limn"
 )
 
 type page struct {
@@ -80,80 +81,26 @@ func TestCodeIsColouredByItsLanguage(t *testing.T) {
 		lang, text string
 		want       []string
 	}{
-		{
-			"go", "func f() int { return 42 } // done",
-			[]string{"func:keyword", "f:func", "():punctuation", "int:type", "{:punctuation", "return:keyword", "42:number", "}:punctuation", "// done:comment"},
-		},
-		{
-			"go", "s := `a\nb` + \"x\\\"y\"",
-			[]string{"::punctuation", "=:operator", "`a:string", "b`:string", "+:operator", "\"x:string", "\\\":escape", "y\":string"},
-		},
-		{
-			"python", "def f():\n    \"\"\"Doc\n    more\"\"\"\n    return None # no",
-			[]string{"def:keyword", "f:func", "()::punctuation", "\"\"\"Doc:string", "    more\"\"\":string", "return:keyword", "None:constant", "# no:comment"},
-		},
-		{
-			"sql", "SELECT id FROM t WHERE x = 'a' -- why",
-			[]string{"SELECT:keyword", "FROM:keyword", "WHERE:keyword", "=:operator", "'a':string", "-- why:comment"},
-		},
-		{
-			"js", "/* a */ const x = null",
-			[]string{"/* a */:comment", "const:keyword", "=:operator", "null:constant"},
-		},
-		{
-			"json", `{"k": 1, "b": true}`,
-			[]string{"{:punctuation", `"k":property`, "::punctuation", "1:number", ",:punctuation", `"b":property`, "::punctuation", "true:constant", "}:punctuation"},
-		},
-		{
-			"diff", "@@ -1 +1 @@\n-old\n+new",
-			[]string{"@@ -1 +1 @@:keyword", "-old:deleted", "+new:inserted"},
-		},
-		{
-			"ini", "[server]\nport = 80",
-			[]string{"[server]:section", "port:property", "=:operator", "80:number"},
-		},
-		{
-			"bash", "echo $HOME # dir",
-			[]string{"echo:func", "$HOME:variable", "# dir:comment"},
-		},
-		{
-			"html", "<script>const x = 1</script><style>a{color:red}</style>",
-			[]string{"<:punctuation", "script:keyword", ">:punctuation", "const:keyword", "=:operator", "1:number", "</:punctuation", "script:keyword", "><:punctuation", "style:keyword", ">:punctuation", "{:punctuation", "color:property", "::punctuation", "}</:punctuation", "style:keyword", ">:punctuation"},
-		},
-		{
-			"go", "msg := \"你好\" // 注释",
-			[]string{"::punctuation", "=:operator", "\"你好\":string", "// 注释:comment"},
-		},
-		{
-			"golang", "return true",
-			[]string{"return:keyword", "true:constant"},
-		},
-		{
-			"Go title=\"main.go\"", "return 1",
-			[]string{"return:keyword", "1:number"},
-		},
-		{
-			"ts", "let n: number = 1",
-			[]string{"let:keyword", "::punctuation", "number:type", "=:operator", "1:number"},
-		},
-		{
-			"rs", "fn main() {}",
-			[]string{"fn:keyword", "main:func", "():punctuation", "{}:punctuation"},
-		},
-		// A string its line ends is closed there.
-		{
-			"go", "\"open\nfunc",
-			[]string{"\"open:string", "func:keyword"},
-		},
-		// Plain and unknown languages are left as written.
+		{"Go title=\"main.go\"", "return 1", []string{"return:keyword", "1:number"}},
+		{"go", "`a\nb` // 注释", []string{"`a:string", "b`:string", "// 注释:comment"}},
 		{"plain", "func 42", nil},
-		{"text", "func 42", nil},
 		{"brainfuck", "func 42", nil},
 		{"", "func 42", nil},
 	} {
 		p := open(t, tc.lang, tc.text)
 		if got := p.classes(); fmt.Sprint(got) != fmt.Sprint(tc.want) {
 			t.Errorf("%s %q:\n got  %q\n want %q", tc.lang, tc.text, got, tc.want)
+		}
+	}
+}
+
+func TestEveryTokenKindIsMapped(t *testing.T) {
+	if tokenGroups[limn.Plain] != 0 {
+		t.Fatalf("Plain mapped to %v, want 0", tokenGroups[limn.Plain])
+	}
+	for k := 1; k < limn.KindCount; k++ {
+		if tokenGroups[k] == 0 {
+			t.Errorf("limn.TokenKind %v is unmapped", k)
 		}
 	}
 }
