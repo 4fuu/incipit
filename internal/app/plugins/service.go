@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
+	"github.com/caelyreth/incipit/internal/app/phrases"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 )
 
@@ -150,6 +151,7 @@ func (s *ServiceImpl) Remove(id string) error {
 	delete(s.verifiedIDs, id)
 	delete(s.catalog, id)
 	s.mu.Unlock()
+	phrases.UnregisterPlugin(pluginPrefix(id))
 	if err := os.RemoveAll(s.pluginDir(id)); err != nil {
 		return fmt.Errorf("plugins: removing %s: %w", id, err)
 	}
@@ -179,45 +181,65 @@ func (s *ServiceImpl) SetEnabled(id string, on bool) error {
 	}
 	if !on {
 		delete(s.enabled, id)
+		phrases.UnregisterPlugin(pluginPrefix(id))
 	}
 	return nil
 }
 
 func (s *ServiceImpl) Policies() ([]*policy.Policy, []error) {
 	s.mu.RLock()
-	if !s.cfg.Enabled {
-		s.mu.RUnlock()
-		return nil, nil
+	on := s.cfg.Enabled
+	installs := make([]Installed, 0, len(s.installed))
+	for _, installed := range s.installed {
+		installs = append(installs, installed)
 	}
-	list := make([]Installed, 0, len(s.installed))
-	for id, installed := range s.installed {
-		if s.enabled[id] {
-			list = append(list, installed)
-		}
+	enabled := make(map[string]bool, len(s.enabled))
+	for id, state := range s.enabled {
+		enabled[id] = state
 	}
 	s.mu.RUnlock()
-	sort.Slice(list, func(i, j int) bool { return list[i].Manifest.ID < list[j].Manifest.ID })
+
+	sort.Slice(installs, func(i, j int) bool { return installs[i].Manifest.ID < installs[j].Manifest.ID })
+	list := make([]Installed, 0, len(installs))
+	for _, installed := range installs {
+		if on && enabled[installed.Manifest.ID] {
+			list = append(list, installed)
+			continue
+		}
+		phrases.UnregisterPlugin(pluginPrefix(installed.Manifest.ID))
+	}
+	if !on {
+		return nil, nil
+	}
 
 	var policies []*policy.Policy
 	var errs []error
 	for _, installed := range list {
+		id := installed.Manifest.ID
+		words, err := readLocales(installed.Dir, installed.Manifest)
+		if err != nil {
+			phrases.UnregisterPlugin(pluginPrefix(id))
+			errs = append(errs, fmt.Errorf("plugin %s: %w", id, err))
+			continue
+		}
+		phrases.RegisterPlugin(pluginPrefix(id), words, installed.Manifest.Locales)
 		path, err := containedPath(installed.Dir, installed.Manifest.Entry)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("plugin %s: %w", installed.Manifest.ID, err))
+			errs = append(errs, fmt.Errorf("plugin %s: %w", id, err))
 			continue
 		}
 		source, err := os.ReadFile(path)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("plugin %s: reading entry: %w", installed.Manifest.ID, err))
+			errs = append(errs, fmt.Errorf("plugin %s: reading entry: %w", id, err))
 			continue
 		}
 		built, err := definePlugin(jsplugin.Plugin{
-			ID:     installed.Manifest.ID,
+			ID:     id,
 			Name:   installed.Manifest.Name,
 			Source: string(source),
 		})
 		if err != nil {
-			errs = append(errs, fmt.Errorf("plugin %s: %w", installed.Manifest.ID, err))
+			errs = append(errs, fmt.Errorf("plugin %s: %w", id, err))
 			continue
 		}
 		if built != nil {

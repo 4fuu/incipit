@@ -175,6 +175,9 @@ func validateManifest(dir string, manifest Manifest) error {
 	if info.IsDir() {
 		return fmt.Errorf("%s: entry %q is a directory", manifestName, manifest.Entry)
 	}
+	if _, err := readLocales(dir, manifest); err != nil {
+		return err
+	}
 	return nil
 }
 

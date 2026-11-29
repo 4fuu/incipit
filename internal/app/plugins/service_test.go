@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +19,8 @@ import (
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
+	"github.com/caelyreth/incipit/internal/app/phrases"
+	"github.com/egoist/mygo/i18n"
 )
 
 type testKey struct {
@@ -40,8 +43,19 @@ func testManifest(id string) Manifest {
 		Name:    "Plugin " + id,
 		Version: "1.0.0",
 		API:     jsplugin.API,
+		Locales: []string{"en"},
 		Entry:   "index.js",
 	}
+}
+
+// testLocaleFiles gives every declared locale a title key, unless the
+// test writes its own words for that file.
+func testLocaleFiles(manifest Manifest) map[string]string {
+	files := make(map[string]string, len(manifest.Locales))
+	for _, tag := range manifest.Locales {
+		files["locales/"+tag+".json"] = fmt.Sprintf(`{"%s.title":%q}`, pluginPrefix(manifest.ID)+".", "Plugin "+manifest.ID)
+	}
+	return files
 }
 
 func testBundle(t *testing.T, manifest Manifest, files map[string]string) []byte {
@@ -63,7 +77,11 @@ func testBundle(t *testing.T, manifest Manifest, files map[string]string) []byte
 		}
 	}
 	write(manifestName, string(manifestJSON))
+	all := testLocaleFiles(manifest)
 	for name, body := range files {
+		all[name] = body
+	}
+	for name, body := range all {
 		write(name, body)
 	}
 	if err := archive.Close(); err != nil {
@@ -82,7 +100,11 @@ func writePluginDir(t *testing.T, manifest Manifest, files map[string]string) st
 	if err := os.WriteFile(filepath.Join(dir, manifestName), manifestJSON, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	all := testLocaleFiles(manifest)
 	for name, body := range files {
+		all[name] = body
+	}
+	for name, body := range all {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -648,4 +670,197 @@ func TestInstallRejectsExtractionBomb(t *testing.T) {
 	entry := findEntry(t, entries, "demo")
 	_, err = service.Install(context.Background(), entry, entry.Versions[0])
 	wantError(t, err, "extracts to more than")
+}
+
+func withLocale(t *testing.T, tag string) {
+	t.Helper()
+	i18n.SetLocaleFunc(func() string { return tag })
+	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+}
+
+func TestLoadDirValidatesLocales(t *testing.T) {
+	noLocales := testManifest("demo")
+	noLocales.Locales = nil
+	badTag := testManifest("demo")
+	badTag.Locales = []string{"english"}
+	for _, tc := range []struct {
+		name     string
+		manifest Manifest
+		files    map[string]string
+		prepare  func(t *testing.T, dir string)
+		want     string
+	}{
+		{
+			name:     "no locales",
+			manifest: noLocales,
+			files:    map[string]string{"index.js": "export default {}"},
+			want:     "at least one locale",
+		},
+		{
+			name:     "missing file",
+			manifest: testManifest("demo"),
+			files:    map[string]string{"index.js": "export default {}"},
+			prepare: func(t *testing.T, dir string) {
+				t.Helper()
+				if err := os.Remove(filepath.Join(dir, "locales", "en.json")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: "no such file",
+		},
+		{
+			name:     "bad tag",
+			manifest: badTag,
+			files:    map[string]string{"index.js": "export default {}"},
+			want:     "invalid locale",
+		},
+		{
+			name:     "not flat",
+			manifest: testManifest("demo"),
+			files: map[string]string{
+				"index.js":        "export default {}",
+				"locales/en.json": `{"js.demo.title":{"nested":"no"}}`,
+			},
+			want: "not a string",
+		},
+		{
+			name:     "foreign key",
+			manifest: testManifest("demo"),
+			files: map[string]string{
+				"index.js":        "export default {}",
+				"locales/en.json": `{"js.other.title":"Other"}`,
+			},
+			want: "not under",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, root := newTestService(t, Config{})
+			source := writePluginDir(t, tc.manifest, tc.files)
+			if tc.prepare != nil {
+				tc.prepare(t, source)
+			}
+			_, err := service.LoadDir(source)
+			wantError(t, err, tc.want)
+			if list := service.List(); len(list) != 0 {
+				t.Fatalf("invalid plugin was listed: %#v", list)
+			}
+			if _, err := os.Stat(filepath.Join(root, tc.manifest.ID)); !os.IsNotExist(err) {
+				t.Fatalf("invalid plugin was stored: %v", err)
+			}
+		})
+	}
+}
+
+func TestPoliciesRegisterPluginLocales(t *testing.T) {
+	withLocale(t, "en")
+	t.Cleanup(func() { phrases.UnregisterPlugin("js.say") })
+	service, _ := newTestService(t, Config{Enabled: true})
+	manifest := testManifest("say")
+	manifest.Locales = []string{"en", "zh-Hans"}
+	source := writePluginDir(t, manifest, map[string]string{
+		"index.js":             "export default {}",
+		"locales/en.json":      `{"js.say.title":"Say it","js.say.commands.say":"Say"}`,
+		"locales/zh-Hans.json": `{"js.say.title":"说出来","js.say.commands.say":"说"}`,
+	})
+	if _, err := service.LoadDir(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetEnabled("say", true); err != nil {
+		t.Fatal(err)
+	}
+	service.Policies()
+	if got := phrases.Text("js.say.title"); got != "Say it" {
+		t.Fatalf("js.say.title = %q, want %q", got, "Say it")
+	}
+	if got := phrases.Text("js.say.commands.say"); got != "Say" {
+		t.Fatalf("js.say.commands.say = %q, want %q", got, "Say")
+	}
+
+	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	if got := phrases.Text("js.say.title"); got != "说出来" {
+		t.Fatalf("js.say.title in zh-Hans = %q, want %q", got, "说出来")
+	}
+}
+
+func TestPluginLocalesFallBackToTheDefault(t *testing.T) {
+	withLocale(t, "en")
+	t.Cleanup(func() { phrases.UnregisterPlugin("js.say") })
+	service, _ := newTestService(t, Config{Enabled: true})
+	manifest := testManifest("say")
+	manifest.Locales = []string{"zh-Hans"}
+	source := writePluginDir(t, manifest, map[string]string{
+		"index.js":             "export default {}",
+		"locales/zh-Hans.json": `{"js.say.title":"说出来"}`,
+	})
+	if _, err := service.LoadDir(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetEnabled("say", true); err != nil {
+		t.Fatal(err)
+	}
+	service.Policies()
+	if got := phrases.Text("js.say.title"); got != "说出来" {
+		t.Fatalf("js.say.title = %q, want the plugin's default %q", got, "说出来")
+	}
+}
+
+func TestPluginWordsFollowDisableRemoveAndTheHostSwitch(t *testing.T) {
+	withLocale(t, "en")
+	t.Cleanup(func() { phrases.UnregisterPlugin("js.say") })
+	service, _ := newTestService(t, Config{Enabled: true})
+	source := writePluginDir(t, testManifest("say"), map[string]string{
+		"index.js":        "export default {}",
+		"locales/en.json": `{"js.say.title":"Say it"}`,
+	})
+	if _, err := service.LoadDir(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetEnabled("say", true); err != nil {
+		t.Fatal(err)
+	}
+	service.Policies()
+	if got := phrases.Text("js.say.title"); got != "Say it" {
+		t.Fatalf("enabled plugin title = %q, want %q", got, "Say it")
+	}
+
+	if err := service.SetEnabled("say", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := phrases.Text("js.say.title"); got != "js.say.title" {
+		t.Fatalf("disabled plugin title = %q, want the key", got)
+	}
+
+	if err := service.SetEnabled("say", true); err != nil {
+		t.Fatal(err)
+	}
+	service.Policies()
+	if got := phrases.Text("js.say.title"); got != "Say it" {
+		t.Fatalf("re-enabled plugin title = %q, want %q", got, "Say it")
+	}
+
+	if err := service.SetConfig(Config{Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	policies, errs := service.Policies()
+	if len(policies) != 0 || len(errs) != 0 {
+		t.Fatalf("disabled host returned %d policies and %d errors", len(policies), len(errs))
+	}
+	if got := phrases.Text("js.say.title"); got != "js.say.title" {
+		t.Fatalf("host-disabled plugin title = %q, want the key", got)
+	}
+
+	if err := service.SetConfig(Config{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	service.Policies()
+	if got := phrases.Text("js.say.title"); got != "Say it" {
+		t.Fatalf("restored plugin title = %q, want %q", got, "Say it")
+	}
+
+	if err := service.Remove("say"); err != nil {
+		t.Fatal(err)
+	}
+	if got := phrases.Text("js.say.title"); got != "js.say.title" {
+		t.Fatalf("removed plugin title = %q, want the key", got)
+	}
 }
