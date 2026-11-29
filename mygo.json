@@ -2,7 +2,7 @@
   "name": "Incipit",
   "slug": "incipit",
   "identifier": "fm.elm.incipit",
-  "version": "1.0.0-alpha.5",
+  "version": "1.0.0-alpha.6",
   "icon": "assets/icon.png",
   "main": "./cmd/incipit",
   "out": "dist",

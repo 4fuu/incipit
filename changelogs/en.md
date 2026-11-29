@@ -1,3 +1,15 @@
+### 1.0.0-alpha.6
+
+Sharper text on Windows, a steadier typewriter mode, and a handful of fixes from your reports.
+
+- **Sharp text on Windows:** Text that has come to rest is drawn with ClearType again, on cards in the Inbox and Settings, on panels that slide in, and in the editor after it scrolls. Thanks to 4fuu for tracking down the cause and contributing the fix.
+- **A steadier typewriter mode:** After moving quickly up or down, the caret now stays on its line while the page settles, instead of lagging behind and jumping back a moment later. The selection tools also move with the text as the page scrolls under them.
+- **Quote toggles off:** Pressing Quote on text that is already quoted now takes it out of the quote, instead of nesting another quote inside.
+- **Headings from "# ":** Typing # and a space at the start of a paragraph that already has text now makes it a heading.
+- **Closing panels that slide in:** Their close buttons take the first click, even while the panel is still sliding into place.
+- **Tidier Settings:** Each settings category lists at most six sections in its block.
+- **Linux file dialogs:** Opening and saving files now uses your desktop's own file chooser.
+
 ### 1.0.0-alpha.5
 
 A calmer Field, crisper motion, and an editor that types what you mean.
