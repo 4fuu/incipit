@@ -209,10 +209,10 @@ func (p *Program) Observers() []Observer {
 // Grouping is the history grouping function, or nil.
 func (p *Program) Grouping() func(prev, next *doc.Entry) bool { return p.grouping }
 
-// Styling is a fact kind whose facts style the text they span (Styles).
+// Styling is a fact kind whose facts style the text they span (Styles, StylesBy).
 type Styling struct {
 	Kind  FactID
-	Group vocab.Group
+	Group func(Fact) vocab.Group
 }
 
 // Paints and Decorations are presentation contributions; Projecting are
@@ -315,8 +315,8 @@ func Compile(m Manifest, values Values) (*Program, error) {
 			if d.projects {
 				prog.projecting = append(prog.projecting, d.kind)
 			}
-			if d.styles != 0 {
-				prog.styling = append(prog.styling, Styling{Kind: d.kind, Group: d.styles})
+			if fn := d.styleOf; fn != nil {
+				prog.styling = append(prog.styling, Styling{Kind: d.kind, Group: func(f Fact) vocab.Group { return fn(f.Data) }})
 			}
 		}
 		for _, a := range p.analyzers {

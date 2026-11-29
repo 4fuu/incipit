@@ -15,6 +15,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/present"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/ekesti/limn"
 )
 
 type page struct {
@@ -61,18 +62,13 @@ func (p *page) classes() []string {
 	p.t.Helper()
 	block := p.e.Snapshot().Root().Slot(0).Child(0)
 	pres := p.e.Present(1, []doc.ID{block.ID()})[0]
-	names := map[string]string{
-		profile.GroupCodeKeyword.String(): "keyword", profile.GroupCodeType.String(): "type",
-		profile.GroupCodeConstant.String(): "constant", profile.GroupCodeNumber.String(): "number",
-		profile.GroupCodeString.String(): "string", profile.GroupCodeComment.String(): "comment",
-	}
 	var out []string
 	for _, it := range pres.Surfaces[0].Flow.Items {
 		if it.Kind != present.TextRun {
 			continue
 		}
 		for _, g := range it.Groups {
-			if n, ok := names[g.String()]; ok {
+			if n, ok := strings.CutPrefix(g.String(), "code."); ok {
 				out = append(out, it.Text+":"+n)
 			}
 		}
@@ -85,27 +81,32 @@ func TestCodeIsColouredByItsLanguage(t *testing.T) {
 		lang, text string
 		want       []string
 	}{
-		{"go", "func f() int { return 42 } // done", []string{"func:keyword", "int:type", "return:keyword", "42:number", "// done:comment"}},
-		{"go", "s := `a\nb` + \"x\\\"y\"", []string{"`a:string", "b`:string", "\"x\\\"y\":string"}},
-		{"python", "def f():\n    \"\"\"Doc\n    more\"\"\"\n    return None # no", []string{"def:keyword", "\"\"\"Doc:string", "    more\"\"\":string", "return:keyword", "None:constant", "# no:comment"}},
-		{"sql", "SELECT id FROM t WHERE x = 'a' -- why", []string{"SELECT:keyword", "FROM:keyword", "WHERE:keyword", "'a':string", "-- why:comment"}},
-		{"js", "/* a */ const x = null", []string{"/* a */:comment", "const:keyword", "null:constant"}},
-		// A string its line ends is closed there.
-		{"go", "\"open\nfunc", []string{"\"open:string", "func:keyword"}},
-		// An unknown language is left as it is written.
+		{"Go title=\"main.go\"", "return 1", []string{"return:keyword", "1:number"}},
+		{"go", "`a\nb` // 注释", []string{"`a:string", "b`:string", "// 注释:comment"}},
+		{"plain", "func 42", nil},
 		{"brainfuck", "func 42", nil},
 		{"", "func 42", nil},
 	} {
 		p := open(t, tc.lang, tc.text)
 		if got := p.classes(); fmt.Sprint(got) != fmt.Sprint(tc.want) {
-			t.Errorf("%s %q: got %q, want %q", tc.lang, tc.text, got, tc.want)
+			t.Errorf("%s %q:\n got  %q\n want %q", tc.lang, tc.text, got, tc.want)
+		}
+	}
+}
+
+func TestEveryTokenKindIsMapped(t *testing.T) {
+	if tokenGroups[limn.Plain] != 0 {
+		t.Fatalf("Plain mapped to %v, want 0", tokenGroups[limn.Plain])
+	}
+	for k := 1; k < limn.KindCount; k++ {
+		if tokenGroups[k] == 0 {
+			t.Errorf("limn.TokenKind %v is unmapped", k)
 		}
 	}
 }
 
 // TestColouringIsTheSameHoweverTheTextCameToBe edits a long block about
-// its middle, so the scan resumes from checkpoints with the text cut
-// where the last scan cut it, and reads it as a fresh scan does.
+// its middle and checks that it reads the same as a fresh scan.
 func TestColouringIsTheSameHoweverTheTextCameToBe(t *testing.T) {
 	line := "x := \"a string\" /* c */ + 12 // tail\n"
 	text := strings.Repeat(line, 40)

@@ -36,14 +36,24 @@ func Theme(t theme.Theme) present.Theme {
 		profile.GroupFormulaSource: {Set: present.SetFont | present.SetColor, Font: present.FontMono, Color: pack(t.Accent.Foreground)},
 		profile.GroupQuote:         {Set: present.SetColor, Color: pack(t.Text.Muted)},
 		profile.GroupListMarker:    {Set: present.SetColor, Color: pack(t.Prose.Notation)},
-		// Code in a language is coloured by what each piece is, in the
-		// families' inks, its comments set back as notes are.
-		profile.GroupCodeKeyword:  {Set: present.SetColor, Color: pack(t.Families[theme.Halo].Foreground)},
-		profile.GroupCodeType:     {Set: present.SetColor, Color: pack(t.Families[theme.Regolith].Foreground)},
-		profile.GroupCodeConstant: {Set: present.SetColor, Color: pack(t.Families[theme.Afterglow].Foreground)},
-		profile.GroupCodeNumber:   {Set: present.SetColor, Color: pack(t.Families[theme.Afterglow].Foreground)},
-		profile.GroupCodeString:   {Set: present.SetColor, Color: pack(t.Families[theme.Life].Foreground)},
-		profile.GroupCodeComment:  {Set: present.SetColor | present.SetItalic, Color: pack(t.Text.Muted), Italic: true},
+		// Code in a language is coloured by what each piece is, in
+		// Cosmofi's Éclat syntax roles, its comments set back as notes are.
+		profile.GroupCodeKeyword:     {Set: present.SetColor, Color: pack(t.Families[theme.Afterglow].Foreground)},
+		profile.GroupCodeType:        {Set: present.SetColor, Color: pack(t.Families[theme.Regolith].Foreground)},
+		profile.GroupCodeConstant:    {Set: present.SetColor | present.SetWeight, Color: pack(t.Families[theme.Life].Emphasis), Weight: 600},
+		profile.GroupCodeNumber:      {Set: present.SetColor, Color: pack(t.Families[theme.Regolith].Foreground)},
+		profile.GroupCodeString:      {Set: present.SetColor, Color: pack(t.Families[theme.Unripe].Foreground)},
+		profile.GroupCodeEscape:      {Set: present.SetColor, Color: pack(t.Prose.Notation)},
+		profile.GroupCodeComment:     {Set: present.SetColor | present.SetItalic, Color: pack(t.Text.Muted), Italic: true},
+		profile.GroupCodeFunc:        {Set: present.SetColor | present.SetItalic, Color: pack(t.Families[theme.Halo].Foreground), Italic: true},
+		profile.GroupCodeVariable:    {Set: present.SetColor, Color: pack(t.Families[theme.Halo].Foreground)},
+		profile.GroupCodeProperty:    {Set: present.SetColor, Color: pack(t.Families[theme.Halo].Foreground)},
+		profile.GroupCodeOperator:    {Set: present.SetColor, Color: pack(t.Prose.Notation)},
+		profile.GroupCodePunctuation: {Set: present.SetColor, Color: pack(t.Prose.Notation)},
+		profile.GroupCodeSection:     {Set: present.SetColor | present.SetWeight, Color: pack(t.Families[theme.Life].Emphasis), Weight: 700},
+		profile.GroupCodeInserted:    {Set: present.SetColor, Color: pack(t.Families[theme.Life].Foreground)},
+		profile.GroupCodeDeleted:     {Set: present.SetColor, Color: pack(t.Families[theme.Afterglow].Foreground)},
+		profile.GroupCodeError:       {Set: present.SetColor, Color: pack(t.Families[theme.Afterglow].Emphasis)},
 		// A caption is set smaller than the text, so it reads as the
 		// picture's and not as a paragraph's.
 		profile.GroupCaption: {Set: present.SetColor | present.SetSize, Color: pack(t.Text.Muted), Size: 0.8},

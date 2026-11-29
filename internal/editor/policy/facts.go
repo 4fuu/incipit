@@ -167,9 +167,9 @@ type factDecl struct {
 	binders  map[vocab.RoleID]func(*Level) any
 	key      func(any) any
 	projects bool
-	// styles is the group the kind's facts style the text they span in.
-	styles vocab.Group
-	errs   []string
+	// styleOf resolves the group the kind's facts style the text they span in.
+	styleOf func(any) vocab.Group
+	errs    []string
 }
 
 // Provides declares roles the kind's facts provide, as bind makes them
@@ -198,7 +198,30 @@ func Projects() FactOption { return func(d *factDecl) { d.projects = true } }
 // Styles sets the text the kind's facts span in group, wherever the caret
 // is: what the content spells, presented as it reads, as a written tag
 // reads as one.
-func Styles(group vocab.Group) FactOption { return func(d *factDecl) { d.styles = group } }
+func Styles(group vocab.Group) FactOption {
+	return func(d *factDecl) {
+		if group == 0 {
+			d.styleOf = nil
+			return
+		}
+		d.styleOf = func(any) vocab.Group { return group }
+	}
+}
+
+// StylesBy resolves the highlight group of each fact of the kind from its data.
+func StylesBy[T any](fn func(T) vocab.Group) FactOption {
+	return func(d *factDecl) {
+		if d.data != reflect.TypeFor[T]() {
+			d.errs = append(d.errs, fmt.Sprintf("stylesBy binds %s, not the kind's data", reflect.TypeFor[T]()))
+			return
+		}
+		if fn == nil {
+			d.styleOf = nil
+			return
+		}
+		d.styleOf = func(v any) vocab.Group { return fn(v.(T)) }
+	}
+}
 
 var factKinds = struct {
 	sync.Mutex
