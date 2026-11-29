@@ -3,11 +3,15 @@ package settings
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
+	"github.com/caelyreth/incipit/internal/app/manifest"
 	"github.com/caelyreth/incipit/internal/app/plugins"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/locales"
@@ -440,8 +444,8 @@ func TestPluginsUpdateAsksOnlyWhenCapabilitiesWiden(t *testing.T) {
 		t.Fatalf("widened update installed before approval: %v", host.calls)
 	}
 	pending := state.Data().Plugins.Pending
-	if pending == nil || pending.Kind != PluginApprovalInstall || !pending.Storage ||
-		!slices.Equal(pending.Network, widened.Capabilities.Network) {
+	if pending == nil || pending.Kind != PluginApprovalInstall || !pending.Update || !pending.Storage ||
+		!slices.Equal(pending.Network, []string{"*.other.com"}) {
 		t.Fatalf("pending = %#v", pending)
 	}
 	if outcome, err := state.Apply(ConfirmPlugin(*pending)); err != nil || !outcome.PolicyChanged {
@@ -524,5 +528,286 @@ func TestPluginsHostSurvivesDecode(t *testing.T) {
 	}
 	if fresh.Plugins != host {
 		t.Fatal("decoding settings dropped the plugin host")
+	}
+}
+
+func TestPluginsBrowseMarksNewerInstalledRelease(t *testing.T) {
+	host := &fakePluginHost{
+		installed: []plugins.Installed{
+			{Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.5.0"}},
+			{Manifest: plugins.Manifest{ID: "same", Name: "Same", Version: "2.0.0"}},
+		},
+		entries: []plugins.Entry{
+			{
+				ID: "focus", Name: "Focus",
+				Versions: []plugins.Version{
+					{Version: "1.5.0", API: jsplugin.API},
+					{Version: "1.6.0", API: jsplugin.API},
+					{Version: "2.0.0", API: jsplugin.API, Yanked: true},
+					{Version: "3.0.0", API: jsplugin.API + 1},
+				},
+			},
+			{
+				ID: "same", Name: "Same",
+				Versions: []plugins.Version{{Version: "2.0.0", API: jsplugin.API}},
+			},
+		},
+	}
+	state := pluginHostState(host)
+	if data := state.Data().Plugins; data.Browsed || len(data.Browse) != 0 {
+		t.Fatalf("browse before a fetch = %#v", data)
+	}
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	browse := state.Data().Plugins.Browse
+	if len(browse) != 2 {
+		t.Fatalf("browse = %#v", browse)
+	}
+	focus, same := browse[0], browse[1]
+	if focus.Entry.ID != "focus" || !focus.Installed || !focus.Update || focus.Version.Version != "1.6.0" {
+		t.Fatalf("focus = %#v", focus)
+	}
+	if same.Entry.ID != "same" || !same.Installed || same.Update {
+		t.Fatalf("same = %#v", same)
+	}
+}
+
+func TestPluginsUpdateNamesOnlyNewAsks(t *testing.T) {
+	host := &fakePluginHost{
+		installed: []plugins.Installed{{
+			Manifest: plugins.Manifest{ID: "net", Name: "Net", Version: "1.0.0"},
+			Verified: true,
+			Granted: plugins.Capabilities{
+				Network: []string{"api.example.com", "+.old.com"},
+			},
+		}},
+		entries: []plugins.Entry{{
+			ID: "net", Name: "Net",
+			Versions: []plugins.Version{{
+				Version: "2.0.0", API: jsplugin.API,
+				Capabilities: plugins.Capabilities{
+					Network: []string{"api.example.com", "+.old.com", "*.new.com"},
+					Storage: true,
+				},
+			}},
+		}},
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	listing := state.Data().Plugins.Browse[0]
+	if !listing.Update {
+		t.Fatalf("listing = %#v", listing)
+	}
+	outcome, err := state.Apply(InstallPlugin(listing.Entry, listing.Version))
+	if err != nil || !outcome.Applied || outcome.PolicyChanged {
+		t.Fatalf("update = %#v, %v", outcome, err)
+	}
+	if slices.Contains(host.calls, "install:net@2.0.0") {
+		t.Fatalf("installed before approval: %v", host.calls)
+	}
+	pending := state.Data().Plugins.Pending
+	if pending == nil || pending.Kind != PluginApprovalInstall || !pending.Update ||
+		!slices.Equal(pending.Network, []string{"*.new.com"}) || !pending.Storage {
+		t.Fatalf("pending = %#v", pending)
+	}
+	if outcome, err := state.Apply(ConfirmPlugin(*pending)); err != nil || !outcome.PolicyChanged {
+		t.Fatalf("confirm = %#v, %v", outcome, err)
+	}
+	if !slices.Contains(host.calls, "install:net@2.0.0") {
+		t.Fatalf("confirmation did not install: %v", host.calls)
+	}
+}
+
+func TestPluginsUpdateWithoutNewAsksInstallsDirectly(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		grant  plugins.Capabilities
+		asked  plugins.Capabilities
+		reason string
+	}{
+		{
+			name:   "narrowed wildcard",
+			grant:  plugins.Capabilities{Network: []string{"+.example.com"}, Storage: true},
+			asked:  plugins.Capabilities{Network: []string{"*.example.com"}, Storage: true},
+			reason: "a one-level ask is inside a grant of any depth",
+		},
+		{
+			name:   "narrowed storage",
+			grant:  plugins.Capabilities{Network: []string{"api.example.com"}, Storage: true},
+			asked:  plugins.Capabilities{Network: []string{"api.example.com"}},
+			reason: "storage was not asked again",
+		},
+		{
+			name:   "unchanged",
+			grant:  plugins.Capabilities{Network: []string{"api.example.com"}},
+			asked:  plugins.Capabilities{Network: []string{"api.example.com"}},
+			reason: "nothing changed",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entry := plugins.Entry{ID: "net", Name: "Net"}
+			host := &fakePluginHost{installed: []plugins.Installed{{
+				Manifest: plugins.Manifest{ID: "net", Name: "Net", Version: "1.0.0"},
+				Verified: true,
+				Granted:  tc.grant,
+			}}}
+			state := pluginHostState(host)
+			version := plugins.Version{Version: "2.0.0", API: jsplugin.API, Capabilities: tc.asked}
+			outcome, err := state.Apply(InstallPlugin(entry, version))
+			if err != nil || !outcome.PolicyChanged {
+				t.Fatalf("update = %#v, %v (%s)", outcome, err, tc.reason)
+			}
+			if !slices.Contains(host.calls, "install:net@2.0.0") {
+				t.Fatalf("did not install directly: %v (%s)", host.calls, tc.reason)
+			}
+			if pending := state.Data().Plugins.Pending; pending != nil {
+				t.Fatalf("asked anyway: %#v (%s)", pending, tc.reason)
+			}
+		})
+	}
+}
+
+func TestPluginsPanelOpensClosesAndRemoves(t *testing.T) {
+	host := &fakePluginHost{installed: []plugins.Installed{{
+		Manifest: plugins.Manifest{
+			ID: "focus", Name: "Focus Mode", Version: "1.2.0", Author: "Ada",
+			License: "MIT", Homepage: "https://example.com/focus",
+			Description: "Dims everything but the paragraph being written.",
+		},
+		Enabled:  true,
+		Verified: true,
+		Granted:  plugins.Capabilities{Network: []string{"api.example.com"}, Storage: true},
+	}}}
+	state := pluginHostState(host)
+	outcome, err := state.Apply(OpenPlugin("focus"))
+	if err != nil || !outcome.Applied {
+		t.Fatalf("open = %#v, %v", outcome, err)
+	}
+	detail := state.Data().Plugins.Detail
+	if detail == nil {
+		t.Fatal("no panel opened")
+	}
+	if detail.ID != "focus" || detail.Name != "Focus Mode" || detail.Version != "1.2.0" ||
+		detail.Author != "Ada" || detail.License != "MIT" ||
+		detail.Homepage != "https://example.com/focus" || detail.Description == "" ||
+		!detail.Enabled || !slices.Equal(detail.Granted.Network, []string{"api.example.com"}) ||
+		!detail.Granted.Storage {
+		t.Fatalf("detail = %#v", detail)
+	}
+	if len(detail.Options) != 0 {
+		t.Fatalf("options without a policy = %#v", detail.Options)
+	}
+
+	if _, err := state.Apply(OpenPlugin("missing")); err != nil {
+		t.Fatal(err)
+	}
+	if state.Data().Plugins.Detail == nil {
+		t.Fatal("opening an unknown plugin closed the panel")
+	}
+	if _, err := state.Apply(ClosePlugin()); err != nil {
+		t.Fatal(err)
+	}
+	if state.Data().Plugins.Detail != nil {
+		t.Fatal("the panel survives the close")
+	}
+	if _, err := state.Apply(OpenPlugin("")); !errors.Is(err, ErrInvalidChange) {
+		t.Fatalf("empty open = %v", err)
+	}
+
+	if _, err := state.Apply(OpenPlugin("focus")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Apply(RemovePlugin("focus")); err != nil {
+		t.Fatal(err)
+	}
+	if state.Data().Plugins.Detail != nil {
+		t.Fatal("the panel survives the plugin's removal")
+	}
+}
+
+func focusTestPolicy() *policy.Policy {
+	return policy.Define("js.focus", func(p *policy.P) {
+		mode := policy.Bool("mode", true, policy.Label("Mode"), policy.Description("Focus mode"))
+		policy.Get(p, mode)
+		p.Showcase(time.Second, policy.Types("Focus"))
+	}, policy.Label("Focus"), policy.Description("Focus mode"))
+}
+
+func TestPluginsPanelOptionsRouteToSetOption(t *testing.T) {
+	before := manifest.Plugins
+	manifest.Plugins = []*policy.Policy{focusTestPolicy()}
+	t.Cleanup(func() { manifest.Plugins = before })
+
+	host := &fakePluginHost{installed: []plugins.Installed{{
+		Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.0.0"},
+		Enabled:  true,
+	}}}
+	state := pluginHostState(host)
+	if _, err := state.Apply(OpenPlugin("focus")); err != nil {
+		t.Fatal(err)
+	}
+	detail := state.Data().Plugins.Detail
+	if detail == nil || len(detail.Options) != 1 {
+		t.Fatalf("detail = %#v", detail)
+	}
+	option := detail.Options[0]
+	if option.Key != "js.focus.mode" || option.Label != "Mode" || option.Value != true {
+		t.Fatalf("option = %#v", option)
+	}
+	if detail.Showcase == nil {
+		t.Fatal("the policy's showcase is missing")
+	}
+	outcome, err := state.Apply(SetOption("js.focus.mode", false))
+	if err != nil || !outcome.PolicyChanged {
+		t.Fatalf("option = %#v, %v", outcome, err)
+	}
+	if state.Policy["js.focus.mode"] != false {
+		t.Fatalf("policy = %#v", state.Policy)
+	}
+	option = state.Data().Plugins.Detail.Options[0]
+	if option.Value != false {
+		t.Fatalf("panel option = %#v", option)
+	}
+}
+
+func TestPluginsPanelDisclosesBackgroundServiceAndCachesIt(t *testing.T) {
+	dir := t.TempDir()
+	source := `export function build(host) {
+  host.service({ handler: "sync", everyMs: 1000, whileHidden: true });
+}
+export async function sync() {}`
+	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	host := &fakePluginHost{installed: []plugins.Installed{{
+		Manifest: plugins.Manifest{
+			ID: "sync", Name: "Sync", Version: "1.0.0", Entry: "index.js",
+		},
+		Dir: dir,
+	}}}
+	state := pluginHostState(host)
+	if _, err := state.Apply(OpenPlugin("sync")); err != nil {
+		t.Fatal(err)
+	}
+	if detail := state.Data().Plugins.Detail; detail == nil || !detail.RunsWhileHidden {
+		t.Fatalf("detail = %#v", detail)
+	}
+
+	quiet := `export function build(host) {
+  host.service({ handler: "sync", everyMs: 1000 });
+}
+export async function sync() {}`
+	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(quiet), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if detail := state.Data().Plugins.Detail; detail == nil || !detail.RunsWhileHidden {
+		t.Fatalf("the panel rebuilt the service declarations: %#v", detail)
+	}
+	host.installed[0].Manifest.Version = "1.1.0"
+	if detail := state.Data().Plugins.Detail; detail == nil || detail.RunsWhileHidden {
+		t.Fatalf("a new version kept the old declarations: %#v", detail)
 	}
 }

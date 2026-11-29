@@ -3,14 +3,18 @@ package settings
 import (
 	"context"
 	"errors"
-	"slices"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
 	"github.com/caelyreth/incipit/internal/app/plugins"
+	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/locales"
 )
 
@@ -54,6 +58,8 @@ type PluginListing struct {
 	Entry     plugins.Entry
 	Version   plugins.Version
 	Installed bool
+	// Update is true when Version is newer than the installed plugin's.
+	Update bool
 }
 
 // PluginApprovalKind says what a pending plugin approval would add: a
@@ -77,8 +83,31 @@ type PluginApproval struct {
 	Entry   plugins.Entry
 	Release plugins.Version
 	Path    string
+	// Update is true when the approval updates an installed plugin.
+	// Network and Storage then name only what the release adds to its
+	// grant.
+	Update  bool
 	Network []string
 	Storage bool
+}
+
+// PluginDetail is the selected plugin's panel: its manifest, what it was
+// granted, and its own policy's options and showcase.
+type PluginDetail struct {
+	ID          string
+	Name        string
+	Version     string
+	Author      string
+	License     string
+	Homepage    string
+	Description string
+	Enabled     bool
+	Granted     plugins.Capabilities
+	Options     []Option
+	Showcase    *policy.Showcase
+	// RunsWhileHidden is true when one of its services keeps running while
+	// the window is hidden.
+	RunsWhileHidden bool
 }
 
 // PluginsData is the Plugins page's declarative snapshot.
@@ -91,6 +120,8 @@ type PluginsData struct {
 	Browse    []PluginListing
 	// Pending is the plugin the page asks the person to approve, or nil.
 	Pending *PluginApproval
+	// Detail is the installed plugin whose panel the page shows, or nil.
+	Detail *PluginDetail
 	// Browsed is whether a fetch has run, so an empty list reads as "none
 	// found" rather than "not looked for".
 	Browsed bool
@@ -140,6 +171,16 @@ func CancelPlugin() Change {
 	return Change{Kind: ChangePluginCancel}
 }
 
+// OpenPlugin shows one installed plugin's panel.
+func OpenPlugin(id string) Change {
+	return Change{Kind: ChangePluginOpen, PluginID: id}
+}
+
+// ClosePlugin returns the Plugins page to its list.
+func ClosePlugin() Change {
+	return Change{Kind: ChangePluginClose}
+}
+
 // BrowsePlugins fetches every configured source.
 func BrowsePlugins() Change {
 	return Change{Kind: ChangePluginBrowse}
@@ -187,6 +228,9 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			s.noticePlugin(PluginNoticeRemove, locales.PluginsRemoveFailed(), err)
 			return Outcome{Applied: true}, nil
 		}
+		if s.pluginSelected == change.PluginID {
+			s.pluginSelected = ""
+		}
 		s.pluginNotice = nil
 		return Outcome{Applied: true, PolicyChanged: true}, nil
 	case ChangePluginInstall:
@@ -200,7 +244,9 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			}
 			return s.installPlugin(install)
 		}
-		if !s.pluginAsksMore(install.Entry.ID, install.Version.Capabilities) {
+		installed, updating := s.installedPlugin(install.Entry.ID)
+		added, storage := addedCapabilities(install.Version.Capabilities, installed.Granted)
+		if len(added) == 0 && !storage {
 			return s.installPlugin(install)
 		}
 		entry := install.Entry
@@ -213,8 +259,9 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			Version: install.Version.Version,
 			Entry:   entry,
 			Release: install.Version,
-			Network: append([]string(nil), install.Version.Capabilities.Network...),
-			Storage: install.Version.Capabilities.Storage,
+			Update:  updating,
+			Network: added,
+			Storage: storage,
 		}
 		s.pluginNotice = nil
 		return Outcome{Applied: true}, nil
@@ -247,7 +294,9 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			s.noticePlugin(PluginNoticeLoad, locales.PluginsLoadFailed(), err)
 			return Outcome{Applied: true}, nil
 		}
-		if !s.pluginAsksMore(manifest.ID, manifest.Capabilities) {
+		installed, _ := s.installedPlugin(manifest.ID)
+		added, storage := addedCapabilities(manifest.Capabilities, installed.Granted)
+		if len(added) == 0 && !storage {
 			return s.loadPlugin(path)
 		}
 		s.pluginApproval = &PluginApproval{
@@ -266,6 +315,24 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			return Outcome{}, nil
 		}
 		s.pluginApproval = nil
+		return Outcome{Applied: true}, nil
+	case ChangePluginOpen:
+		if change.PluginID == "" {
+			return Outcome{}, ErrInvalidChange
+		}
+		if _, ok := s.installedPlugin(change.PluginID); !ok {
+			return Outcome{}, nil
+		}
+		if s.pluginSelected == change.PluginID {
+			return Outcome{Applied: true}, nil
+		}
+		s.pluginSelected = change.PluginID
+		return Outcome{Applied: true}, nil
+	case ChangePluginClose:
+		if s.pluginSelected == "" {
+			return Outcome{}, nil
+		}
+		s.pluginSelected = ""
 		return Outcome{Applied: true}, nil
 	}
 	return Outcome{}, ErrInvalidChange
@@ -311,25 +378,55 @@ func (s State) confirmsLoad(path string) bool {
 	return approval != nil && approval.Kind == PluginApprovalLoad && approval.Path == path
 }
 
-// pluginAsksMore reports whether asked reaches beyond what the installed
-// plugin was granted; a plugin not installed at all asks for everything it
-// lists.
-func (s State) pluginAsksMore(id string, asked plugins.Capabilities) bool {
-	if len(asked.Network) == 0 && !asked.Storage {
-		return false
+// installedPlugin is the installed plugin with id, when there is one.
+func (s State) installedPlugin(id string) (plugins.Installed, bool) {
+	if s.Plugins == nil {
+		return plugins.Installed{}, false
 	}
 	for _, item := range s.Plugins.List() {
-		if item.Manifest.ID != id {
-			continue
+		if item.Manifest.ID == id {
+			return item, true
 		}
-		for _, host := range asked.Network {
-			if !slices.Contains(item.Granted.Network, host) {
-				return true
-			}
-		}
-		return asked.Storage && !item.Granted.Storage
 	}
-	return true
+	return plugins.Installed{}, false
+}
+
+// addedCapabilities names what asked adds to granted: the hosts it reaches
+// beyond the grant, and whether it newly asks for storage.
+func addedCapabilities(asked, granted plugins.Capabilities) ([]string, bool) {
+	var added []string
+	for _, host := range asked.Network {
+		if !hostWithin(host, granted.Network) {
+			added = append(added, host)
+		}
+	}
+	return added, asked.Storage && !granted.Storage
+}
+
+// hostWithin reports whether a granted pattern covers host, including a
+// narrower wildcard ask under a wider "+." grant.
+func hostWithin(host string, granted []string) bool {
+	if jsplugin.HostCovered(host, granted) {
+		return true
+	}
+	suffix, wildcard := strings.CutPrefix(host, "*.")
+	if !wildcard {
+		suffix, wildcard = strings.CutPrefix(host, "+.")
+	}
+	if !wildcard {
+		return false
+	}
+	for _, pattern := range granted {
+		plus, ok := strings.CutPrefix(pattern, "+.")
+		if ok && domainWithin(suffix, plus) {
+			return true
+		}
+	}
+	return false
+}
+
+func domainWithin(host, suffix string) bool {
+	return host == suffix || strings.HasSuffix(host, "."+suffix)
 }
 
 func pluginName(name, id string) string {
@@ -366,9 +463,9 @@ func (s State) pluginsData() PluginsData {
 		}
 		return left.ID < right.ID
 	})
-	ids := make(map[string]bool, len(installed))
+	versions := make(map[string]string, len(installed))
 	for _, item := range installed {
-		ids[item.Manifest.ID] = true
+		versions[item.Manifest.ID] = item.Manifest.Version
 	}
 	browse := make([]PluginListing, 0, len(s.pluginBrowse))
 	for _, entry := range s.pluginBrowse {
@@ -376,7 +473,11 @@ func (s State) pluginsData() PluginsData {
 		if !ok {
 			continue
 		}
-		browse = append(browse, PluginListing{Entry: entry, Version: version, Installed: ids[entry.ID]})
+		current, installedNow := versions[entry.ID]
+		listing := PluginListing{Entry: entry, Version: version, Installed: installedNow}
+		listing.Update = installedNow && !version.Yanked &&
+			version.Version != current && compareVersions(version.Version, current) > 0
+		browse = append(browse, listing)
 	}
 	sort.SliceStable(browse, func(i, j int) bool {
 		if browse[i].Entry.Name != browse[j].Entry.Name {
@@ -390,6 +491,17 @@ func (s State) pluginsData() PluginsData {
 		approval.Network = append([]string(nil), approval.Network...)
 		pending = &approval
 	}
+	var detail *PluginDetail
+	if s.pluginSelected != "" {
+		for _, item := range installed {
+			if item.Manifest.ID != s.pluginSelected {
+				continue
+			}
+			panel := s.pluginDetail(item)
+			detail = &panel
+			break
+		}
+	}
 	return PluginsData{
 		Available: true,
 		Enabled:   config.Enabled,
@@ -397,9 +509,116 @@ func (s State) pluginsData() PluginsData {
 		Installed: installed,
 		Browse:    browse,
 		Pending:   pending,
+		Detail:    detail,
 		Browsed:   s.pluginBrowsed,
 		Notice:    s.pluginNotice,
 	}
+}
+
+// pluginDetail is the selected plugin's panel: its manifest and grant, and
+// the options and showcase of its own policy when the catalog holds it.
+func (s State) pluginDetail(item plugins.Installed) PluginDetail {
+	manifest := item.Manifest
+	detail := PluginDetail{
+		ID:          manifest.ID,
+		Name:        pluginName(manifest.Name, manifest.ID),
+		Version:     manifest.Version,
+		Author:      manifest.Author,
+		License:     manifest.License,
+		Homepage:    manifest.Homepage,
+		Description: manifest.Description,
+		Enabled:     item.Enabled,
+		Granted: plugins.Capabilities{
+			Network: append([]string(nil), item.Granted.Network...),
+			Storage: item.Granted.Storage,
+		},
+		RunsWhileHidden: s.pluginRunsWhileHidden(item),
+	}
+	if s.Program == nil {
+		return detail
+	}
+	id := "js." + manifest.ID
+	for _, info := range s.Program.Catalog().Policies {
+		if info.ID != id {
+			continue
+		}
+		for _, o := range info.Options {
+			if o.Key == policy.EnabledKey(info.ID) {
+				continue
+			}
+			detail.Options = append(detail.Options, s.optionOf(info.ID, o))
+		}
+		detail.Showcase = info.Showcase
+		break
+	}
+	return detail
+}
+
+// pluginDeclCache remembers which installed versions declare a service
+// that keeps running while the window is hidden.
+type pluginDeclCache struct {
+	mu     sync.Mutex
+	hidden map[string]bool
+}
+
+func newPluginDeclCache() *pluginDeclCache {
+	return &pluginDeclCache{hidden: map[string]bool{}}
+}
+
+func (s State) pluginRunsWhileHidden(item plugins.Installed) bool {
+	key := item.Manifest.ID + "\x00" + item.Manifest.Version
+	if cache := s.pluginDecls; cache != nil {
+		cache.mu.Lock()
+		hidden, ok := cache.hidden[key]
+		cache.mu.Unlock()
+		if ok {
+			return hidden
+		}
+	}
+	hidden := false
+	if source, err := pluginSource(item); err == nil {
+		if decls, err := serviceDecls(jsplugin.Plugin{
+			ID: item.Manifest.ID, Name: item.Manifest.Name, Source: source,
+		}); err == nil {
+			for _, decl := range decls {
+				if decl.WhileHidden {
+					hidden = true
+					break
+				}
+			}
+		}
+	}
+	if cache := s.pluginDecls; cache != nil {
+		cache.mu.Lock()
+		cache.hidden[key] = hidden
+		cache.mu.Unlock()
+	}
+	return hidden
+}
+
+func pluginSource(item plugins.Installed) (string, error) {
+	if item.Dir == "" || item.Manifest.Entry == "" {
+		return "", fmt.Errorf("plugin %s: no entry", item.Manifest.ID)
+	}
+	path := filepath.Join(item.Dir, filepath.FromSlash(item.Manifest.Entry))
+	rel, err := filepath.Rel(item.Dir, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("plugin %s: entry escapes its folder", item.Manifest.ID)
+	}
+	source, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(source), nil
+}
+
+func serviceDecls(plugin jsplugin.Plugin) (decls []jsplugin.ServiceDecl, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("plugin %s: %v", plugin.ID, recovered)
+		}
+	}()
+	return jsplugin.ServiceDecls(plugin)
 }
 
 // latestCompatible is the newest release this build can run: its API is

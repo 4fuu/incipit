@@ -154,6 +154,10 @@ const (
 	ChangePluginLoad
 	// ChangePluginCancel dismisses a pending plugin approval.
 	ChangePluginCancel
+	// ChangePluginOpen shows one installed plugin's panel, and
+	// ChangePluginClose returns to the list.
+	ChangePluginOpen
+	ChangePluginClose
 )
 
 // Change is a complete settings mutation. Only fields selected by Kind are read.

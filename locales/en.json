@@ -230,6 +230,46 @@
     "description": "The Plugins section listing the plugins installed on this computer."
   },
   "pluginsInstalledDescription": "Plugins installed on this computer.",
+  "pluginsOpenNamed": "Open {name} settings",
+  "@pluginsOpenNamed": {
+    "description": "Assistive technology: an installed plugin's row, which opens its panel."
+  },
+  "pluginsBackToList": "All plugins",
+  "@pluginsBackToList": {
+    "description": "The action that closes a plugin's panel and returns to the list."
+  },
+  "pluginsPanelDescription": "This plugin's settings and access.",
+  "@pluginsPanelDescription": {
+    "description": "The description of one plugin's panel."
+  },
+  "pluginsEnabled": "Enabled",
+  "@pluginsEnabled": {
+    "description": "A plugin panel's row for its switch."
+  },
+  "pluginsEnabledDescription": "Run this plugin while plugins are on.",
+  "@pluginsEnabledDescription": {
+    "description": "A plugin panel's row for its switch."
+  },
+  "pluginsAbout": "About",
+  "@pluginsAbout": {
+    "description": "A plugin panel's row holding its metadata."
+  },
+  "pluginsLicense": "License: {license}",
+  "@pluginsLicense": {
+    "description": "A plugin's license, in its panel."
+  },
+  "pluginsHomepage": "Homepage: {homepage}",
+  "@pluginsHomepage": {
+    "description": "A plugin's homepage, in its panel; a link when it can open."
+  },
+  "pluginsNoAccess": "No network or notebook access.",
+  "@pluginsNoAccess": {
+    "description": "A plugin panel's access row when the plugin was granted nothing."
+  },
+  "pluginsRunsWhileHidden": "Runs in the background while Incipit is hidden.",
+  "@pluginsRunsWhileHidden": {
+    "description": "A plugin panel's disclosure that a service keeps running while the window is hidden."
+  },
   "pluginsGrantedNetwork": "Can reach: {hosts}",
   "@pluginsGrantedNetwork": {
     "description": "An installed plugin's granted network hosts."
@@ -270,6 +310,14 @@
   "pluginsAccessStorage": "This plugin will be able to read this notebook's contents.",
   "@pluginsAccessStorage": {
     "description": "A plugin's request to read the notebook."
+  },
+  "pluginsUpdateAccessNetwork": "New in this version: will be able to reach: {hosts}",
+  "@pluginsUpdateAccessNetwork": {
+    "description": "An update's request to reach network hosts the installed plugin was not granted."
+  },
+  "pluginsUpdateAccessStorage": "New in this version: will be able to read this notebook's contents.",
+  "@pluginsUpdateAccessStorage": {
+    "description": "An update's request to read the notebook, which the installed plugin was not granted."
   },
   "pluginsConfirm": "Confirm",
   "@pluginsConfirm": {
@@ -332,6 +380,10 @@
   "pluginsInstall": "Install",
   "@pluginsInstall": {
     "description": "The action that installs a registry entry."
+  },
+  "pluginsUpdate": "Update",
+  "@pluginsUpdate": {
+    "description": "The action that installs a newer release of an installed plugin, and the badge of its approval."
   },
   "pluginsInstallFailed": "Couldn't install the plugin",
   "@pluginsInstallFailed": {
