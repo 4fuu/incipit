@@ -61,11 +61,12 @@ func (s *ServiceImpl) Discover(ctx context.Context) ([]Entry, error) {
 	s.discovered = cloneEntries(entries)
 	s.lastDiscover = time.Now()
 	if s.catalog == nil {
-		s.catalog = make(map[string]Entry, len(entries))
+		s.catalog = make(map[catalogKey]Entry, len(entries))
 	}
 	for _, entry := range entries {
-		if _, ok := s.catalog[entry.ID]; !ok {
-			s.catalog[entry.ID] = cloneEntry(entry)
+		key := catalogKey{origin: entry.Origin, id: entry.ID}
+		if _, ok := s.catalog[key]; !ok {
+			s.catalog[key] = cloneEntry(entry)
 		}
 	}
 	s.mu.Unlock()
@@ -159,6 +160,7 @@ func (s *ServiceImpl) discoverRepo(ctx context.Context, repo githubRepo) (Entry,
 		License:     manifest.License,
 		Repo:        repoURL,
 		Source:      SourceGitHub,
+		Origin:      repoURL,
 		Versions: []Version{{
 			Version:      manifest.Version,
 			API:          manifest.API,

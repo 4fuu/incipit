@@ -15,6 +15,14 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 )
 
+// catalogKey identifies a fetched entry by its publisher source and
+// plugin ID, so the same ID from two sources stays separately
+// installable.
+type catalogKey struct {
+	origin string
+	id     string
+}
+
 // ServiceImpl is the on-disk plugin host.
 type ServiceImpl struct {
 	root   string
@@ -25,7 +33,7 @@ type ServiceImpl struct {
 	installed   map[string]Installed
 	enabled     map[string]bool
 	verifiedIDs map[string]bool
-	catalog     map[string]Entry
+	catalog     map[catalogKey]Entry
 	data        map[string]*DataStore
 
 	discovered   []Entry
@@ -61,10 +69,10 @@ func New(root string) (*ServiceImpl, error) {
 		installed:   make(map[string]Installed),
 		enabled:     state.Enabled,
 		verifiedIDs: state.Verified,
-		catalog:     make(map[string]Entry),
+		catalog:     make(map[catalogKey]Entry),
 		data:        make(map[string]*DataStore),
 	}
-	if err := s.scan(state.Granted); err != nil {
+	if err := s.scan(state.Granted, state.Origins); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -152,7 +160,7 @@ func (s *ServiceImpl) LoadDir(path string) (Installed, error) {
 		Granted:  cloneCapabilities(manifest.Capabilities),
 	}
 	delete(s.verifiedIDs, manifest.ID)
-	delete(s.catalog, manifest.ID)
+	s.deleteCatalogIDLocked(manifest.ID)
 	installed := s.installed[manifest.ID]
 	installed.Enabled = s.enabled[manifest.ID]
 	if err := s.saveStateLocked(); err != nil {
@@ -175,7 +183,7 @@ func (s *ServiceImpl) Remove(id string) error {
 	delete(s.installed, id)
 	delete(s.enabled, id)
 	delete(s.verifiedIDs, id)
-	delete(s.catalog, id)
+	s.deleteCatalogIDLocked(id)
 	s.mu.Unlock()
 	phrases.UnregisterPlugin(pluginPrefix(id))
 	if err := os.RemoveAll(s.pluginDir(id)); err != nil {

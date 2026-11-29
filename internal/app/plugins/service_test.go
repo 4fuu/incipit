@@ -484,7 +484,7 @@ func TestInstallRejectsYankedAndIncompatibleVersions(t *testing.T) {
 	}
 }
 
-func TestBrowseMergesSourcesAroundDeadSource(t *testing.T) {
+func TestBrowseKeepsSameIDEntriesDistinctAroundDeadSource(t *testing.T) {
 	firstManifest := testManifest("one")
 	firstBundle := testBundle(t, firstManifest, map[string]string{"index.js": "first"})
 	secondManifest := testManifest("one")
@@ -537,24 +537,130 @@ func TestBrowseMergesSourcesAroundDeadSource(t *testing.T) {
 
 	entries, err := service.Browse(context.Background())
 	wantError(t, err, dead.URL)
-	if len(entries) != 2 {
-		t.Fatalf("entries = %#v, want one and two", entries)
+	if len(entries) != 3 {
+		t.Fatalf("entries = %#v, want both origins of one plus two", entries)
 	}
-	one := findEntry(t, entries, "one")
-	if len(one.Versions) != 2 {
-		t.Fatalf("merged versions = %#v, want both", one.Versions)
+	var oneFirst, oneSecond Entry
+	for _, entry := range entries {
+		if entry.ID != "one" {
+			continue
+		}
+		switch entry.Origin {
+		case first.URL + "/index.json":
+			oneFirst = entry
+		case second.URL + "/index.json":
+			oneSecond = entry
+		}
+	}
+	if oneFirst.Origin == "" || oneSecond.Origin == "" {
+		t.Fatalf("same-ID entries did not keep their origins: %#v", entries)
+	}
+	if oneFirst.Origin == oneSecond.Origin {
+		t.Fatalf("same-ID entries share origin %q", oneFirst.Origin)
+	}
+	if len(oneFirst.Versions) != 1 || oneFirst.Versions[0].Version != "1.0.0" {
+		t.Fatalf("first origin versions = %#v", oneFirst.Versions)
+	}
+	if len(oneSecond.Versions) != 1 || oneSecond.Versions[0].Version != "2.0.0" {
+		t.Fatalf("second origin versions = %#v", oneSecond.Versions)
 	}
 	findEntry(t, entries, "two")
 
-	installed, err := service.Install(context.Background(), one, one.Versions[1])
+	installed, err := service.Install(context.Background(), oneSecond, oneSecond.Versions[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if installed.Manifest.ID != "one" || installed.Manifest.Version != "2.0.0" {
 		t.Fatalf("installed = %#v", installed)
 	}
+	if installed.Origin != oneSecond.Origin {
+		t.Fatalf("installed origin = %q, want %q", installed.Origin, oneSecond.Origin)
+	}
 	if data, err := os.ReadFile(filepath.Join(root, "one", "index.js")); err != nil || string(data) != "second" {
 		t.Fatalf("installed entry = %q, %v", data, err)
+	}
+
+	installedFirst, err := service.Install(context.Background(), oneFirst, oneFirst.Versions[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installedFirst.Origin != oneFirst.Origin {
+		t.Fatalf("installed origin = %q, want the chosen entry's %q", installedFirst.Origin, oneFirst.Origin)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "one", "index.js")); err != nil || string(data) != "first" {
+		t.Fatalf("installed entry = %q, %v", data, err)
+	}
+}
+
+func TestInstallPersistsOriginAcrossReopen(t *testing.T) {
+	manifest := testManifest("demo")
+	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
+	var index Index
+	srv := indexServer(t, &index, bundle)
+	source := srv.URL + "/index.json"
+	index = Index{V: 1, Entries: []Entry{{ID: "demo", Versions: []Version{{
+		Version: "1.0.0", API: jsplugin.API, URL: srv.URL + "/plugin.zip", SHA256: sha256Hex(bundle),
+	}}}}}
+	service, root := newTestService(t, Config{Sources: []string{source}})
+	entries, err := service.Browse(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := findEntry(t, entries, "demo")
+	installed, err := service.Install(context.Background(), entry, entry.Versions[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installed.Origin != source {
+		t.Fatalf("installed origin = %q, want %q", installed.Origin, source)
+	}
+
+	restarted, err := New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := restarted.List()
+	if len(list) != 1 || list[0].Origin != source {
+		t.Fatalf("list after reopen = %#v, want origin %q", list, source)
+	}
+}
+
+func TestLoadDirLeavesOriginEmpty(t *testing.T) {
+	manifest := testManifest("demo")
+	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
+	var index Index
+	srv := indexServer(t, &index, bundle)
+	source := srv.URL + "/index.json"
+	index = Index{V: 1, Entries: []Entry{{ID: "demo", Versions: []Version{{
+		Version: "1.0.0", API: jsplugin.API, URL: srv.URL + "/plugin.zip", SHA256: sha256Hex(bundle),
+	}}}}}
+	service, root := newTestService(t, Config{Sources: []string{source}})
+	entries, err := service.Browse(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := findEntry(t, entries, "demo")
+	if _, err := service.Install(context.Background(), entry, entry.Versions[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	local := writePluginDir(t, manifest, map[string]string{"index.js": "export default {}"})
+	loaded, err := service.LoadDir(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Origin != "" {
+		t.Fatalf("local load origin = %q, want empty", loaded.Origin)
+	}
+	if list := service.List(); len(list) != 1 || list[0].Origin != "" {
+		t.Fatalf("list after local load = %#v", list)
+	}
+	restarted, err := New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := restarted.List(); len(list) != 1 || list[0].Origin != "" {
+		t.Fatalf("list after reopen = %#v, want empty origin", list)
 	}
 }
 

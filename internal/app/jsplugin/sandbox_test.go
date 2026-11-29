@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const probe = `
@@ -86,5 +87,23 @@ func TestSandboxStopsRunawayPlugin(t *testing.T) {
 	_, err = s.Call(h)
 	if err == nil || strings.Contains(err.Error(), "escaped") {
 		t.Fatalf("runaway plugin not stopped: %v", err)
+	}
+}
+
+func TestSandboxBoundsModuleInitialization(t *testing.T) {
+	old := callTimeout
+	callTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { callTimeout = old })
+
+	start := time.Now()
+	_, err := NewSandbox("hang.js", "while (true) {}", nil)
+	if err == nil {
+		t.Fatal("NewSandbox accepted a module that never finishes its top level")
+	}
+	if !strings.Contains(err.Error(), "initializing hang.js") {
+		t.Fatalf("error = %v, want an initialization error", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("initialization took %v, want it bounded by %v", elapsed, callTimeout)
 	}
 }

@@ -42,7 +42,7 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 		return nil, nil
 	}
 
-	merged := make(map[string]*Entry)
+	merged := make(map[catalogKey]*Entry)
 	var errs []error
 	for _, source := range cfg.Sources {
 		raw, err := fetchIndex(ctx, s.client, source)
@@ -60,24 +60,26 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 				continue
 			}
 			entry.Source = SourceRegistry
-			if existing, ok := merged[entry.ID]; ok {
+			entry.Origin = source
+			key := catalogKey{origin: source, id: entry.ID}
+			if existing, ok := merged[key]; ok {
 				mergeEntry(existing, entry)
 			} else {
 				copied := cloneEntry(entry)
-				merged[entry.ID] = &copied
+				merged[key] = &copied
 			}
 		}
 	}
 
 	s.mu.Lock()
-	catalog := make(map[string]Entry, len(merged))
-	for id, entry := range s.catalog {
+	catalog := make(map[catalogKey]Entry, len(merged))
+	for key, entry := range s.catalog {
 		if entry.Source == SourceGitHub {
-			catalog[id] = cloneEntry(entry)
+			catalog[key] = cloneEntry(entry)
 		}
 	}
-	for id, entry := range merged {
-		catalog[id] = cloneEntry(*entry)
+	for key, entry := range merged {
+		catalog[key] = cloneEntry(*entry)
 	}
 	s.catalog = catalog
 	s.mu.Unlock()
@@ -86,7 +88,12 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 	for _, entry := range merged {
 		entries = append(entries, cloneEntry(*entry))
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].ID != entries[j].ID {
+			return entries[i].ID < entries[j].ID
+		}
+		return entries[i].Origin < entries[j].Origin
+	})
 	if len(errs) > 0 {
 		return entries, errors.Join(errs...)
 	}
@@ -95,7 +102,7 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 
 func (s *ServiceImpl) Install(ctx context.Context, entry Entry, version Version) (Installed, error) {
 	s.mu.RLock()
-	verified, ok := s.catalog[entry.ID]
+	verified, ok := s.catalogEntryLocked(entry)
 	s.mu.RUnlock()
 	if !validID(entry.ID) {
 		return Installed{}, fmt.Errorf("plugins: invalid plugin id %q", entry.ID)
@@ -148,6 +155,7 @@ func (s *ServiceImpl) Install(ctx context.Context, entry Entry, version Version)
 		Manifest: manifest,
 		Dir:      target,
 		Granted:  cloneCapabilities(manifest.Capabilities),
+		Origin:   verified.Origin,
 	}
 	s.verifiedIDs[manifest.ID] = reviewed
 	installed := s.installed[manifest.ID]
@@ -159,6 +167,35 @@ func (s *ServiceImpl) Install(ctx context.Context, entry Entry, version Version)
 	}
 	s.mu.Unlock()
 	return installed, nil
+}
+
+// catalogEntryLocked returns the fetched entry for entry's origin and ID.
+// A caller that names no origin gets the entry only when the ID is
+// unambiguous across sources. The caller holds s.mu.
+func (s *ServiceImpl) catalogEntryLocked(entry Entry) (Entry, bool) {
+	if entry.Origin != "" {
+		verified, ok := s.catalog[catalogKey{origin: entry.Origin, id: entry.ID}]
+		return verified, ok
+	}
+	var found Entry
+	matches := 0
+	for key, candidate := range s.catalog {
+		if key.id == entry.ID {
+			found = candidate
+			matches++
+		}
+	}
+	return found, matches == 1
+}
+
+// deleteCatalogIDLocked drops every fetched entry for a plugin ID. The
+// caller holds s.mu.
+func (s *ServiceImpl) deleteCatalogIDLocked(id string) {
+	for key := range s.catalog {
+		if key.id == id {
+			delete(s.catalog, key)
+		}
+	}
 }
 
 func fetchIndex(ctx context.Context, client *http.Client, source string) ([]byte, error) {

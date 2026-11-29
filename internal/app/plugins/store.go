@@ -27,6 +27,7 @@ type storedState struct {
 	Enabled  map[string]bool         `json:"enabled,omitempty"`
 	Verified map[string]bool         `json:"verified,omitempty"`
 	Granted  map[string]Capabilities `json:"granted,omitempty"`
+	Origins  map[string]string       `json:"origins,omitempty"`
 }
 
 func validID(id string) bool {
@@ -58,6 +59,9 @@ func readState(path string) (storedState, error) {
 	}
 	if state.Granted == nil {
 		state.Granted = make(map[string]Capabilities)
+	}
+	if state.Origins == nil {
+		state.Origins = make(map[string]string)
 	}
 	return state, nil
 }
@@ -122,16 +126,20 @@ func (s *ServiceImpl) saveStateLocked() error {
 		}
 	}
 	granted := make(map[string]Capabilities, len(s.installed))
+	origins := make(map[string]string, len(s.installed))
 	for id, installed := range s.installed {
 		granted[id] = cloneCapabilities(installed.Granted)
+		if installed.Origin != "" {
+			origins[id] = installed.Origin
+		}
 	}
-	if err := writeJSON(filepath.Join(s.root, stateName), storedState{Enabled: enabled, Verified: verified, Granted: granted}); err != nil {
+	if err := writeJSON(filepath.Join(s.root, stateName), storedState{Enabled: enabled, Verified: verified, Granted: granted, Origins: origins}); err != nil {
 		return fmt.Errorf("plugins: writing state: %w", err)
 	}
 	return nil
 }
 
-func (s *ServiceImpl) scan(granted map[string]Capabilities) error {
+func (s *ServiceImpl) scan(granted map[string]Capabilities, origins map[string]string) error {
 	entries, err := os.ReadDir(s.root)
 	if err != nil {
 		return fmt.Errorf("plugins: reading store: %w", err)
@@ -149,6 +157,7 @@ func (s *ServiceImpl) scan(granted map[string]Capabilities) error {
 			Manifest: manifest,
 			Dir:      dir,
 			Granted:  cloneCapabilities(granted[manifest.ID]),
+			Origin:   origins[manifest.ID],
 		}
 	}
 	return nil

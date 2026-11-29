@@ -21,10 +21,11 @@ import (
 // API is the bridge protocol version a plugin's manifest declares.
 const API = 1
 
-const (
-	memoryLimit = 16 << 20
-	callTimeout = 2 * time.Second
-)
+const memoryLimit = 16 << 20
+
+// callTimeout bounds one call and the module initialization that precedes
+// it. A variable so tests can shrink it.
+var callTimeout = 2 * time.Second
 
 // bootstrap pins every clock read to the host function __clockNow and
 // seeds Math.random, so plugin code is deterministic across runs.
@@ -72,7 +73,10 @@ type Sandbox struct {
 
 // NewSandbox compiles source as the plugin's module and loads it into a
 // fresh VM with the bootstrap and the clock installed. Host functions
-// must be set with SetGlobal before NewSandbox runs the module.
+// must be set with SetGlobal before NewSandbox runs the module. Compiling
+// and evaluating the module share the call timeout, so a module that
+// never finishes its top level fails initialization instead of blocking
+// startup.
 func NewSandbox(name, source string, globals map[string]any) (*Sandbox, error) {
 	s := &Sandbox{rt: moejs.NewRuntime(moejs.Options{
 		MutableIntrinsics: true,
@@ -83,27 +87,37 @@ func NewSandbox(name, source string, globals map[string]any) (*Sandbox, error) {
 		return engine.NumberValue(float64(s.nowMS)), nil
 	})
 	if err := s.rt.SetGlobal("__clockNow", clock); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("jsplugin: initializing %s: %w", name, err)
 	}
-	for name, v := range globals {
-		if err := s.rt.SetGlobal(name, v); err != nil {
-			return nil, err
+	for global, v := range globals {
+		if err := s.rt.SetGlobal(global, v); err != nil {
+			return nil, fmt.Errorf("jsplugin: initializing %s: %w", name, err)
 		}
 	}
-	script, err := moejs.CompileScript("bootstrap.js", bootstrap)
+
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+
+	script, err := moejs.CompileScriptWith("bootstrap.js", bootstrap, moejs.CompileOptions{Context: ctx})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("jsplugin: initializing %s: bootstrap: %w", name, err)
 	}
-	if _, err := s.rt.RunScript(script); err != nil {
-		return nil, fmt.Errorf("jsplugin: bootstrap: %w", err)
+	if err := s.rt.RunContext(ctx, func(rt *moejs.Runtime) error {
+		_, err := rt.RunScript(script)
+		return err
+	}); err != nil {
+		return nil, fmt.Errorf("jsplugin: initializing %s: bootstrap: %w", name, err)
 	}
-	s.mod, err = moejs.Compile(name, source)
+	mod, err := moejs.CompileWith(name, source, moejs.CompileOptions{Context: ctx})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("jsplugin: initializing %s: %w", name, err)
 	}
-	if err := s.rt.Load(s.mod); err != nil {
-		return nil, err
+	if err := s.rt.RunContext(ctx, func(rt *moejs.Runtime) error {
+		return rt.Load(mod)
+	}); err != nil {
+		return nil, fmt.Errorf("jsplugin: initializing %s: %w", name, err)
 	}
+	s.mod = mod
 	return s, nil
 }
 

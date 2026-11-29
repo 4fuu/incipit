@@ -135,7 +135,8 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 		entry.Description != "A discovered plugin" || entry.License != "MIT" {
 		t.Fatalf("entry = %#v", entry)
 	}
-	if entry.Repo != "https://github.com/acme/demo" || entry.Source != SourceGitHub {
+	if entry.Repo != "https://github.com/acme/demo" || entry.Source != SourceGitHub ||
+		entry.Origin != "https://github.com/acme/demo" {
 		t.Fatalf("entry source = %#v", entry)
 	}
 	if len(entry.Versions) != 1 {
@@ -194,6 +195,9 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 	}
 	if installed.Manifest.ID != "demo" || installed.Enabled {
 		t.Fatalf("installed = %#v", installed)
+	}
+	if installed.Origin != "https://github.com/acme/demo" {
+		t.Fatalf("installed origin = %q, want the repository", installed.Origin)
 	}
 }
 
