@@ -29,11 +29,28 @@ const (
 )
 
 type githubRepo struct {
-	FullName      string `json:"full_name"`
-	HTMLURL       string `json:"html_url"`
-	DefaultBranch string `json:"default_branch"`
-	Fork          bool   `json:"fork"`
-	Archived      bool   `json:"archived"`
+	FullName        string `json:"full_name"`
+	HTMLURL         string `json:"html_url"`
+	DefaultBranch   string `json:"default_branch"`
+	Fork            bool   `json:"fork"`
+	Archived        bool   `json:"archived"`
+	StargazersCount int    `json:"stargazers_count"`
+	PushedAt        string `json:"pushed_at"`
+	UpdatedAt       string `json:"updated_at"`
+}
+
+// repoUpdatedAt returns the repository's last push in RFC3339, falling
+// back to its last update when the search result has no push time.
+func repoUpdatedAt(repo githubRepo) string {
+	for _, stamp := range []string{repo.PushedAt, repo.UpdatedAt} {
+		if stamp == "" {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, stamp); err == nil {
+			return at.UTC().Format(time.RFC3339)
+		}
+	}
+	return ""
 }
 
 type githubSearchResult struct {
@@ -161,6 +178,10 @@ func (s *ServiceImpl) discoverRepo(ctx context.Context, repo githubRepo) (Entry,
 		Repo:        repoURL,
 		Source:      SourceGitHub,
 		Origin:      repoURL,
+		AuthorURL:   manifest.AuthorURL,
+		FundingURL:  manifest.FundingURL,
+		Stars:       repo.StargazersCount,
+		UpdatedAt:   repoUpdatedAt(repo),
 		Versions: []Version{{
 			Version:      manifest.Version,
 			API:          manifest.API,
@@ -204,8 +225,58 @@ func cloneEntries(entries []Entry) []Entry {
 	return out
 }
 
-// FetchREADME returns the repository's README markdown. Implemented by the
-// market host work.
+// FetchREADME returns the repository's README markdown. A repository
+// without one yields an empty string, not an error.
 func (s *ServiceImpl) FetchREADME(ctx context.Context, repo string) (string, error) {
-	return "", nil
+	owner, name, err := parseGitHubRepo(repo)
+	if err != nil {
+		return "", err
+	}
+	target := githubRawBase + "/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/HEAD/README.md"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "incipit-plugin-discovery")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("github: fetching README for %s/%s: %w", owner, name, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return "", nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("github: fetching README for %s/%s: %s", owner, name, resp.Status)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxIndexBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("github: reading README for %s/%s: %w", owner, name, err)
+	}
+	if len(raw) > maxIndexBytes {
+		return "", fmt.Errorf("github: README for %s/%s is larger than %d bytes", owner, name, maxIndexBytes)
+	}
+	return string(raw), nil
+}
+
+// parseGitHubRepo extracts the owner and repository from a GitHub web
+// URL, accepting a trailing slash or .git suffix.
+func parseGitHubRepo(repo string) (string, string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(repo))
+	if err != nil {
+		return "", "", fmt.Errorf("plugins: parsing repository %q: %w", repo, err)
+	}
+	host := parsed.Hostname()
+	if !strings.EqualFold(host, "github.com") && !strings.EqualFold(host, "www.github.com") {
+		return "", "", fmt.Errorf("plugins: %q is not a GitHub repository", repo)
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) != 2 {
+		return "", "", fmt.Errorf("plugins: %q is not a GitHub repository", repo)
+	}
+	owner, name := parts[0], strings.TrimSuffix(parts[1], ".git")
+	if owner == "" || name == "" || owner == "." || owner == ".." || name == "." || name == ".." {
+		return "", "", fmt.Errorf("plugins: %q is not a GitHub repository", repo)
+	}
+	return owner, name, nil
 }

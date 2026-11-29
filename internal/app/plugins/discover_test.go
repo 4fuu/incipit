@@ -46,6 +46,8 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 		Description: "A discovered plugin",
 		Author:      "Ada",
 		License:     "MIT",
+		AuthorURL:   "https://ada.example",
+		FundingURL:  "https://fund.example/ada",
 		Entry:       "index.js",
 		Capabilities: Capabilities{
 			Network: []string{"api.example.com"},
@@ -79,6 +81,8 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 					"html_url":         "https://github.com/acme/demo",
 					"default_branch":   "main",
 					"stargazers_count": 42,
+					"pushed_at":        "2026-05-04T03:02:01Z",
+					"updated_at":       "2026-05-05T10:00:00Z",
 					"fork":             false,
 				},
 				{
@@ -138,6 +142,12 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 	if entry.Repo != "https://github.com/acme/demo" || entry.Source != SourceGitHub ||
 		entry.Origin != "https://github.com/acme/demo" {
 		t.Fatalf("entry source = %#v", entry)
+	}
+	if entry.Stars != 42 || entry.UpdatedAt != "2026-05-04T03:02:01Z" {
+		t.Fatalf("entry stats = stars %d, updated %q", entry.Stars, entry.UpdatedAt)
+	}
+	if entry.AuthorURL != "https://ada.example" || entry.FundingURL != "https://fund.example/ada" {
+		t.Fatalf("entry links = %q, %q", entry.AuthorURL, entry.FundingURL)
 	}
 	if len(entry.Versions) != 1 {
 		t.Fatalf("versions = %#v", entry.Versions)
@@ -215,5 +225,62 @@ func TestDiscoverReportsSearchFailure(t *testing.T) {
 		t.Fatal("expected a rate limit error")
 	} else {
 		wantError(t, err, "403")
+	}
+}
+
+func TestFetchREADME(t *testing.T) {
+	const readme = "# Demo\n\nA plugin for tests.\n"
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/acme/demo/HEAD/README.md":
+			w.Write([]byte(readme))
+		case "/acme/missing/HEAD/README.md":
+			http.NotFound(w, r)
+		case "/acme/broken/HEAD/README.md":
+			http.Error(w, "boom", http.StatusInternalServerError)
+		default:
+			http.Error(w, "unexpected path "+r.URL.Path, http.StatusTeapot)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	service, _ := newTestService(t, Config{})
+	service.client = githubTestClient(t, srv)
+
+	for _, repo := range []string{
+		"https://github.com/acme/demo",
+		"https://github.com/acme/demo/",
+		"https://github.com/acme/demo.git",
+		"https://github.com/acme/demo.git/",
+	} {
+		got, err := service.FetchREADME(context.Background(), repo)
+		if err != nil {
+			t.Fatalf("FetchREADME(%q): %v", repo, err)
+		}
+		if got != readme {
+			t.Fatalf("FetchREADME(%q) = %q, want %q", repo, got, readme)
+		}
+	}
+
+	if got, err := service.FetchREADME(context.Background(), "https://github.com/acme/missing"); err != nil || got != "" {
+		t.Fatalf("missing README = %q, %v; want empty and no error", got, err)
+	}
+
+	if _, err := service.FetchREADME(context.Background(), "https://github.com/acme/broken"); err == nil {
+		t.Fatal("expected an error for a failed README request")
+	} else {
+		wantError(t, err, "500")
+	}
+
+	for _, repo := range []string{
+		"https://gitlab.com/acme/demo",
+		"https://github.com/acme/demo/tree/main",
+		"",
+	} {
+		if _, err := service.FetchREADME(context.Background(), repo); err == nil {
+			t.Fatalf("FetchREADME(%q) succeeded, want an error", repo)
+		}
 	}
 }
