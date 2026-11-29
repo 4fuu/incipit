@@ -112,6 +112,10 @@ func (f *pagePluginHost) Browse(context.Context) ([]plugins.Entry, error) {
 
 func (f *pagePluginHost) Policies() ([]*policy.Policy, []error) { return nil, nil }
 
+func (f *pagePluginHost) Data(id string) (*plugins.DataStore, error) {
+	return nil, errors.New("page plugin host has no data store")
+}
+
 func pluginsPage(t *testing.T, host plugins.Service) (*appsettings.State, *State) {
 	t.Helper()
 	product := appsettings.DefaultState()

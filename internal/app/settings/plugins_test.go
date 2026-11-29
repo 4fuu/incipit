@@ -139,6 +139,10 @@ func (f *fakePluginHost) Browse(context.Context) ([]plugins.Entry, error) {
 
 func (f *fakePluginHost) Policies() ([]*policy.Policy, []error) { return nil, nil }
 
+func (f *fakePluginHost) Data(id string) (*plugins.DataStore, error) {
+	return nil, errors.New("fake plugin host has no data store")
+}
+
 func pluginHostState(host *fakePluginHost) State {
 	state := DefaultState()
 	state.Plugins = host
