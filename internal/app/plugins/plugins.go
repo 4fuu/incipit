@@ -11,18 +11,23 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 )
 
-// Manifest is a plugin's plugin.json.
+// Manifest is a plugin's plugin.json. Locales lists the languages the
+// plugin supports, in preference order, the first its default; it is
+// required, and the bundle holds a locales/<tag>.json of its keys' words
+// for each. The host resolves label keys through them in the app's
+// language, falling back to the plugin's default.
 type Manifest struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Version     string `json:"version"`
-	API         int    `json:"api"`
-	MinApp      string `json:"minApp,omitempty"`
-	Description string `json:"description,omitempty"`
-	Author      string `json:"author,omitempty"`
-	License     string `json:"license,omitempty"`
-	Homepage    string `json:"homepage,omitempty"`
-	Entry       string `json:"entry"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Version     string   `json:"version"`
+	API         int      `json:"api"`
+	Locales     []string `json:"locales"`
+	MinApp      string   `json:"minApp,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Author      string   `json:"author,omitempty"`
+	License     string   `json:"license,omitempty"`
+	Homepage    string   `json:"homepage,omitempty"`
+	Entry       string   `json:"entry"`
 }
 
 // Installed is one plugin on disk.

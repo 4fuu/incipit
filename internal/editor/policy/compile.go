@@ -308,6 +308,27 @@ func Compile(m Manifest, values Values) (*Program, error) {
 		rep.errorf("the manifest has no core policy")
 	}
 
+	// Late orders: precedence a build declared against another policy by
+	// id, resolved now that every policy is built.
+	byID := map[string]*Policy{}
+	for _, pol := range m.Enabled {
+		byID[pol.id] = pol
+	}
+	for _, p := range prog.policies {
+		for _, lo := range p.lateOrders {
+			other, ok := byID[lo.other]
+			if !ok {
+				rep.errorf("policy %s orders against unknown policy %q", p.policy.id, lo.other)
+				continue
+			}
+			a, b := p.policy, other
+			if !lo.before {
+				a, b = b, a
+			}
+			prog.orders = append(prog.orders, RunsBefore(a, b, lo.phase))
+		}
+	}
+
 	// Resolve fact kinds, analyzers and annotation kinds.
 	for _, p := range prog.policies {
 		for _, d := range p.facts {

@@ -27,11 +27,18 @@ func writeTagsPlugin(t *testing.T) string {
 	dir := t.TempDir()
 	manifestJSON, err := json.Marshal(plugins.Manifest{
 		ID: "tags", Name: "Tags JS", Version: "1.0.0", API: jsplugin.API, Entry: "index.js",
+		Locales: []string{"en"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "plugin.json"), manifestJSON, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "locales", "en.json"), []byte(`{"js.tags.title":"Tags JS"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "index.js"), source, 0o644); err != nil {

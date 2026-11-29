@@ -5,17 +5,41 @@ package jsplugin
 // receive Ctx or Unit and return Result or facts. Names of kinds, marks,
 // groups and intents are the profile's and vocab's own strings; the
 // bridge maps them, and an unknown name is a build error.
+//
+// Every uint64 id field carries a per-plugin handle, not a raw doc id:
+// doc ids are 64-bit and JS numbers lose precision above 2^53. Handles
+// are small, stable for the plugin's lifetime, and the bridge translates
+// them both ways. Intent payloads use lowerCamel JSON names, not Go
+// field names. Attrs values are JSON scalars or lists of scalars, which
+// the bridge maps to doc.Value; fields it does not know the store keeps.
 
 // Decls is what one build(host) call declares.
 type Decls struct {
-	Options   []OptionDecl   `json:"options"`
-	Facts     []FactDecl     `json:"facts"`
-	Analyzers []AnalyzerDecl `json:"analyzers"`
-	Rules     []RuleDecl     `json:"rules"`
-	Rewrites  []RewriteDecl  `json:"rewrites"`
-	Observers []ObserverDecl `json:"observers"`
-	Commands  []CommandDecl  `json:"commands"`
-	Showcase  *ShowcaseDecl  `json:"showcase,omitempty"`
+	Options     []OptionDecl     `json:"options"`
+	Facts       []FactDecl       `json:"facts"`
+	Analyzers   []AnalyzerDecl   `json:"analyzers"`
+	Rules       []RuleDecl       `json:"rules"`
+	Rewrites    []RewriteDecl    `json:"rewrites"`
+	Observers   []ObserverDecl   `json:"observers"`
+	Commands    []CommandDecl    `json:"commands"`
+	Paints      []PaintDecl      `json:"paints"`
+	Guides      []string         `json:"guides"`
+	Annotations []AnnotationDecl `json:"annotations"`
+	Showcase    *ShowcaseDecl    `json:"showcase,omitempty"`
+}
+
+// PaintDecl styles where a place stands, as p.Paint.
+type PaintDecl struct {
+	Group string `json:"group"`
+	Place Place  `json:"place"`
+}
+
+// AnnotationDecl declares an annotation kind the plugin creates, as
+// p.Annotation. Scoped kinds anchor to a slot range.
+type AnnotationDecl struct {
+	Name   string `json:"name"`
+	Scoped bool   `json:"scoped,omitempty"`
+	Group  string `json:"group,omitempty"` // decoration group, as p.Decorate
 }
 
 // OptionDecl declares a settings option, as policy.Bool/Enum/Int/List.
@@ -63,6 +87,12 @@ type RuleDecl struct {
 	Intent  string `json:"intent"` // vocab.IntentKind name, e.g. "type", "command"
 	Place   Place  `json:"place"`
 	Handler string `json:"handler"`
+	// Shapes selects the selection shapes the rule answers: caret, range,
+	// node, cells, any. Empty means caret, as policy.On defaults.
+	Shapes []string `json:"shapes,omitempty"`
+	// Conditions are caret conditions: rich, prose, takes:<kind>,
+	// prevChar:<class>, nextChar:<class>, as policy.When.
+	Conditions []string `json:"conditions,omitempty"`
 }
 
 // Place is where a rule stands: anywhere, inside a fact kind, at a vocab
@@ -75,14 +105,40 @@ type Place struct {
 // RewriteDecl binds a handler to a rewrite phase, as p.Rewrite. Produces
 // lists the op kinds it may emit; Checked builds enforce it.
 type RewriteDecl struct {
+	Name     string   `json:"name,omitempty"` // defaults to the handler
 	Phase    string   `json:"phase"`
 	Handler  string   `json:"handler"`
 	Produces []string `json:"produces"`
+	// Trigger selects the records that fire the rewrite; empty fires on
+	// every record, as policy.Trigger{}.
+	Trigger *TriggerDecl `json:"trigger,omitempty"`
+	// Extent is what the rewrite visits: touchedLines, touchedSlots,
+	// changedRanges. Empty means touchedSlots.
+	Extent string `json:"extent,omitempty"`
+	// Spares leaves sites alone where a fact providing one of these
+	// vocab roles stands.
+	Spares []string `json:"spares,omitempty"`
+	// Before and After name policies whose rewrites this one runs before
+	// or after in the phase, by policy id ("markdown", "js.other").
+	// Without them plugin rewrites run after every built-in's.
+	Before []string `json:"before,omitempty"`
+	After  []string `json:"after,omitempty"`
+}
+
+// TriggerDecl selects journal records: kinds and origin classes. Empty
+// sets match anything. Kinds are doc.RecordKind names (textInserted,
+// textDeleted, marks, nodeChanged, nodesInserted, nodesRemoved,
+// nodeMoved, transferred, selection, view); classes are doc.OriginClass
+// names (typing, paste, command, pointer, agent, history, timer).
+type TriggerDecl struct {
+	Kinds   []string `json:"kinds,omitempty"`
+	Classes []string `json:"classes,omitempty"`
 }
 
 // ObserverDecl binds a handler run after a transaction, as p.Observe.
 type ObserverDecl struct {
-	Handler string `json:"handler"`
+	Handler string       `json:"handler"`
+	Trigger *TriggerDecl `json:"trigger,omitempty"`
 }
 
 // CommandDecl declares a palette command, as p.Command.
@@ -122,6 +178,35 @@ type Unit struct {
 	Kind     string  `json:"kind"`
 	Literal  bool    `json:"literal"`
 	HasMarks bool    `json:"hasMarks"`
+	// Line is the line's or sentence's index, -1 for a whole slot.
+	Line int `json:"line"`
+	// Enclosing are the owner's ancestor kinds, outermost first.
+	Enclosing []string `json:"enclosing,omitempty"`
+	// Context is what the slot's place in the structure adds, as the
+	// profile reports it.
+	Context any `json:"context,omitempty"`
+	// Mode is the plugin's view mode, as Ctx.Mode.
+	Mode any `json:"mode,omitempty"`
+}
+
+// Record is one journal entry a rewrite site or observer reads.
+type Record struct {
+	Kind   string  `json:"kind"`
+	Class  string  `json:"class"`
+	Policy string  `json:"policy,omitempty"`
+	Slot   SlotRef `json:"slot"`
+	From   int     `json:"from"`
+	To     int     `json:"to"`
+}
+
+// NodeInfo locates a node in the tree, enough to address insert and move.
+type NodeInfo struct {
+	ID     uint64 `json:"id"`
+	Kind   string `json:"kind"`
+	Parent uint64 `json:"parent,omitempty"`
+	// Slot and Index are where the node stands in its parent.
+	Slot  int `json:"slot"`
+	Index int `json:"index"`
 }
 
 // FactSpan is one fact an analyzer emits: outer bounds, optional inner
@@ -146,6 +231,49 @@ type Ctx struct {
 	Facts     []FactSpan `json:"facts,omitempty"`
 	Place     any        `json:"place,omitempty"`
 	Mode      any        `json:"mode,omitempty"`
+	// Root is the page node's handle; Node locates the caret's owner.
+	Root uint64    `json:"root,omitempty"`
+	Node *NodeInfo `json:"node,omitempty"`
+	// Records are the journal entries that fired this call: a rewrite
+	// site's records, or an observer's transaction's.
+	Records []Record `json:"records,omitempty"`
+	// Site is the range a rewrite visits.
+	Site *Site `json:"site,omitempty"`
+	// Composition, Suggestion, Pending and TypedMarks are the view's
+	// active writing state; Annotations are the plugin's own.
+	Composition    *CompositionInfo `json:"composition,omitempty"`
+	Suggestion     *SuggestionInfo  `json:"suggestion,omitempty"`
+	Pending        []Mark           `json:"pending,omitempty"`
+	TypedMarks     []Mark           `json:"typedMarks,omitempty"`
+	Annotations    []AnnotationInfo `json:"annotations,omitempty"`
+}
+
+// Site is one place a rewrite visits.
+type Site struct {
+	Slot SlotRef `json:"slot"`
+	From int     `json:"from"`
+	To   int     `json:"to"`
+}
+
+// CompositionInfo is an active IME composition.
+type CompositionInfo struct {
+	At       Caret  `json:"at"`
+	Text     string `json:"text"`
+	Selected [2]int `json:"selected"`
+}
+
+// SuggestionInfo is an active inline prediction.
+type SuggestionInfo struct {
+	At   Caret  `json:"at"`
+	Text string `json:"text"`
+}
+
+// AnnotationInfo is one annotation the plugin owns.
+type AnnotationInfo struct {
+	ID     uint64      `json:"id"`
+	Kind   string      `json:"kind"`
+	Anchor AnchorDecl  `json:"anchor"`
+	Data   any         `json:"data,omitempty"`
 }
 
 // Result is what a handler returns: edits to run, a selection to set, or
@@ -155,6 +283,51 @@ type Result struct {
 	Edits     []Op       `json:"edits,omitempty"`
 	Selection *Selection `json:"selection,omitempty"`
 	Mode      any        `json:"mode,omitempty"`
+	DropMode  bool       `json:"dropMode,omitempty"`
+	// Pending sets the marks typed text takes at the resulting caret;
+	// DropPending clears them.
+	Pending     []Mark `json:"pending,omitempty"`
+	DropPending bool   `json:"dropPending,omitempty"`
+	// Deadlines are timer intents' times in ms; the engine schedules them
+	// as explicit Timer intents, never a clock read.
+	Deadlines []int64 `json:"deadlines,omitempty"`
+	Effects   []EffectDecl `json:"effects,omitempty"`
+	Annotate  []AnnotateDecl `json:"annotate,omitempty"`
+	// DropKinds drops the plugin's annotations of these kinds.
+	DropKinds []string `json:"dropKinds,omitempty"`
+	// SeparateUndo lands a rewrite's edits in their own undo step.
+	SeparateUndo bool `json:"separateUndo,omitempty"`
+	// Reveal scrolls the selection head into view.
+	Reveal bool `json:"reveal,omitempty"`
+}
+
+// EffectDecl asks the renderer or host for an effect: reveal, beep,
+// media, lookUp, learnWord, predict. Data is the profile's payload.
+type EffectDecl struct {
+	Kind string `json:"kind"`
+	Data any    `json:"data,omitempty"`
+}
+
+// AnchorDecl anchors an annotation between two carets of one slot.
+type AnchorDecl struct {
+	From Caret `json:"from"`
+	To   Caret `json:"to"`
+}
+
+// AnnotateDecl creates an annotation of a declared kind.
+type AnnotateDecl struct {
+	Kind     string       `json:"kind"`
+	Anchor   AnchorDecl   `json:"anchor"`
+	Data     any          `json:"data,omitempty"`
+	Lifetime LifetimeDecl `json:"lifetime"`
+}
+
+// LifetimeDecl is how long an annotation lives: nextIntent, caretLeaves,
+// untilEdited, deadline (AtMS), transaction, withView.
+type LifetimeDecl struct {
+	Kind string      `json:"kind"`
+	AtMS int64       `json:"atMs,omitempty"`
+	Span *AnchorDecl `json:"span,omitempty"`
 }
 
 // SlotRef names one slot of one node.
@@ -171,12 +344,25 @@ type Caret struct {
 	Stop   int    `json:"stop,omitempty"`
 }
 
-// Selection is a text range or a node selection.
+// Selection is a text range, a node selection, or a cell range.
 type Selection struct {
-	Kind        string `json:"kind"` // text, node
-	Anchor      Caret  `json:"anchor"`
-	Head        Caret  `json:"head"`
-	Node        uint64 `json:"node,omitempty"`
+	Kind        string     `json:"kind"` // text, node, cells
+	Anchor      Caret      `json:"anchor"`
+	Head        Caret      `json:"head"`
+	Node        uint64     `json:"node,omitempty"`
+	Cells       *CellRange `json:"cells,omitempty"`
+}
+
+// CellRange selects a table's cells between anchor and head, or whole
+// rows or columns of it.
+type CellRange struct {
+	Table        uint64 `json:"table"`
+	AnchorRow    int    `json:"anchorRow"`
+	AnchorColumn int    `json:"anchorColumn"`
+	HeadRow      int    `json:"headRow"`
+	HeadColumn   int    `json:"headColumn"`
+	WholeRows    bool   `json:"wholeRows,omitempty"`
+	WholeColumns bool   `json:"wholeColumns,omitempty"`
 }
 
 // Mark is a mark kind name with attributes.

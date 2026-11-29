@@ -21,6 +21,9 @@ import (
 
 // Text is a key's words, or the key itself when it has none.
 func Text(key string) string {
+	if text, ok := pluginText(key); ok {
+		return text
+	}
 	name := catalogKey(key)
 	m, _, ok := locales.Catalog.Message(i18n.Locale(), name)
 	if !ok {
@@ -38,6 +41,9 @@ func Text(key string) string {
 
 // Has reports whether a key has words.
 func Has(key string) bool {
+	if _, ok := pluginText(key); ok {
+		return true
+	}
 	_, _, ok := locales.Catalog.Message(i18n.Locale(), catalogKey(key))
 	return ok
 }

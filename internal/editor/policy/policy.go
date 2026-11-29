@@ -58,7 +58,28 @@ type P struct {
 	guides      []Guide
 	states      []stateDecl
 	grouping    func(prev, next *doc.Entry) bool
+	lateOrders  []lateOrder
 	errs        []error
+}
+
+// lateOrder is a rewrite precedence a build declares against another
+// policy by id, resolved once every policy is built.
+type lateOrder struct {
+	other  string
+	phase  doc.Phase
+	before bool
+}
+
+// RunsBefore runs this policy's rewrites before other's in a phase.
+// Other is named by id; Compile resolves it after every build, so a
+// plugin can order itself against a built-in it cannot import.
+func (p *P) RunsBefore(other string, phase doc.Phase) {
+	p.lateOrders = append(p.lateOrders, lateOrder{other: other, phase: phase, before: true})
+}
+
+// RunsAfter runs this policy's rewrites after other's in a phase.
+func (p *P) RunsAfter(other string, phase doc.Phase) {
+	p.lateOrders = append(p.lateOrders, lateOrder{other: other, phase: phase})
 }
 
 // ID is the id of the policy being built.
