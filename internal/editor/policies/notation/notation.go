@@ -109,13 +109,15 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 	}
 	// A code block's fence holds its info string, which is the fence's to
 	// edit: between the fence's backticks and its line's end, typing writes
-	// it, deleting takes from it, and Return goes on into the code. Before
-	// the info string the fence is the marker it is for every block.
+	// it, deleting takes from it, and Return or Leave goes on into the code.
+	// Before the info string the fence is the marker it is for every block.
 	fence := k.markers.Key(profile.Code)
 	policy.On(p, "write-info", policy.Typed(), fence.Inside(), writeInfo)
 	policy.On(p, "delete-info", back, fence.Inside(), deleteInfo(vocab.Backward))
 	policy.On(p, "delete-info-ahead", fwd, fence.Inside(), deleteInfo(vocab.Forward))
-	policy.On(p, "leave-info", policy.Intent[vocab.Break](), fence.Inside(), leaveInfo)
+	policy.On(p, "leave-info", policy.Intent[vocab.Break](), fence.Inside(), leaveInfo[vocab.Break])
+	policy.On(p, "exit-info", policy.Intent[vocab.Leave](), fence.Inside(), leaveInfo[vocab.Leave])
+	policy.On(p, "nest-in-fence", policy.Intent[profile.Nest](), fence.Inside(), swallowFence[markerGhost])
 	// The closing fence ends the code: what is typed in it is the code's
 	// last, and deleting a backtick of it unfences the block.
 	policy.On(p, "type-in-closing-fence", policy.Typed(), k.fences.Inside(), typeBeforeFence)
@@ -125,6 +127,7 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 	policy.On(p, "break-after-closing-fence", policy.Intent[vocab.Break](), policy.Node(profile.Code).Own(), breakAfterFence).
 		When(policy.Behind(k.fences))
 	policy.On(p, "step-down-in-closing-fence", back, k.fences.Inside(), stepClosingFence)
+	policy.On(p, "nest-in-closing-fence", policy.Intent[profile.Nest](), k.fences.Inside(), swallowFence[closingFence])
 
 	// Among a marker's glyphs, they are the marker's to edit: deleting one
 	// behind or ahead steps it down, and a glyph typed there or before the
@@ -552,12 +555,18 @@ func deleteInfo(dir vocab.Direction) func(c *policy.Ctx, in vocab.Delete, at pol
 }
 
 // leaveInfo goes on from the fence into the code, at its start.
-func leaveInfo(c *policy.Ctx, _ vocab.Break, at policy.At[markerGhost]) policy.Result {
+func leaveInfo[I vocab.Intent](c *policy.Ctx, _ I, at policy.At[markerGhost]) policy.Result {
 	from, _ := infoStops(at.Fact)
 	if c.Head().Stop < from {
 		return policy.Pass
 	}
-	return policy.Select(doc.Collapsed(doc.Caret{Pos: doc.At(at.Slot, 0)}))
+	return policy.Reveal(doc.Collapsed(doc.Caret{Pos: doc.At(at.Slot, 0)}))
+}
+
+// swallowFence keeps nesting out of a code block's fences, which hold no code
+// lines to indent.
+func swallowFence[T any](*policy.Ctx, profile.Nest, policy.At[T]) policy.Result {
+	return policy.Swallow
 }
 
 // typeBeforeFence writes text typed in a code block's closing fence at

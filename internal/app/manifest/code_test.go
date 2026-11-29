@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
+	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 )
 
@@ -119,4 +120,45 @@ func (p *page) selectedRange() (doc.Pos, doc.Pos) {
 	p.t.Helper()
 	v, _ := p.e.View(1)
 	return v.Selection.Anchor.Pos, v.Selection.Head.Pos
+}
+
+// In a code block's opening fence, Leave (Tab) goes to the start of the first
+// code line and guides it there; Nest never indents the code from a fence.
+func TestTabInCodeFenceLeavesIntoFirstLineWithoutIndenting(t *testing.T) {
+	p := openCode(t, "<div>")
+	codeID := p.e.Snapshot().Root().Slot(0).Child(0).ID()
+	p.do(vocab.Place{Stop: doc.CaretAt(doc.At(doc.SlotRef{Node: codeID}, 0))})
+	// Step back into the opening fence, right after the language name.
+	p.do(left)
+	g, ok := guideFor(p, "core.leave")
+	if !ok {
+		t.Fatalf("in opening fence, core.leave guide missing: %+v", p.e.Decorations(1).Guides)
+	}
+	if want := (doc.Caret{Pos: doc.At(doc.SlotRef{Node: codeID}, 0)}); g.At != want {
+		t.Fatalf("core.leave guide at %+v, want %+v", g.At, want)
+	}
+	if _, ok := guideFor(p, "lists.nest"); ok {
+		t.Fatalf("in opening fence, lists.nest should not be guided: %+v", p.e.Decorations(1).Guides)
+	}
+	// Nesting directly from the fence does not indent the code below.
+	p.do(profile.Nest{Dir: vocab.Forward})
+	p.want("page(code(<div>))")
+	// Among the opening backticks, neither Leave nor Nest alters the code.
+	for range 3 {
+		p.do(left)
+	}
+	if _, ok := guideFor(p, "core.leave"); ok {
+		t.Fatalf("among opening backticks, core.leave should not be guided: %+v", p.e.Decorations(1).Guides)
+	}
+	p.do(profile.Nest{Dir: vocab.Forward})
+	p.want("page(code(<div>))")
+	// Back in the info string, Leave lands at the start of the first code line.
+	for range 3 {
+		p.do(right)
+	}
+	p.do(vocab.Leave{})
+	if v, _ := p.e.View(1); v.Selection.Head != (doc.Caret{Pos: doc.At(doc.SlotRef{Node: codeID}, 0)}) {
+		t.Fatalf("after Leave, caret = %+v, want start of first code line", v.Selection.Head)
+	}
+	p.want("page(code(<div>))")
 }

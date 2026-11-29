@@ -162,3 +162,59 @@ func TestAMakingGuideStandsAlongTheTextItTakes(t *testing.T) {
 		t.Fatalf("once made, the guide still names it: %+v", g)
 	}
 }
+
+// In a code block's opening fence, Tab leaves the info string for the start
+// of the first code line, showing Tab's guide there instead of indenting.
+func TestCodeFenceTabShowsGuideAtFirstLineAndEntersCode(t *testing.T) {
+	el := newElement(t)
+	typeText(el, "```html")
+	el.Editor.Do(vocab.Break{}, time.Unix(900, 0))
+	el.Editor.Do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, time.Unix(901, 0))
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(el.Theme.Surface.Page).Children(func() { el.View(c) })
+	}, 900, 360)
+	el.Focus()
+	tt.Frame()
+	tt.Advance(time.Second)
+	shown := el.shownGuides()
+	leave := shown["core.leave"]
+	if leave == nil || !leave.offered || len(leave.keys) == 0 {
+		t.Fatalf("code fence core.leave guide = %+v, want offered with keys", leave)
+	}
+	if leave.at.Pos.Offset != 0 || leave.at.Stop != 0 {
+		t.Fatalf("code fence core.leave guide at %+v, want start of first code line", leave.at)
+	}
+	if nest := shown["lists.nest"]; nest != nil && nest.offered {
+		t.Fatalf("code fence lists.nest guide should not be offered: %+v", nest)
+	}
+	tabEv := ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyTab, Time: time.Unix(902, 0)}
+	in, ok := el.keyIntent(tabEv)
+	if !ok {
+		t.Fatal("Tab produced no intent")
+	}
+	if _, isLeave := in.(vocab.Leave); !isLeave {
+		t.Fatalf("Tab in opening fence resolved to %T, want vocab.Leave", in)
+	}
+	el.Editor.Do(in, tabEv.Time)
+	if h := el.Editor.Selection().Head; h.Pos.Offset != 0 || h.Stop != 0 {
+		t.Fatalf("after Tab, caret = %+v, want start of first code line", h)
+	}
+	if got := el.Editor.Engine.Snapshot().Root().Slot(0).Child(0).Slot(0).Content().Text(); got != "" {
+		t.Fatalf("after Tab in opening fence, code text = %q, want empty", got)
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	if g := el.shownGuides()["core.leave"]; g != nil && g.offered {
+		t.Fatalf("after entering code, core.leave guide still offered: %+v", g)
+	}
+
+	// Once on the first code line, Tab indents as usual.
+	in, ok = el.keyIntent(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyTab, Time: time.Unix(903, 0)})
+	if !ok {
+		t.Fatal("Tab in code produced no intent")
+	}
+	el.Editor.Do(in, time.Unix(903, 0))
+	if got := el.Editor.Engine.Snapshot().Root().Slot(0).Child(0).Slot(0).Content().Text(); got != "    " {
+		t.Fatalf("after Tab on code line, code text = %q, want 4 spaces", got)
+	}
+}
