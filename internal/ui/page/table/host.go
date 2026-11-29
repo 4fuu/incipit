@@ -148,6 +148,7 @@ type Scroll struct {
 	X     float32
 	Over  motion.Elastic
 	Glide motion.Glide
+	Wheel motion.Wheel
 }
 
 // Host is the page surface capability required by table controls, motion, and painting.

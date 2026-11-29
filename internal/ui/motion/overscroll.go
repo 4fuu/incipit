@@ -160,6 +160,18 @@ func AxisScroll(
 	if elastic == nil {
 		return AxisResult{Position: position}
 	}
+	if !policy.Container && input == Direct && elastic.phase == Notch && delta != 0 && elastic.offset != 0 {
+		// A partial wheel increment can arrive as precise input. Keep
+		// using the active wheel band instead of switching to a touchpad pull.
+		if delta*elastic.offset < 0 {
+			elastic.stretchWheel(-delta, 0, elastic.limit, elastic.spring, at)
+			return AxisResult{Position: position, Handled: true}
+		}
+		delta = elastic.retract(delta, 0, at)
+		if delta == 0 {
+			return AxisResult{Position: position, Handled: true}
+		}
+	}
 	elastic.Observe(delta, input, at)
 	if !policy.Container {
 		// A position the range left behind, as when the content shrank

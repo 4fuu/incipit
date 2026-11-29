@@ -42,6 +42,7 @@ func (el *Element) applyRestoredScroll(pl *pageLayout) {
 	el.scroll = max(low, min(*el.restoreScroll, high))
 	el.restoreScroll = nil
 	el.glide.Cancel()
+	el.wheel.Cancel()
 	el.overscroll.Reset()
 	// The restored offset was saved at this viewport height. Mark the
 	// height as followed so the next view does not mistake opening the
@@ -94,6 +95,8 @@ func (el *Element) follow(pl *pageLayout, now time.Time) {
 		return
 	}
 	ed.reveal = false
+	// A reveal takes the view from the wheel's notches still on their way.
+	el.wheel.Cancel()
 	if pc, ok := pl.lookup(ed.Selection().Head); ok && pc.unit.kind != nil {
 		pc.unit.kind.reveal(el, pc, now)
 	}
@@ -137,14 +140,16 @@ func (el *Element) revealCaret(pl *pageLayout, now time.Time) {
 	el.revealing = true
 }
 
-// stepViewport brings the glide and the pull past an edge to now, and
-// reports whether either still moves.
+// stepViewport brings the wheel's notches, the glide and the pull past an
+// edge to now, and reports whether any of them still moves.
 func (el *Element) stepViewport(now time.Time, animate bool) bool {
-	_, pulling := el.overscroll.Step(now, animate)
+	low, high := el.scrollRange(el.Editor.layout)
+	var scrolling bool
+	el.scroll, scrolling = components.OverscrollEditor.Step(&el.wheel, &el.overscroll,
+		el.scroll, low, high, el.viewport.H, el.UIFontSize, now, animate)
 	// A range that shrank past the page, as text deleted at its end,
 	// leaves it astray: it glides back in once the hand has let it be,
 	// rather than leaving the next scroll to find itself past the edge.
-	low, high := el.scrollRange(el.Editor.layout)
 	if high < el.ranged[1] && el.scroll > high || low > el.ranged[0] && el.scroll < low {
 		el.astray = true
 	}
@@ -152,25 +157,28 @@ func (el *Element) stepViewport(now time.Time, animate bool) bool {
 	if el.astray && (el.glide.Moving() || el.scroll >= low && el.scroll <= high) {
 		el.astray = false
 	}
-	if el.astray && !pulling {
+	if el.astray && el.overscroll.Offset() == 0 {
 		if now.Before(el.held) {
 			return true
 		}
 		el.astray = false
+		el.wheel.Cancel()
 		el.glide.Settle(el.scroll, low, high, now)
 	}
 	var gliding bool
 	el.scroll, gliding = el.glide.Step(el.scroll, now, animate)
-	return pulling || gliding
+	return scrolling || gliding
 }
 
 // scrollBy scrolls by hand: it stops a glide, holds the page against the
-// caret a moment, and pulls elastic past an edge.
+// caret a moment, and pulls elastic past an edge. A notch of a mouse wheel
+// joins the wheel's glide instead of jumping the page the whole notch at
+// once; a touchpad's precise gesture moves it as it comes.
 func (el *Element) scrollBy(ev ui.InputEvent, now time.Time) {
 	el.glide.Cancel()
 	el.held = now.Add(manualHold)
 	low, high := el.scrollRange(el.Editor.layout)
-	el.scroll = components.OverscrollEditor.Scroll(&el.overscroll, el.scroll, ev.DY, low, high, el.viewport.H, el.UIFontSize, ev)
+	el.scroll = components.OverscrollEditor.Scroll(&el.wheel, &el.overscroll, el.scroll, ev.DY, low, high, el.viewport.H, el.UIFontSize, ev)
 }
 
 // --- animation ------------------------------------------------------------

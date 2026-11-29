@@ -120,6 +120,9 @@ type fieldState struct {
 	// homeTo is where the field goes as it comes home: its horizon, 0,
 	// or where something arriving stands in view (order.go).
 	homeTo float32
+	// manual is until when a scroll by hand keeps the field from pinning
+	// itself to the end.
+	manual time.Time
 	// arrivals are what was just made, moved or put back, by row or card
 	// id, from when the field first showed each (order.go).
 	arrivals map[string]arrival
@@ -133,8 +136,10 @@ type fieldState struct {
 	measured map[string]float32
 	measures uint64
 	// over is how far past its ends the field is pulled, as the panels and
-	// tables pull, and viewH the field's height, for its reach.
+	// tables pull, wheel the notches of a mouse wheel on their way to it,
+	// and viewH the field's height, for its reach.
 	over  motion.Elastic
+	wheel motion.Wheel
 	viewH float32
 	edges components.EdgeFade
 	// stuck is how far the pill has gone into staying at the window's top

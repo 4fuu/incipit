@@ -237,6 +237,66 @@ func TestScrollingLeavesThePillAndItsRibbonsSteady(t *testing.T) {
 	}
 }
 
+// A notch of a mouse wheel glides the field to its distance over a few
+// frames, as it scrolls the page, rather than jumping the whole notch.
+func TestWheelNotchesGlideTheField(t *testing.T) {
+	state, library, tester := onField(t, 1260, 850)
+	groups := []GroupItem{{ID: "1", Name: "Inbox", Inbox: true}}
+	for i := range 40 {
+		groups = append(groups, GroupItem{ID: fmt.Sprint(100 + i), Name: fmt.Sprintf("Shelf %d", i+1)})
+	}
+	library.groupTree = map[string][]GroupItem{"": groups}
+	library.rev++
+	settle(tester)
+	if state.field.hi < 200 {
+		t.Fatalf("the field scrolls only to %v", state.field.hi)
+	}
+	before := state.field.scroll
+	tester.Wheel(600, 700, 0, 100)
+	if state.field.scroll != before {
+		t.Fatalf("a wheel's notch jumped the field from %v to %v", before, state.field.scroll)
+	}
+	tester.Advance(16 * time.Millisecond)
+	tester.Frame()
+	first := state.field.scroll - before
+	if first <= 0 || first >= 100 {
+		t.Fatalf("the notch's first frame moved %v of 100", first)
+	}
+	for range 40 {
+		tester.Advance(16 * time.Millisecond)
+		tester.Frame()
+	}
+	if d := state.field.scroll - before; abs32(d-100) > 0.5 {
+		t.Fatalf("the notch landed at %v, want 100", d)
+	}
+}
+
+// A field resting at its end, as it keeps to the end after a change, is
+// taken from it by the next scroll up at once: the end pin must not pull
+// it back while the wheel still turns.
+func TestWheelUpFromTheFieldsEndTakesItAtOnce(t *testing.T) {
+	state, library, tester := onField(t, 1260, 850)
+	groups := []GroupItem{{ID: "1", Name: "Inbox", Inbox: true}}
+	for i := range 40 {
+		groups = append(groups, GroupItem{ID: fmt.Sprint(100 + i), Name: fmt.Sprintf("Shelf %d", i+1)})
+	}
+	library.groupTree = map[string][]GroupItem{"": groups}
+	library.rev++
+	settle(tester)
+	if state.field.hi < 200 {
+		t.Fatalf("the field scrolls only to %v", state.field.hi)
+	}
+	state.field.scroll = state.field.hi - 0.4
+	state.field.home, state.field.homing, state.field.homeTo = true, true, state.field.hi
+	before := state.field.scroll
+	tester.Wheel(600, 700, 0, -100)
+	tester.Advance(16 * time.Millisecond)
+	tester.Frame()
+	if state.field.scroll >= before {
+		t.Fatalf("the field stayed at its end: %v, from %v", state.field.scroll, before)
+	}
+}
+
 // Clicking a group title narrows the field to it without focusing the
 // search pill when the pill was unfocused.
 func TestClickingGroupTitleDoesNotFocusSearchPill(t *testing.T) {
