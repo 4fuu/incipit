@@ -203,3 +203,9 @@ func cloneEntries(entries []Entry) []Entry {
 	}
 	return out
 }
+
+// FetchREADME returns the repository's README markdown. Implemented by the
+// market host work.
+func (s *ServiceImpl) FetchREADME(ctx context.Context, repo string) (string, error) {
+	return "", nil
+}

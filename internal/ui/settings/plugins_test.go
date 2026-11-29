@@ -127,6 +127,8 @@ func (f *pagePluginHost) Browse(ctx context.Context) ([]plugins.Entry, error) {
 	return f.entries, nil
 }
 
+func (f *pagePluginHost) FetchREADME(context.Context, string) (string, error) { return "", nil }
+
 func (f *pagePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
 	if f.discoverErr != nil {
 		return nil, f.discoverErr

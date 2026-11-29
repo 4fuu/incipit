@@ -374,6 +374,8 @@ func (f *fakePluginService) Browse(ctx context.Context) ([]plugins.Entry, error)
 	}
 	return f.entries, nil
 }
+func (f *fakePluginService) FetchREADME(context.Context, string) (string, error) { return "", nil }
+
 func (f *fakePluginService) Discover(context.Context) ([]plugins.Entry, error) {
 	return nil, nil
 }

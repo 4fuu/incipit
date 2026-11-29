@@ -38,6 +38,8 @@ type Manifest struct {
 	Author      string   `json:"author,omitempty"`
 	License     string   `json:"license,omitempty"`
 	Homepage    string   `json:"homepage,omitempty"`
+	AuthorURL   string   `json:"authorUrl,omitempty"`
+	FundingURL  string   `json:"fundingUrl,omitempty"`
 	Entry       string   `json:"entry"`
 	Capabilities Capabilities `json:"capabilities,omitempty"`
 }
@@ -75,6 +77,13 @@ type Entry struct {
 	// curated entry, the repository for a discovered one. An update is
 	// accepted only from the same origin.
 	Origin string `json:"origin,omitempty"`
+	// AuthorURL and FundingURL link the author and a donate page.
+	AuthorURL  string `json:"authorUrl,omitempty"`
+	FundingURL string `json:"fundingUrl,omitempty"`
+	// Stars and UpdatedAt describe a discovered repository's popularity
+	// and last push; empty for a curated entry that does not carry them.
+	Stars     int    `json:"stars,omitempty"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
 // Entry sources, from most to least reviewed.
@@ -140,6 +149,9 @@ type Service interface {
 	// Discover scans GitHub for repositories tagged with the plugin topic
 	// and returns them as unreviewed entries (SourceGitHub).
 	Discover(ctx context.Context) ([]Entry, error)
+	// FetchREADME returns the repository's README markdown for the detail
+	// view, or an empty string when none is available.
+	FetchREADME(ctx context.Context, repo string) (string, error)
 	// Policies builds the enabled plugins' policies for the manifest.
 	// A plugin that fails to build is reported and skipped, never fatal.
 	Policies() ([]*policy.Policy, []error)

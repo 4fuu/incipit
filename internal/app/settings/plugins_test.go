@@ -168,6 +168,8 @@ func (f *fakePluginHost) Browse(ctx context.Context) ([]plugins.Entry, error) {
 	return f.entries, nil
 }
 
+func (f *fakePluginHost) FetchREADME(context.Context, string) (string, error) { return "", nil }
+
 func (f *fakePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
 	f.calls = append(f.calls, "discover")
 	if f.discoverErr != nil {
