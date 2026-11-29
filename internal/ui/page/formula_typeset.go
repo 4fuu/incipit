@@ -199,7 +199,7 @@ type formulaInks struct {
 
 // Draw draws box with its baseline's start at origin. Colors the formula
 // names itself are kept.
-func drawFormula(p *ui.Painter, box *untie.Box, origin ui.Point, inks formulaInks) {
+func drawFormula(p *ui.Painter, box *untie.Box, origin ui.Point, inks formulaInks, moving bool) {
 	if p == nil || box == nil {
 		return
 	}
@@ -207,7 +207,7 @@ func drawFormula(p *ui.Painter, box *untie.Box, origin ui.Point, inks formulaInk
 	if drawing == nil || len(drawing.ops) == 0 {
 		return
 	}
-	components.WithTextOrigin(p, origin, func(origin ui.Point) {
+	components.WithTextOrigin(p, origin, moving, func(origin ui.Point) {
 		// The viewport is the box's ink, a pad around it so its edges keep
 		// their smoothing: set from its start and centered across its height,
 		// it puts the baseline's start at origin.

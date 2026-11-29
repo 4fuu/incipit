@@ -80,11 +80,17 @@ type Element struct {
 	// it shrank past the page, which then glides back in (stepViewport).
 	ranged   [2]float32
 	astray   bool
-	edges          components.EdgeFade
-	viewport       ui.Rect
-	windowW        float32
-	windowH        float32 // fallback size from c.Size() before first Draw
-	column         float32 // the column's left, in the element
+	edges    components.EdgeFade
+	viewport ui.Rect
+	windowW  float32
+	windowH  float32 // fallback size from c.Size() before first Draw
+	column   float32 // the column's left, in the element
+	// textX is where the page's text last painted, and textPainted whether
+	// it has; textMoving tells that it moved sideways or is scrolling, so
+	// its fractional origin is carried by a transform while it moves.
+	textX       float32
+	textPainted bool
+	textMoving  bool
 	// drag is the press the page holds until it lets go: a control's or
 	// the text's (controls.go). menuChosen is whether a secondary click
 	// readied the menu since the last press or key, menuOffers whether it

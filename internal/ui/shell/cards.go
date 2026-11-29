@@ -258,28 +258,40 @@ func (s *State) cardView(c *ui.Context, semantic theme.Theme, fr stageFrame, cd 
 	scale := fr.Rect.W / max(fr.Size.W, 1)
 	// Its frame stands as tall as the change has it, its contents laid out
 	// at their own height within: a card growing or shrinking shows more
-	// or less of itself, and is never stretched.
+	// or less of itself, and is never stretched. It moves by its transform,
+	// never its layout: standing, a translation paints its text as text at
+	// rest (Evil's paint), on whole pixels and with subpixel antialiasing.
 	frame := ui.Box(c.Key("card-"+fr.ID)).Absolute().Left(0).Top(0).Size(fr.Size.W, fr.Rect.H/max(scale, 0.01)).
 		TransformOrigin(0, 0).Scale(scale, scale).Translate(at.X+fr.Rect.X, at.Y+fr.Rect.Y).
 		Opacity(fr.Shown).Radius(12 * m.k).Clip().Role(ui.RoleGroup)
 	// The rim is inside the card's edge and takes room from what it holds:
 	// the contents stand within it, padded the less, so they are m.pad
 	// from the edge all round.
+	ground := cd.kind.ground()
+	var groundColor ui.Color
 	rim := float32(0)
-	if cd.kind.ground() {
+	if ground {
 		rim = components.Rim
 		// Arriving, it is marked, unless it is its own row, which is.
 		arriving := float32(0)
 		if !slices.Contains(cd.rows, fr.ID) {
 			arriving = s.arrivalAt(fr.ID, c.Now())
 		}
-		frame.Background(components.Blend(semantic.Surface.Page, semantic.Accent.Tint, arriving)).
-			Border(rim, semantic.Border.Variant)
+		groundColor = components.Blend(semantic.Surface.Page, semantic.Accent.Tint, arriving)
+		frame.Background(groundColor).Border(rim, semantic.Border.Variant)
 	}
 	s.field.drawing = cardPlace{rect: fr.Rect, scale: scale, box: frame.LayoutBounds()}
 	frame.Children(func() {
 		box := ui.Column(c.Key("content")).Size(fr.Size.W-2*rim, fr.Size.H-2*rim).Shrink(0).Padding(m.pad - rim)
-		if !cd.kind.drawsLive(s) {
+		if ground {
+			// A cached layer keeps subpixel antialiasing only when its root
+			// paints an opaque background; the frame's ground is behind it,
+			// not in it, so the box carries the same ground.
+			box.Background(groundColor)
+		}
+		if ground && !cd.kind.drawsLive(s) {
+			// A card without a ground of its own cannot make its layer
+			// opaque; those few draw live, keeping their text's subpixels.
 			box.Cache()
 		}
 		if !current {

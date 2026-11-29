@@ -8,13 +8,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// WithTextOrigin draws text from a fixed horizontal device-pixel phase,
-// carrying its fractional position in one translation. A shaped run, or
-// a formula's glyphs and rules, then moves as a whole. The supplied
-// origin and translation add up to at; logical geometry stays unchanged.
-func WithTextOrigin(p *ui.Painter, at ui.Point, draw func(ui.Point)) {
+// WithTextOrigin draws text from a fixed horizontal device-pixel phase
+// while it moves, carrying its fractional position in one translation: a
+// shaped run, or a formula's glyphs and rules, then moves as a whole. At
+// rest it draws at at, where the text system puts the run on a whole
+// pixel itself, so that its glyphs keep subpixel antialiasing. The
+// supplied origin and translation add up to at; logical geometry stays
+// unchanged.
+func WithTextOrigin(p *ui.Painter, at ui.Point, moving bool, draw func(ui.Point)) {
 	origin := at
 	origin.X = float32(math.Round(float64(at.X*p.Scale()))) / p.Scale()
+	if !moving || origin.X == at.X {
+		draw(at)
+		return
+	}
 	p.Transform(ui.Translation(at.X-origin.X, 0), 0, 0, func() { draw(origin) })
 }
 

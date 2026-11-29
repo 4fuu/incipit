@@ -378,7 +378,7 @@ func (el *Element) paintFigure(p *ui.Painter, u *unitLayout, ux, uy float32, now
 	if a := hinted * el.captionRoom(u); a > 0.001 {
 		s := u.surfaces[0]
 		lay, x := hintOf(u, el.Editor.theme, m)
-		paintText(p, lay, ux+s.x+x, uy+s.y+hintTop(s, lay), t.Text.Muted.Alpha(0.65*a))
+		paintText(p, lay, ux+s.x+x, uy+s.y+hintTop(s, lay), t.Text.Muted.Alpha(0.65*a), el.textMoving)
 	}
 }
 

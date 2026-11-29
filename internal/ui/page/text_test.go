@@ -16,7 +16,7 @@ func TestTextMovesAsOneLineAtFractionalOrigins(t *testing.T) {
 		tester := ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Fill().Background(ui.RGB(0, 0, 0)).Draw(func(p *ui.Painter, _ ui.Rect) {
 				ink := ui.RGB(220, 220, 220)
-				paintText(p, layout, 24+dx, 24, ink)
+				paintText(p, layout, 24+dx, 24, ink, true)
 				p.Transform(ui.Translation(dx, 0), 0, 0, func() {
 					p.TextLayout(layout, 324, 24, ink)
 				})
