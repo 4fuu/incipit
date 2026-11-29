@@ -1,4 +1,4 @@
-{ pkgs }:
+{ pkgs, buildGoApplication }:
 
 let
   inherit (pkgs) lib;
@@ -16,9 +16,13 @@ let
     sha256 = "e73fd72048981d0cc13e9dc436a7eaba07ffb6eff58c8a59dc75c1df746663a0";
   };
 in
-pkgs.buildGo127Module {
+buildGoApplication {
   pname = app.slug;
   inherit (app) version;
+  go = pkgs.go_1_27;
+  modules = ../gomod2nix.toml;
+  disableGoCache = true;
+  CGO_ENABLED = 0;
 
   src = lib.fileset.toSource {
     root = ../.;
@@ -32,18 +36,16 @@ pkgs.buildGo127Module {
       ../locales
       ../tools
       (lib.fileset.fileFilter (file: !lib.hasSuffix ".png" file.name) ../assets)
-      (lib.fileset.fileFilter (
-        file:
-        !(
-          lib.hasSuffix ".ttf" file.name || lib.hasSuffix ".otf" file.name || lib.hasSuffix ".bin" file.name
-        )
-      ) ../internal)
+      (lib.fileset.fileFilter
+        (
+          file:
+            !(
+              lib.hasSuffix ".ttf" file.name || lib.hasSuffix ".otf" file.name || lib.hasSuffix ".bin" file.name
+            )
+        ) ../internal)
     ];
   };
 
-  vendorHash = "sha256-Kr6ZhiZ058wN5QazwhuP4Sjidk//L2JKoUK1MxPvuBI=";
-  proxyVendor = true;
-  env.CGO_ENABLED = 0;
 
   nativeBuildInputs = [
     pkgs.wrapGAppsHook3
