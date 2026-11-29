@@ -7,6 +7,8 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 	"github.com/caelyreth/incipit/internal/app/keymap"
+	"github.com/caelyreth/incipit/internal/app/manifest"
+	"github.com/caelyreth/incipit/internal/editor/policy"
 )
 
 func TestSettingsRoundTrip(t *testing.T) {
@@ -96,5 +98,37 @@ func TestDecodeNewerVersionReturnsErrNewerVersion(t *testing.T) {
 	err := s.Decode([]byte(`{"version": 999, "theme": "system", "uiFontSize": 13, "proseFontSize": 17, "lineSpacing": 1.6}`))
 	if !errors.Is(err, ErrNewerVersion) {
 		t.Fatalf("err = %v, want ErrNewerVersion", err)
+	}
+}
+
+// A loaded plugin that does not compile leaves the saved settings intact:
+// the record is read on the built-ins alone, with a notice, instead of
+// being reset to defaults.
+func TestSettingsDecodeFallsBackToBuiltins(t *testing.T) {
+	state := DefaultState()
+	if _, err := state.Apply(SetOption("notation.reveal", "hidden")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := state.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	before := manifest.Plugins
+	t.Cleanup(func() { manifest.Plugins = before })
+	manifest.Plugins = []*policy.Policy{policy.Define(policy.CoreID, func(*policy.P) {})}
+
+	var restored State
+	if err := restored.Decode(data); err != nil {
+		t.Fatalf("a broken plugin failed the decode: %v", err)
+	}
+	if restored.Policy["notation.reveal"] != "hidden" {
+		t.Fatalf("the saved values were lost: %#v", restored.Policy)
+	}
+	if got, want := len(restored.Program.Catalog().Policies), len(compileBuiltins(nil).Catalog().Policies); got != want {
+		t.Fatalf("the program has %d policies, want the %d built-ins", got, want)
+	}
+	if notice := restored.pluginNotice; notice == nil || notice.Kind != PluginNoticeSettings {
+		t.Fatalf("notice = %#v", notice)
 	}
 }

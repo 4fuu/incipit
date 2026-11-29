@@ -146,7 +146,7 @@ func TestServiceEffectsRouteByStamp(t *testing.T) {
 		}}, nil
 	}
 	app.services = host
-	host.sync([]serviceSpec{{id: "demo", name: "Demo"}})
+	host.sync([]serviceSpec{{id: "demo", name: "Demo", storage: true}})
 
 	el := app.pageElement()
 	el.Editor.Effect(policy.Effect{
@@ -255,7 +255,7 @@ func TestBackgroundServiceAppliesEditsAsAgent(t *testing.T) {
 		}}, nil
 	}
 	app.services = host
-	host.sync([]serviceSpec{{id: "sync", name: "Sync"}})
+	host.sync([]serviceSpec{{id: "sync", name: "Sync", storage: true}})
 
 	waitForService(t, "the background call", func() bool {
 		return len(fake.snapshotCalls()) > 0
@@ -340,6 +340,11 @@ func TestATickIsSkippedWhileThePluginIsBusy(t *testing.T) {
 type fakePluginService struct {
 	config    plugins.Config
 	installed []plugins.Installed
+	entries   []plugins.Entry
+	// browseGate holds a fetch open, so a test can see the window while
+	// the network is still out.
+	browseGate    chan struct{}
+	browseStarted chan struct{}
 }
 
 func (f *fakePluginService) Config() plugins.Config                { return f.config }
@@ -356,8 +361,18 @@ func (f *fakePluginService) Install(context.Context, plugins.Entry, plugins.Vers
 }
 func (f *fakePluginService) Remove(string) error           { return nil }
 func (f *fakePluginService) SetEnabled(string, bool) error { return nil }
-func (f *fakePluginService) Browse(context.Context) ([]plugins.Entry, error) {
-	return nil, nil
+func (f *fakePluginService) Browse(ctx context.Context) ([]plugins.Entry, error) {
+	if f.browseStarted != nil {
+		f.browseStarted <- struct{}{}
+	}
+	if f.browseGate != nil {
+		select {
+		case <-f.browseGate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return f.entries, nil
 }
 func (f *fakePluginService) Discover(context.Context) ([]plugins.Entry, error) {
 	return nil, nil
@@ -691,5 +706,88 @@ func TestServiceDataStoreRoundTrip(t *testing.T) {
 	}
 	if ds.Get("cursor") != nil {
 		t.Fatal("delete should have persisted")
+	}
+}
+
+// A service proposes edits only while it holds the storage grant: without
+// it the same result changes nothing.
+func TestServiceEditsNeedTheStorageGrant(t *testing.T) {
+	app := serviceTestApp(t)
+	typeIntoActivePage(t, app, "seed")
+	session := activeSession(t, app)
+	paragraph := session.engine.Snapshot().Root().Slot(0).Child(0).ID()
+
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	host := fakeServiceHost(app, fake, nil)
+	host.decode = func(string, doc.Reader, []jsplugin.Op) ([]doc.Op, error) {
+		return []doc.Op{doc.EditText{
+			At:    doc.SlotRef{Node: paragraph, Slot: 0},
+			Items: []doc.Item{doc.TextItem("granted", nil)},
+		}}, nil
+	}
+	app.services = host
+	host.sync([]serviceSpec{{id: "demo", name: "Demo"}})
+	result := map[string]any{
+		"sheet": int64(session.key),
+		"edits": []any{map[string]any{"op": "editText"}},
+	}
+	app.applyServiceResult(host, host.plugin("demo"), nil, result)
+	text := func() string { return session.engine.Snapshot().Root().Slot(0).Child(0).Text() }
+	if got := text(); got != "seed" {
+		t.Fatalf("edits landed without the storage grant: %q", got)
+	}
+
+	host.sync([]serviceSpec{{id: "demo", name: "Demo", storage: true}})
+	app.applyServiceResult(host, host.plugin("demo"), nil, result)
+	if got := text(); got != "grantedseed" {
+		t.Fatalf("edits from the granted plugin = %q", got)
+	}
+}
+
+// A result belongs to the runtime that produced it: one from a plugin
+// since replaced or disabled changes nothing.
+func TestServiceEditsFromAStaleRuntimeAreDropped(t *testing.T) {
+	app := serviceTestApp(t)
+	typeIntoActivePage(t, app, "seed")
+	session := activeSession(t, app)
+	paragraph := session.engine.Snapshot().Root().Slot(0).Child(0).ID()
+
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	host := fakeServiceHost(app, fake, nil)
+	host.decode = func(string, doc.Reader, []jsplugin.Op) ([]doc.Op, error) {
+		return []doc.Op{doc.EditText{
+			At:    doc.SlotRef{Node: paragraph, Slot: 0},
+			Items: []doc.Item{doc.TextItem("edit", nil)},
+		}}, nil
+	}
+	app.services = host
+	host.sync([]serviceSpec{{id: "demo", name: "Demo", source: "export function build() { return 1 }", storage: true}})
+	replaced := host.plugin("demo")
+	// A reload: the plugin's source changes, so its runtime is replaced.
+	host.sync([]serviceSpec{{id: "demo", name: "Demo", source: "export function build() { return 2 }", storage: true}})
+	if host.plugin("demo") == replaced {
+		t.Fatal("the runtime was not replaced")
+	}
+	result := map[string]any{
+		"sheet": int64(session.key),
+		"edits": []any{map[string]any{"op": "editText"}},
+	}
+	text := func() string { return session.engine.Snapshot().Root().Slot(0).Child(0).Text() }
+	app.applyServiceResult(host, replaced, nil, result)
+	if got := text(); got != "seed" {
+		t.Fatalf("a replaced runtime's edits landed: %q", got)
+	}
+
+	current := host.plugin("demo")
+	app.applyServiceResult(host, current, nil, result)
+	if got := text(); got != "editseed" {
+		t.Fatalf("the current runtime's edits = %q", got)
+	}
+
+	// Disabled: even the runtime that was current is no longer the host's.
+	host.sync(nil)
+	app.applyServiceResult(host, current, nil, result)
+	if got := text(); got != "editseed" {
+		t.Fatalf("a disabled runtime's edits landed: %q", got)
 	}
 }

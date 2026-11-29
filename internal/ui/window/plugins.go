@@ -67,7 +67,8 @@ func (a *AppState) syncPlugins() {
 func isPluginChange(kind appsettings.ChangeKind) bool {
 	switch kind {
 	case appsettings.ChangePluginsEnabled, appsettings.ChangePluginEnabled,
-		appsettings.ChangePluginRemove, appsettings.ChangePluginInstall, appsettings.ChangePluginLoad:
+		appsettings.ChangePluginRemove, appsettings.ChangePluginInstall, appsettings.ChangePluginLoad,
+		appsettings.ChangePluginInstalled:
 		return true
 	}
 	return false

@@ -27,6 +27,10 @@ type pagePluginHost struct {
 	previewErr  error
 	browseErr   error
 	discoverErr error
+	// browseGate holds a fetch open, so a test can draw the page while
+	// the network is still out.
+	browseGate    chan struct{}
+	browseStarted chan struct{}
 }
 
 func (f *pagePluginHost) Config() plugins.Config { return f.config }
@@ -71,6 +75,7 @@ func (f *pagePluginHost) Install(_ context.Context, entry plugins.Entry, version
 		Enabled:  true,
 		Verified: true,
 		Granted:  version.Capabilities,
+		Origin:   entry.Origin,
 	}
 	f.installed = f.put(installed)
 	return installed, nil
@@ -105,7 +110,17 @@ func (f *pagePluginHost) SetEnabled(id string, on bool) error {
 	return nil
 }
 
-func (f *pagePluginHost) Browse(context.Context) ([]plugins.Entry, error) {
+func (f *pagePluginHost) Browse(ctx context.Context) ([]plugins.Entry, error) {
+	if f.browseStarted != nil {
+		f.browseStarted <- struct{}{}
+	}
+	if f.browseGate != nil {
+		select {
+		case <-f.browseGate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	if f.browseErr != nil {
 		return nil, f.browseErr
 	}
@@ -885,5 +900,103 @@ func TestPluginsPageUpdateApproval(t *testing.T) {
 	}
 	if !tester.HasText(locales.PluginsInstalledBadge()) {
 		t.Fatalf("the installed badge is missing: %#v", tester.Texts())
+	}
+}
+
+// A fetch in flight shows on the plugin page as a stopped refresh and a
+// way to stop it, and the page takes the cancel.
+func TestPluginsPageShowsAFetchInFlight(t *testing.T) {
+	host := &pagePluginHost{
+		config:        plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		entries:       []plugins.Entry{pageEntry()},
+		browseGate:    make(chan struct{}),
+		browseStarted: make(chan struct{}, 1),
+	}
+	product, state := pluginsPage(t, host)
+	delivered := make(chan appsettings.Change, 1)
+	product.Deliver = func(change appsettings.Change) { delivered <- change }
+
+	state.Apply(appsettings.BrowsePlugins())
+	select {
+	case <-host.browseStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fetch never reached the host")
+	}
+	tester := ui.NewTester(state.cards(appsettings.Plugins), 640, 1900)
+	tester.Frame()
+	if !tester.HasText(locales.Cancel()) {
+		t.Fatalf("no way to stop the fetch: %#v", tester.Texts())
+	}
+	shootPlugins(t, tester, "plugins-fetching")
+	refresh, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsRefresh())
+	if !ok || !refresh.Disabled {
+		t.Fatalf("refresh while fetching = %+v", refresh)
+	}
+	if err := tester.Click(locales.Cancel()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if product.Data().Plugins.Loading {
+		t.Fatal("the cancel did not stop the fetch")
+	}
+	if tester.HasText(locales.Cancel()) {
+		t.Fatalf("the cancel survives the fetch: %#v", tester.Texts())
+	}
+	close(host.browseGate)
+	select {
+	case <-delivered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the cancelled fetch never returned")
+	}
+}
+
+// Two sources may publish the same id: both are listed as themselves, and
+// only the installed copy's own publisher offers its update.
+func TestPluginsPageListsTheSameIDFromTwoSources(t *testing.T) {
+	const curated = "https://plugins.example/index.json"
+	const other = "https://other.example/index.json"
+	host := &pagePluginHost{
+		config: plugins.Config{Enabled: true, Sources: []string{curated}},
+		installed: []plugins.Installed{{
+			Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.0.0", Author: "Ada"},
+			Enabled:  true,
+			Verified: true,
+			Origin:   curated,
+		}},
+		entries: []plugins.Entry{
+			{
+				ID: "focus", Name: "Focus", Author: "Ada", Origin: curated,
+				Versions: []plugins.Version{{Version: "2.0.0", API: jsplugin.API}},
+			},
+			{
+				ID: "focus", Name: "Focus", Author: "Ola", Origin: other,
+				Versions: []plugins.Version{{Version: "3.0.0", API: jsplugin.API}},
+			},
+		},
+	}
+	_, state := pluginsPage(t, host)
+	tester := ui.NewTester(state.cards(appsettings.Plugins), 640, 1900)
+	tester.Frame()
+	if err := tester.Click(locales.PluginsRefresh()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	for _, text := range []string{locales.PluginsInstalledBadge(), locales.PluginsUpdate(), locales.PluginsInstall()} {
+		if !tester.HasText(text) {
+			t.Fatalf("missing %q in %#v", text, tester.Texts())
+		}
+	}
+	shootPlugins(t, tester, "plugins-two-sources")
+	if err := tester.Click(locales.PluginsUpdate()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if len(host.installed) != 1 || host.installed[0].Manifest.Version != "2.0.0" || host.installed[0].Origin != curated {
+		t.Fatalf("the update came from another publisher: %#v", host.installed)
+	}
+	if !tester.HasText(locales.PluginsInstall()) {
+		t.Fatalf("the other publisher's entry lost its install: %#v", tester.Texts())
 	}
 }

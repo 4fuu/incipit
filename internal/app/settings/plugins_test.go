@@ -35,6 +35,12 @@ type fakePluginHost struct {
 	configErr   error
 	installs    []plugins.Entry
 	calls       []string
+	// browseGate and installGate hold a network call open, so a test can
+	// see the page while the work is still in flight.
+	browseGate     chan struct{}
+	browseStarted  chan struct{}
+	installGate    chan struct{}
+	installStarted chan struct{}
 }
 
 func (f *fakePluginHost) Config() plugins.Config { return f.config }
@@ -82,8 +88,18 @@ func (f *fakePluginHost) LoadDir(path string) (plugins.Installed, error) {
 	return installed, nil
 }
 
-func (f *fakePluginHost) Install(_ context.Context, entry plugins.Entry, version plugins.Version) (plugins.Installed, error) {
+func (f *fakePluginHost) Install(ctx context.Context, entry plugins.Entry, version plugins.Version) (plugins.Installed, error) {
 	f.calls = append(f.calls, "install:"+entry.ID+"@"+version.Version)
+	if f.installStarted != nil {
+		f.installStarted <- struct{}{}
+	}
+	if f.installGate != nil {
+		select {
+		case <-f.installGate:
+		case <-ctx.Done():
+			return plugins.Installed{}, ctx.Err()
+		}
+	}
 	f.installs = append(f.installs, entry)
 	if f.installErr != nil {
 		return plugins.Installed{}, f.installErr
@@ -93,6 +109,7 @@ func (f *fakePluginHost) Install(_ context.Context, entry plugins.Entry, version
 		Enabled:  true,
 		Verified: true,
 		Granted:  version.Capabilities,
+		Origin:   entry.Origin,
 	}
 	f.installed = f.put(installed)
 	return installed, nil
@@ -133,8 +150,18 @@ func (f *fakePluginHost) SetEnabled(id string, on bool) error {
 	return nil
 }
 
-func (f *fakePluginHost) Browse(context.Context) ([]plugins.Entry, error) {
+func (f *fakePluginHost) Browse(ctx context.Context) ([]plugins.Entry, error) {
 	f.calls = append(f.calls, "browse")
+	if f.browseStarted != nil {
+		f.browseStarted <- struct{}{}
+	}
+	if f.browseGate != nil {
+		select {
+		case <-f.browseGate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	if f.browseErr != nil {
 		return nil, f.browseErr
 	}
@@ -957,5 +984,298 @@ export async function sync() {}`
 	host.installed[0].Manifest.Version = "1.1.0"
 	if detail := state.Data().Plugins.Detail; detail == nil || detail.RunsWhileHidden {
 		t.Fatalf("a new version kept the old declarations: %#v", detail)
+	}
+}
+
+// Listings are keyed by publisher and id, as the catalog is: two sources
+// may publish the same id, and only the installed copy's own publisher
+// offers its update.
+func TestPluginsListingsKeyByOriginAndID(t *testing.T) {
+	const curated = "https://plugins.example/index.json"
+	const other = "https://other.example/index.json"
+	repo := "https://github.com/ada/focus"
+	host := &fakePluginHost{
+		installed: []plugins.Installed{{
+			Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.0.0"},
+			Verified: true,
+			Origin:   curated,
+		}},
+		entries: []plugins.Entry{
+			{
+				ID: "focus", Name: "Focus", Origin: curated,
+				Versions: []plugins.Version{
+					{Version: "1.0.0", API: jsplugin.API},
+					{Version: "2.0.0", API: jsplugin.API},
+				},
+			},
+			{
+				ID: "focus", Name: "Focus", Origin: other,
+				Versions: []plugins.Version{{Version: "3.0.0", API: jsplugin.API}},
+			},
+		},
+		discovered: []plugins.Entry{{
+			ID: "focus", Name: "Focus", Repo: repo, Origin: repo,
+			Versions: []plugins.Version{{Version: "4.0.0", API: jsplugin.API}},
+		}},
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	data := state.Data().Plugins
+	if len(data.Browse) != 2 {
+		t.Fatalf("browse = %#v", data.Browse)
+	}
+	byOrigin := make(map[string]PluginListing, len(data.Browse))
+	for _, listing := range data.Browse {
+		byOrigin[listing.Entry.Origin] = listing
+	}
+	installed, ok := byOrigin[curated]
+	if !ok || !installed.Installed || !installed.Update || installed.Version.Version != "2.0.0" {
+		t.Fatalf("the installed publisher's listing = %#v", installed)
+	}
+	sameID, ok := byOrigin[other]
+	if !ok || sameID.Entry.ID != "focus" || sameID.Installed || sameID.Update {
+		t.Fatalf("another registry's same-id listing = %#v", sameID)
+	}
+	if len(data.Discovered) != 1 {
+		t.Fatalf("discovered = %#v", data.Discovered)
+	}
+	if sameID := data.Discovered[0]; sameID.Entry.ID != "focus" || sameID.Installed || sameID.Update {
+		t.Fatalf("a discovered repository's same-id listing = %#v", sameID)
+	}
+}
+
+// A confirmation is bound to what the page showed: the publisher, the
+// release, its package digest and the capabilities it asks.
+func TestPluginsConfirmationIsBoundToTheApproval(t *testing.T) {
+	release := plugins.Version{
+		Version: "2.0.0", API: jsplugin.API,
+		SHA256:       "8f14e45fceea167a5a36dedd4bea2543",
+		Capabilities: plugins.Capabilities{Network: []string{"api.example.com"}},
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*PluginApproval)
+		stale  bool
+	}{
+		{"unchanged", func(*PluginApproval) {}, false},
+		{"another digest", func(a *PluginApproval) { a.Release.SHA256 = "c9f0f895fb98ab9159f51fd0297e236d" }, true},
+		{"another publisher", func(a *PluginApproval) { a.Entry.Origin = "https://other.example/index.json" }, true},
+		{"widened capabilities", func(a *PluginApproval) {
+			a.Release.Capabilities.Network = []string{"api.example.com", "*.other.com"}
+		}, true},
+		{"storage added", func(a *PluginApproval) { a.Release.Capabilities.Storage = true }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := &fakePluginHost{installed: []plugins.Installed{{
+				Manifest: plugins.Manifest{ID: "net", Name: "Net", Version: "1.0.0"},
+				Verified: true,
+				Granted:  plugins.Capabilities{},
+				Origin:   "https://plugins.example/index.json",
+			}}}
+			state := pluginHostState(host)
+			entry := plugins.Entry{
+				ID: "net", Name: "Net", Origin: "https://plugins.example/index.json",
+				Versions: []plugins.Version{release},
+			}
+			if _, err := state.Apply(InstallPlugin(entry, release)); err != nil {
+				t.Fatal(err)
+			}
+			pending := state.Data().Plugins.Pending
+			if pending == nil {
+				t.Fatal("no approval asked for a release that widens the grant")
+			}
+			confirmation := *pending
+			tc.mutate(&confirmation)
+
+			outcome, err := state.Apply(ConfirmPlugin(confirmation))
+			if err != nil {
+				t.Fatal(err)
+			}
+			installed := slices.Contains(host.calls, "install:net@2.0.0")
+			if tc.stale {
+				if outcome.Applied || outcome.PolicyChanged || installed {
+					t.Fatalf("a stale confirmation installed: %#v, calls %v", outcome, host.calls)
+				}
+				if state.Data().Plugins.Pending == nil {
+					t.Fatal("a stale confirmation spent the approval")
+				}
+				return
+			}
+			if !outcome.Applied || !outcome.PolicyChanged || !installed {
+				t.Fatalf("the confirmation did not install: %#v, calls %v", outcome, host.calls)
+			}
+		})
+	}
+}
+
+// A fetch runs off the UI thread: the change returns while the network is
+// still out, the page says it is loading, and the result comes back
+// through the host's own apply path.
+func TestPluginsBrowseReturnsBeforeTheNetworkDoes(t *testing.T) {
+	host := &fakePluginHost{
+		entries: []plugins.Entry{{
+			ID: "focus", Name: "Focus",
+			Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
+		}},
+		browseGate:    make(chan struct{}),
+		browseStarted: make(chan struct{}, 1),
+	}
+	state := pluginHostState(host)
+	delivered := make(chan Change, 1)
+	state.Deliver = func(change Change) { delivered <- change }
+
+	outcome, err := state.Apply(BrowsePlugins())
+	if err != nil || !outcome.Applied {
+		t.Fatalf("browse = %#v, %v", outcome, err)
+	}
+	select {
+	case <-host.browseStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fetch never reached the host")
+	}
+	if data := state.Data().Plugins; !data.Loading || data.Browsed || len(data.Browse) != 0 {
+		t.Fatalf("the page while the fetch runs = %#v", data)
+	}
+	if outcome, err := state.Apply(BrowsePlugins()); err != nil || outcome.Applied {
+		t.Fatalf("a second fetch = %#v, %v", outcome, err)
+	}
+	if outcome, err := state.Apply(InstallPlugin(plugins.Entry{ID: "other"}, plugins.Version{Version: "1.0.0"})); err != nil || outcome.Applied {
+		t.Fatalf("an install during a fetch = %#v, %v", outcome, err)
+	}
+
+	close(host.browseGate)
+	var result Change
+	select {
+	case result = <-delivered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fetch never reported back")
+	}
+	if result.Kind != ChangePluginFetched || result.PluginFetch == nil {
+		t.Fatalf("result = %#v", result)
+	}
+	if _, err := state.Apply(result); err != nil {
+		t.Fatal(err)
+	}
+	data := state.Data().Plugins
+	if data.Loading || !data.Browsed || len(data.Browse) != 1 || data.Browse[0].Entry.ID != "focus" {
+		t.Fatalf("the page after the fetch = %#v", data)
+	}
+}
+
+// Cancelling a fetch stops it, and its result, arriving after, changes
+// nothing.
+func TestPluginsCancelDropsTheFetchInFlight(t *testing.T) {
+	host := &fakePluginHost{
+		entries: []plugins.Entry{{
+			ID: "focus", Name: "Focus",
+			Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
+		}},
+		browseGate:    make(chan struct{}),
+		browseStarted: make(chan struct{}, 1),
+	}
+	state := pluginHostState(host)
+	delivered := make(chan Change, 1)
+	state.Deliver = func(change Change) { delivered <- change }
+
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-host.browseStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fetch never reached the host")
+	}
+	if outcome, err := state.Apply(CancelPlugin()); err != nil || !outcome.Applied {
+		t.Fatalf("cancel = %#v, %v", outcome, err)
+	}
+	if data := state.Data().Plugins; data.Loading {
+		t.Fatalf("the page still loads after the cancel: %#v", data)
+	}
+	var result Change
+	select {
+	case result = <-delivered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the cancelled fetch never returned")
+	}
+	if outcome, err := state.Apply(result); err != nil || outcome.Applied {
+		t.Fatalf("a cancelled fetch's result = %#v, %v", outcome, err)
+	}
+	if data := state.Data().Plugins; data.Browsed || len(data.Browse) != 0 || data.Notice != nil {
+		t.Fatalf("a cancelled fetch reached the page: %#v", data)
+	}
+}
+
+// An install downloads off the UI thread too, and reports through the
+// host's apply path.
+func TestPluginsInstallReturnsBeforeTheDownloadDoes(t *testing.T) {
+	host := &fakePluginHost{
+		installGate:    make(chan struct{}),
+		installStarted: make(chan struct{}, 1),
+	}
+	state := pluginHostState(host)
+	delivered := make(chan Change, 1)
+	state.Deliver = func(change Change) { delivered <- change }
+
+	entry := plugins.Entry{ID: "focus", Name: "Focus", Origin: "https://plugins.example/index.json"}
+	version := plugins.Version{Version: "1.0.0", API: jsplugin.API, SHA256: "8f14e45fceea167a5a36dedd4bea2543"}
+	outcome, err := state.Apply(InstallPlugin(entry, version))
+	if err != nil || !outcome.Applied || outcome.PolicyChanged {
+		t.Fatalf("install = %#v, %v", outcome, err)
+	}
+	select {
+	case <-host.installStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the install never reached the host")
+	}
+	if data := state.Data().Plugins; !data.Loading || len(data.Installed) != 0 {
+		t.Fatalf("the page while the install runs = %#v", data)
+	}
+
+	close(host.installGate)
+	var result Change
+	select {
+	case result = <-delivered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the install never reported back")
+	}
+	if result.Kind != ChangePluginInstalled || result.PluginInstalled == nil {
+		t.Fatalf("result = %#v", result)
+	}
+	if outcome, err := state.Apply(result); err != nil || !outcome.Applied || !outcome.PolicyChanged {
+		t.Fatalf("the finished install = %#v, %v", outcome, err)
+	}
+	data := state.Data().Plugins
+	if data.Loading || len(data.Installed) != 1 || data.Installed[0].Manifest.ID != "focus" {
+		t.Fatalf("the page after the install = %#v", data)
+	}
+}
+
+// A plugin whose policy does not compile leaves the app on its built-ins,
+// with a notice, instead of taking it down.
+func TestDefaultStateFallsBackToBuiltins(t *testing.T) {
+	before := manifest.Plugins
+	t.Cleanup(func() { manifest.Plugins = before })
+	manifest.Plugins = []*policy.Policy{policy.Define(policy.CoreID, func(*policy.P) {})}
+
+	state := DefaultState()
+	state.Plugins = &fakePluginHost{}
+	if state.Program == nil {
+		t.Fatal("no program")
+	}
+	want := compileBuiltins(nil).Catalog().Policies
+	got := state.Program.Catalog().Policies
+	if len(got) != len(want) {
+		t.Fatalf("program has %d policies, want the %d built-ins", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].ID != want[i].ID {
+			t.Fatalf("policy %d = %q, want built-in %q", i, got[i].ID, want[i].ID)
+		}
+	}
+	notice := state.Data().Plugins.Notice
+	if notice == nil || notice.Kind != PluginNoticeSettings || notice.Title != locales.PluginsLoadFailed() {
+		t.Fatalf("notice = %#v", notice)
 	}
 }

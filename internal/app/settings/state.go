@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"context"
 	"errors"
+	"log"
 	"maps"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
@@ -30,6 +32,11 @@ type State struct {
 	// Plugins is the host the Plugins page drives. It is nil when this
 	// build has no host, and the page then says so and offers nothing.
 	Plugins plugins.Service
+	// Deliver applies a change through the host's own settings path, on
+	// the UI thread: the page's work that reaches the network reports its
+	// result back through it. Nil runs that work inline, as tests and
+	// headless hosts do.
+	Deliver func(Change)
 	// pluginBrowse is the last registry fetch, pluginDiscovered the last
 	// GitHub scan, pluginBrowsed whether one ran, and pluginNotice the last
 	// failure the page reports.
@@ -37,6 +44,13 @@ type State struct {
 	pluginDiscovered []plugins.Entry
 	pluginBrowsed    bool
 	pluginNotice     *PluginNotice
+	// pluginRun numbers the plugin work in flight, so a result from work
+	// since cancelled or replaced changes nothing.
+	pluginRun uint64
+	// pluginLoading is true while a fetch or an install runs off the UI
+	// thread, and pluginCancel stops it.
+	pluginLoading bool
+	pluginCancel  context.CancelFunc
 	// pluginDiscoverNotice is the last GitHub scan's failure, kept apart
 	// from the page's other notices so the community tier can report it.
 	pluginDiscoverNotice *PluginNotice
@@ -53,15 +67,24 @@ type State struct {
 	pluginDecls *pluginDeclCache
 }
 
-// DefaultState matches Incipit's initial settings.
+// DefaultState matches Incipit's initial settings. A loaded plugin whose
+// policy does not compile is left out, and the page says so, so a broken
+// plugin never keeps the editor from opening.
 func DefaultState() State {
-	prog := mustCompile(nil)
+	prog, pluginErr := tryCompile(nil)
+	var notice *PluginNotice
+	if pluginErr != nil {
+		log.Printf("plugins do not compile, starting on built-ins alone: %v", pluginErr)
+		notice = &PluginNotice{Kind: PluginNoticeSettings, Title: locales.PluginsLoadFailed(), Detail: pluginErr.Error()}
+		prog = compileBuiltins(nil)
+	}
 	return State{
 		Presentation: DefaultPresentation(),
 		Appearance:   DefaultAppearance(),
 		Keymap:       keymap.Default(keymap.Declared(prog.Catalog())),
 		Program:      prog,
 		pluginDecls:  newPluginDeclCache(),
+		pluginNotice: notice,
 	}
 }
 
@@ -107,6 +130,7 @@ func (s *State) Apply(change Change) (Outcome, error) {
 		return s.applyPolicy(change)
 	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
 		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
+		ChangePluginFetched, ChangePluginInstalled,
 		ChangePluginOpen, ChangePluginClose, ChangePluginAccessOpen, ChangePluginAccessClose:
 		return s.applyPlugins(change)
 	default:

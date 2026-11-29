@@ -162,6 +162,11 @@ const (
 	// and ChangePluginAccessClose returns to its panel.
 	ChangePluginAccessOpen
 	ChangePluginAccessClose
+	// ChangePluginFetched carries a browse-and-discover fetch's result
+	// back from the work that ran off the UI thread, and
+	// ChangePluginInstalled carries a finished install back the same way.
+	ChangePluginFetched
+	ChangePluginInstalled
 )
 
 // Change is a complete settings mutation. Only fields selected by Kind are read.
@@ -185,6 +190,29 @@ type Change struct {
 	PluginInstall   *PluginInstall
 	PluginPath      string
 	PluginConfirmed bool
+	// PluginFetch and PluginInstalled are the results plugin work that ran
+	// off the UI thread reports back through State.Deliver.
+	PluginFetch     *PluginFetch
+	PluginInstalled *PluginInstallResult
+}
+
+// PluginFetch is a browse-and-discover fetch's result: the entries each
+// source returned and the failures that stood in their way. Run is the
+// work the fetch started for, so a result from cancelled work is dropped.
+type PluginFetch struct {
+	Run         uint64
+	Entries     []plugins.Entry
+	BrowseErr   error
+	Discovered  []plugins.Entry
+	DiscoverErr error
+}
+
+// PluginInstallResult is a finished install: the release it ran, and its
+// failure when it did not land.
+type PluginInstallResult struct {
+	Run     uint64
+	Install PluginInstall
+	Err     error
 }
 
 // PluginInstall is one registry release an install change installs.
