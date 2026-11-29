@@ -123,7 +123,7 @@ func (s *State) fieldView(c *ui.Context, semantic theme.Theme, look stageLook, x
 	if listed {
 		rects = z.Rows(heights, listWide(f.cards))
 	} else {
-		z.RoomBelow = h/2 - foot - m.horizon.Below
+		z.RoomBelow, z.RoomAbove = h/2-foot-m.horizon.Below, h/2-top-m.horizon.Above
 		rects, marks = s.slotted(z, f, heights, bands)
 	}
 	frames := make([]stageFrame, len(rects))

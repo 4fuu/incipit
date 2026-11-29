@@ -29,7 +29,7 @@ func TestBlocksTakeTheirSlotsOutwardFromThePill(t *testing.T) {
 			}
 		}
 	}
-	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20}
+	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, RoomAbove: 100}
 	rects, _, slots := z.Place([]float32{80, 80, 80, 80, 80, 80}, nil, nil)
 	if rects[0].Y != 20 || rects[1].Y != 20 || rects[2].Y != 20 || rects[3].Y != -100 || rects[5].Y != -100 {
 		t.Fatalf("With no room under the pill, the first three should stand side by side under it, the next three over it: %+v", rects)
@@ -63,7 +63,7 @@ func TestBlocksTakeTheirSlotsOutwardFromThePill(t *testing.T) {
 // in the column it stands nearest the pill in; past that, to the shorter
 // side, over the pill reaching no further than under it.
 func TestBlocksFillTheRoomUnderThePillFirst(t *testing.T) {
-	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, RoomBelow: 280}
+	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, RoomBelow: 280, RoomAbove: 280}
 	rects, _, _ := z.Place([]float32{200, 40, 60, 80, 50, 200, 100, 200}, nil, nil)
 	// Across: 200 in the middle, 40 right, 60 left.
 	if rects[3].X != rects[1].X || rects[3].Y != 20+40+10 {
@@ -81,6 +81,13 @@ func TestBlocksFillTheRoomUnderThePillFirst(t *testing.T) {
 	if rects[7].Y >= 0 || rects[7].X == rects[5].X {
 		t.Fatalf("Over the pill, the next should take the column nearest it: %+v after %+v.", rects[7], rects[5])
 	}
+	// Over the pill runs past the window's top only once every column
+	// under it runs past the window's foot.
+	z.RoomAbove = 150
+	if low, _, _ := z.Place([]float32{200, 40, 60, 80, 50, 200}, nil, nil); low[5].Y < 0 {
+		t.Fatalf("With room under the pill in the window, nothing should run past its top: %+v.", low[5])
+	}
+	z.RoomAbove = 280
 	if nowhere, _, _ := z.Place([]float32{200, 40, 60, 80, 50, 200, 100, 200, 290}, nil, nil); nowhere[8].Y < 0 {
 		t.Fatalf("What fits nowhere should go on under the pill, not over it: %+v.", nowhere[8])
 	}
@@ -89,7 +96,7 @@ func TestBlocksFillTheRoomUnderThePillFirst(t *testing.T) {
 // Tall blocks past what the window holds balance the two sides rather
 // than all going on under the pill, the field still resting on it.
 func TestTallBlocksBalanceTheTwoSides(t *testing.T) {
-	z := stageHorizon{Cols: 2, Col: 300, Gap: 16, Above: 30, Below: 30, RoomBelow: 420}
+	z := stageHorizon{Cols: 2, Col: 300, Gap: 16, Above: 30, Below: 30, RoomBelow: 420, RoomAbove: 420}
 	rects, _, _ := z.Place([]float32{500, 300, 450, 250, 400, 350, 300, 200, 450, 300, 250}, nil, nil)
 	over := 0
 	for _, r := range rects {
@@ -121,7 +128,7 @@ func TestAListFillsItsRowsInReadingOrder(t *testing.T) {
 // nearer band holds starts past it, the half levelled across and a
 // ring's room left, its name there where named, in each half it takes.
 func TestBandsStandAsRings(t *testing.T) {
-	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, Ring: 30, RoomBelow: 100}
+	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, Ring: 30, RoomBelow: 100, RoomAbove: 200}
 	// Two in the nearest band, under the pill; with no room under it, the
 	// next starts over it.
 	rects, marks, _ := z.Place([]float32{50, 80, 50, 50, 50}, []int{0, 0, 1, 1, 1}, nil)
@@ -152,7 +159,7 @@ func TestBandsStandAsRings(t *testing.T) {
 // The screen's order reads the rows over the horizon from the top, then
 // those under it, each left to right, however the slots were filled.
 func TestTheScreenOrderReadsAsTheFieldStands(t *testing.T) {
-	z := stageHorizon{Cols: 4, Col: 100, Gap: 10, Above: 20, Below: 20}
+	z := stageHorizon{Cols: 4, Col: 100, Gap: 10, Above: 20, Below: 20, RoomAbove: 60}
 	heights := []float32{50, 50, 50, 50, 50, 50, 50, 50, 50}
 	rects, _, _ := z.Place(heights, nil, nil)
 	var got []int
