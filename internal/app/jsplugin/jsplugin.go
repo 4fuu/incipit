@@ -1,8 +1,6 @@
 package jsplugin
 
 import (
-	"errors"
-
 	"github.com/caelyreth/incipit/internal/editor/policy"
 )
 
@@ -25,5 +23,5 @@ type Plugin struct {
 // after every built-in, and the catalog, settings cards, commands and
 // showcase work as they do for a built-in policy.
 func Define(p Plugin) (*policy.Policy, error) {
-	return nil, errors.New("jsplugin: Define not implemented")
+	return define(p)
 }
