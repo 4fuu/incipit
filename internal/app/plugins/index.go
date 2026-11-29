@@ -33,11 +33,6 @@ var (
 	maxExtractBytes int64 = 256 << 20
 )
 
-// Discover scans GitHub for repositories tagged with the plugin topic.
-func (s *ServiceImpl) Discover(ctx context.Context) ([]Entry, error) {
-	return nil, nil
-}
-
 func newHTTPClient() *http.Client {
 	return &http.Client{Timeout: httpTimeout}
 }
@@ -92,10 +87,16 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 	}
 
 	s.mu.Lock()
-	s.catalog = make(map[string]Entry, len(merged))
-	for id, entry := range merged {
-		s.catalog[id] = cloneEntry(*entry)
+	catalog := make(map[string]Entry, len(merged))
+	for id, entry := range s.catalog {
+		if entry.Source == SourceGitHub {
+			catalog[id] = cloneEntry(entry)
+		}
 	}
+	for id, entry := range merged {
+		catalog[id] = cloneEntry(*entry)
+	}
+	s.catalog = catalog
 	s.mu.Unlock()
 
 	entries := make([]Entry, 0, len(merged))

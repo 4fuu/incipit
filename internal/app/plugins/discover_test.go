@@ -1,0 +1,215 @@
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/caelyreth/incipit/internal/app/jsplugin"
+)
+
+// rewriteTransport sends GitHub hosts to a local test server so discovery
+// exercises its real URLs without reaching the network.
+type rewriteTransport struct {
+	target *url.URL
+}
+
+func (t rewriteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	clone.URL.Scheme = t.target.Scheme
+	clone.URL.Host = t.target.Host
+	clone.Host = ""
+	return http.DefaultTransport.RoundTrip(clone)
+}
+
+func githubTestClient(t *testing.T, srv *httptest.Server) *http.Client {
+	t.Helper()
+	target, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Client{Timeout: 5 * time.Second, Transport: rewriteTransport{target: target}}
+}
+
+func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
+	manifest := Manifest{
+		ID:          "demo",
+		Name:        "Demo Plugin",
+		Version:     "1.0.0",
+		API:         jsplugin.API,
+		Locales:     []string{"en"},
+		Description: "A discovered plugin",
+		Author:      "Ada",
+		License:     "MIT",
+		Entry:       "index.js",
+		Capabilities: Capabilities{
+			Network: []string{"api.example.com"},
+		},
+	}
+	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
+
+	var searches, demoManifests, brokenManifests, forks atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/search/repositories", func(w http.ResponseWriter, r *http.Request) {
+		searches.Add(1)
+		query := r.URL.Query()
+		if got := query.Get("q"); got != "topic:incipit-plugin fork:false archived:false" {
+			t.Errorf("search q = %q", got)
+		}
+		if query.Get("sort") != "stars" || query.Get("order") != "desc" || query.Get("per_page") != "30" {
+			t.Errorf("search parameters = %s", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"items": []map[string]any{
+				{
+					"full_name":        "acme/forked",
+					"html_url":         "https://github.com/acme/forked",
+					"default_branch":   "main",
+					"stargazers_count": 100,
+					"fork":             true,
+				},
+				{
+					"full_name":        "acme/demo",
+					"html_url":         "https://github.com/acme/demo",
+					"default_branch":   "main",
+					"stargazers_count": 42,
+					"fork":             false,
+				},
+				{
+					"full_name":        "acme/broken",
+					"html_url":         "https://github.com/acme/broken",
+					"default_branch":   "main",
+					"stargazers_count": 7,
+					"fork":             false,
+				},
+			},
+		})
+	})
+	mux.HandleFunc("/acme/demo/main/plugin.json", func(w http.ResponseWriter, r *http.Request) {
+		demoManifests.Add(1)
+		json.NewEncoder(w).Encode(manifest)
+	})
+	mux.HandleFunc("/acme/broken/main/plugin.json", func(w http.ResponseWriter, r *http.Request) {
+		brokenManifests.Add(1)
+		w.Write([]byte("{not json"))
+	})
+	mux.HandleFunc("/acme/forked/main/plugin.json", func(w http.ResponseWriter, r *http.Request) {
+		forks.Add(1)
+		http.NotFound(w, r)
+	})
+	mux.HandleFunc("/index.json", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(Index{V: 1, Entries: []Entry{{
+			ID:   "curated",
+			Name: "Curated",
+			Versions: []Version{{
+				Version: "0.9.0",
+				API:     jsplugin.API,
+				URL:     "https://github.com/acme/curated/releases/download/0.9.0/plugin.zip",
+			}},
+		}}})
+	})
+	mux.HandleFunc("/acme/demo/releases/download/1.0.0/plugin.zip", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(bundle)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	service, _ := newTestService(t, Config{Sources: []string{"https://raw.githubusercontent.com/index.json"}})
+	service.client = githubTestClient(t, srv)
+
+	entries, err := service.Discover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("discovered %#v", entries)
+	}
+	entry := entries[0]
+	if entry.ID != "demo" || entry.Name != "Demo Plugin" || entry.Author != "Ada" ||
+		entry.Description != "A discovered plugin" || entry.License != "MIT" {
+		t.Fatalf("entry = %#v", entry)
+	}
+	if entry.Repo != "https://github.com/acme/demo" || entry.Source != SourceGitHub {
+		t.Fatalf("entry source = %#v", entry)
+	}
+	if len(entry.Versions) != 1 {
+		t.Fatalf("versions = %#v", entry.Versions)
+	}
+	version := entry.Versions[0]
+	if version.Version != "1.0.0" || version.API != jsplugin.API ||
+		version.URL != "https://github.com/acme/demo/releases/download/1.0.0/plugin.zip" {
+		t.Fatalf("version = %#v", version)
+	}
+	if len(version.Capabilities.Network) != 1 || version.Capabilities.Network[0] != "api.example.com" {
+		t.Fatalf("capabilities = %#v", version.Capabilities)
+	}
+	if searches.Load() != 1 || demoManifests.Load() != 1 || brokenManifests.Load() != 1 {
+		t.Fatalf("requests = search %d, demo %d, broken %d", searches.Load(), demoManifests.Load(), brokenManifests.Load())
+	}
+	if forks.Load() != 0 {
+		t.Fatalf("fork manifest fetched %d times", forks.Load())
+	}
+
+	cached, err := service.Discover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cached) != 1 || cached[0].ID != "demo" {
+		t.Fatalf("cached entries = %#v", cached)
+	}
+	if searches.Load() != 1 || demoManifests.Load() != 1 {
+		t.Fatalf("cache miss: search %d, demo %d", searches.Load(), demoManifests.Load())
+	}
+
+	service.mu.Lock()
+	service.lastDiscover = time.Now().Add(-discoverTTL - time.Second)
+	service.mu.Unlock()
+	if _, err := service.Discover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if searches.Load() != 2 {
+		t.Fatalf("expired cache did not refresh: search %d", searches.Load())
+	}
+
+	browsed, err := service.Browse(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(browsed) != 1 || browsed[0].ID != "curated" {
+		t.Fatalf("browsed entries = %#v", browsed)
+	}
+
+	installed, err := service.Install(context.Background(), entry, version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installed.Verified {
+		t.Fatalf("discovered install marked verified: %#v", installed)
+	}
+	if installed.Manifest.ID != "demo" || installed.Enabled {
+		t.Fatalf("installed = %#v", installed)
+	}
+}
+
+func TestDiscoverReportsSearchFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		http.Error(w, "API rate limit exceeded", http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+
+	service, _ := newTestService(t, Config{})
+	service.client = githubTestClient(t, srv)
+
+	if _, err := service.Discover(context.Background()); err == nil {
+		t.Fatal("expected a rate limit error")
+	} else {
+		wantError(t, err, "403")
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
 	"github.com/caelyreth/incipit/internal/app/phrases"
@@ -26,6 +27,9 @@ type ServiceImpl struct {
 	verifiedIDs map[string]bool
 	catalog     map[string]Entry
 	data        map[string]*DataStore
+
+	discovered   []Entry
+	lastDiscover time.Time
 }
 
 var _ Service = (*ServiceImpl)(nil)
