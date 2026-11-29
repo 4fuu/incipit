@@ -158,6 +158,10 @@ const (
 	// ChangePluginClose returns to the list.
 	ChangePluginOpen
 	ChangePluginClose
+	// ChangePluginAccessOpen shows the selected plugin's access subpage,
+	// and ChangePluginAccessClose returns to its panel.
+	ChangePluginAccessOpen
+	ChangePluginAccessClose
 )
 
 // Change is a complete settings mutation. Only fields selected by Kind are read.

@@ -547,8 +547,7 @@ export async function sync() {}`
 	for _, text := range []string{
 		"Focus Mode", "by Ada · v1.5.0 · MIT", locales.PluginsHomepage(homepage),
 		"Dims everything but the paragraph being written.",
-		locales.PluginsGrantedNetwork("api.example.com"), locales.PluginsGrantedStorage(),
-		locales.PluginsRunsWhileHidden(), locales.PluginsAccess(), locales.PluginsOptions(),
+		"api.example.com", locales.PluginsAccess(), locales.PluginsOptions(),
 		locales.PluginsBackToList(), "Mode", "Focus mode",
 	} {
 		if !tester.HasText(text) {
@@ -560,8 +559,8 @@ export async function sync() {}`
 			t.Fatalf("list section %q shows in the panel: %#v", text, tester.Texts())
 		}
 	}
-	if _, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsRemoveNamed("Focus Mode")); !ok {
-		t.Fatal("no remove action in the panel")
+	if !tester.HasText(locales.PluginsRemoveNamed("Focus Mode")) {
+		t.Fatal("no remove overflow action in the panel")
 	}
 	if err := tester.Click(locales.PluginsHomepage(homepage)); err != nil {
 		t.Fatal(err)
@@ -570,6 +569,33 @@ export async function sync() {}`
 		t.Fatalf("homepage opened %#v", opened)
 	}
 	shootPlugins(t, tester, "plugin-panel")
+
+	access, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsAccess())
+	if !ok {
+		t.Fatal("no navigable access row in the panel")
+	}
+	tester.ClickAt(access.Bounds.X+access.Bounds.W/2, access.Bounds.Y+access.Bounds.H/2)
+	tester.Advance(time.Second)
+	tester.Frame()
+	for _, text := range []string{
+		locales.PluginsGrantedNetwork("api.example.com"), locales.PluginsGrantedStorage(),
+		locales.PluginsRunsWhileHidden(),
+	} {
+		if !tester.HasText(text) {
+			t.Fatalf("missing access subpage text %q in %#v", text, tester.Texts())
+		}
+	}
+	shootPlugins(t, tester, "plugin-access")
+	back, ok := tester.AccessByRole(ui.RoleButton, "Focus Mode")
+	if !ok {
+		t.Fatal("no back action in the access subpage")
+	}
+	tester.ClickAt(back.Bounds.X+back.Bounds.W/2, back.Bounds.Y+back.Bounds.H/2)
+	tester.Advance(time.Second)
+	tester.Frame()
+	if !tester.HasText(locales.PluginsOptions()) {
+		t.Fatalf("access back did not return to the panel: %#v", tester.Texts())
+	}
 
 	option, ok := tester.AccessByRole(ui.RoleSwitch, "Mode")
 	if !ok {

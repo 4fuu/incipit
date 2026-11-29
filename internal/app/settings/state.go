@@ -40,6 +40,8 @@ type State struct {
 	pluginApproval *PluginApproval
 	// pluginSelected is the installed plugin whose panel the page shows.
 	pluginSelected string
+	// pluginAccess shows the selected plugin's access subpage.
+	pluginAccess bool
 	// pluginDecls caches the installed versions whose services keep running
 	// while the window is hidden, so a panel does not rebuild them each
 	// frame.
@@ -100,7 +102,7 @@ func (s *State) Apply(change Change) (Outcome, error) {
 		return s.applyPolicy(change)
 	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
 		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
-		ChangePluginOpen, ChangePluginClose:
+		ChangePluginOpen, ChangePluginClose, ChangePluginAccessOpen, ChangePluginAccessClose:
 		return s.applyPlugins(change)
 	default:
 		return Outcome{}, ErrInvalidChange

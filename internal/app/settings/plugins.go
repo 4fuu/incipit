@@ -122,6 +122,8 @@ type PluginsData struct {
 	Pending *PluginApproval
 	// Detail is the installed plugin whose panel the page shows, or nil.
 	Detail *PluginDetail
+	// DetailAccess shows the selected plugin's access subpage.
+	DetailAccess bool
 	// Browsed is whether a fetch has run, so an empty list reads as "none
 	// found" rather than "not looked for".
 	Browsed bool
@@ -179,6 +181,16 @@ func OpenPlugin(id string) Change {
 // ClosePlugin returns the Plugins page to its list.
 func ClosePlugin() Change {
 	return Change{Kind: ChangePluginClose}
+}
+
+// OpenPluginAccess shows the selected plugin's access subpage.
+func OpenPluginAccess() Change {
+	return Change{Kind: ChangePluginAccessOpen}
+}
+
+// ClosePluginAccess returns from the access subpage to the plugin's panel.
+func ClosePluginAccess() Change {
+	return Change{Kind: ChangePluginAccessClose}
 }
 
 // BrowsePlugins fetches every configured source.
@@ -327,12 +339,26 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			return Outcome{Applied: true}, nil
 		}
 		s.pluginSelected = change.PluginID
+		s.pluginAccess = false
 		return Outcome{Applied: true}, nil
 	case ChangePluginClose:
 		if s.pluginSelected == "" {
 			return Outcome{}, nil
 		}
 		s.pluginSelected = ""
+		s.pluginAccess = false
+		return Outcome{Applied: true}, nil
+	case ChangePluginAccessOpen:
+		if s.pluginSelected == "" || s.pluginAccess {
+			return Outcome{Applied: true}, nil
+		}
+		s.pluginAccess = true
+		return Outcome{Applied: true}, nil
+	case ChangePluginAccessClose:
+		if !s.pluginAccess {
+			return Outcome{}, nil
+		}
+		s.pluginAccess = false
 		return Outcome{Applied: true}, nil
 	}
 	return Outcome{}, ErrInvalidChange
@@ -510,6 +536,7 @@ func (s State) pluginsData() PluginsData {
 		Browse:    browse,
 		Pending:   pending,
 		Detail:    detail,
+		DetailAccess: s.pluginAccess && detail != nil,
 		Browsed:   s.pluginBrowsed,
 		Notice:    s.pluginNotice,
 	}

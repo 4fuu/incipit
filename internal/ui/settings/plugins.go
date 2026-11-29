@@ -260,6 +260,11 @@ func (s *State) pluginPanel(c *ui.Context, semantic theme.Theme, sec Section) {
 	inset := theme.Space04.DIPs(scale)
 	animate := s.motion(c)
 
+	if data.DetailAccess {
+		s.pluginAccessPage(c, semantic, detail, animate)
+		return
+	}
+
 	ui.Row(c).WidthPercent(100).PaddingX(inset).Children(func() {
 		components.Button{
 			Key:     "plugin-back",
@@ -292,15 +297,16 @@ func (s *State) pluginPanel(c *ui.Context, semantic theme.Theme, sec Section) {
 					Animate:  animate,
 					Action:   func(on bool) { s.apply(appsettings.SetPluginEnabled(detail.ID, on)) },
 				}.View(c, semantic)
-				components.IconButton{
-					Key:     "plugin-panel-remove-" + detail.ID,
+				components.MenuButton{
+					Key:     "plugin-panel-more-" + detail.ID,
 					Label:   locales.PluginsRemoveNamed(name),
-					Tooltip: locales.PluginsRemove(),
-					Icon:    components.IconTrash.SVG(),
-					Style:   components.SubtleButton,
-					Size:    components.MediumButton,
+					Icon:    components.IconMore.SVG(),
 					Animate: animate,
-					Action:  func() { s.apply(appsettings.RemovePlugin(detail.ID)) },
+					Build: func(m *ui.Menu) {
+						if components.MenuItem(m.Item(locales.PluginsRemove()), components.IconTrash).Danger().Chosen() {
+							s.apply(appsettings.RemovePlugin(detail.ID))
+						}
+					},
 				}.View(c, semantic)
 			})
 		})
@@ -323,22 +329,22 @@ func (s *State) pluginPanel(c *ui.Context, semantic theme.Theme, sec Section) {
 		components.SettingGroup{
 			Key: "plugin-access-" + detail.ID, Label: locales.PluginsAccess(),
 			Children: func() {
-				var rows []string
-				if len(detail.Granted.Network) > 0 {
-					rows = append(rows, locales.PluginsGrantedNetwork(strings.Join(detail.Granted.Network, ", ")))
-				}
-				if detail.Granted.Storage {
-					rows = append(rows, locales.PluginsGrantedStorage())
-				}
-				if detail.RunsWhileHidden {
-					rows = append(rows, locales.PluginsRunsWhileHidden())
-				}
-				if len(rows) == 0 {
-					rows = append(rows, locales.PluginsNoAccess())
-				}
-				for i, row := range rows {
-					components.SettingRow{Label: row, Last: i == len(rows)-1}.View(c, semantic)
-				}
+				components.SettingRow{
+					Label:       locales.PluginsAccess(),
+					Description: pluginAccessSummary(detail),
+					Last:        true,
+					Control: func() {
+						components.IconButton{
+							Key:     "plugin-access-open-" + detail.ID,
+							Label:   locales.PluginsAccess(),
+							Icon:    components.IconChevronRight.SVG(),
+							Style:   components.SubtleButton,
+							Size:    components.CompactButton,
+							Animate: animate,
+							Action:  func() { s.apply(appsettings.OpenPluginAccess()) },
+						}.View(c, semantic)
+					},
+				}.View(c, semantic)
 			},
 		}.View(c, semantic)
 	})
@@ -377,6 +383,70 @@ func (s *State) pluginPanel(c *ui.Context, semantic theme.Theme, sec Section) {
 			})
 		})
 	}
+}
+
+// pluginAccessPage is the selected plugin's access subpage: a back action
+// to the panel, the access heading, and the granted capabilities as rows.
+func (s *State) pluginAccessPage(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
+	scale := s.Theme.UIFontSize
+	inset := theme.Space04.DIPs(scale)
+	ui.Row(c).WidthPercent(100).PaddingX(inset).Children(func() {
+		components.Button{
+			Key:     "plugin-access-back",
+			Label:   detail.Name,
+			Style:   components.SubtleButton,
+			Size:    components.MediumButton,
+			Animate: animate,
+			Action:  func() { s.apply(appsettings.ClosePluginAccess()) },
+		}.View(c, semantic)
+	})
+	ui.Column(c).WidthPercent(100).PaddingX(inset).Gap(theme.Space04.DIPs(scale)).Children(func() {
+		ui.Text(c, locales.PluginsAccess()).Font(theme.UIFontFamily).
+			FontSize(theme.HeadlineXLarge.Size(scale)).
+			FixedLineHeight(theme.HeadlineXLarge.Size(scale) * theme.HeadlineLineHeight).
+			TextColor(semantic.Text.Heading).FontWeight(600).MinWidth(0)
+		components.Label(c, detail.Name, theme.TextSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+	})
+	ui.Column(c).WidthPercent(100).Padding(theme.Space16.DIPs(scale), 0, 0, 0).Children(func() {
+		components.SettingGroup{
+			Key: "plugin-access-page-" + detail.ID, Label: locales.PluginsAccess(),
+			Children: func() {
+				rows := pluginAccessRows(detail)
+				for i, row := range rows {
+					components.SettingRow{Label: row, Last: i == len(rows)-1}.View(c, semantic)
+				}
+			},
+		}.View(c, semantic)
+	})
+}
+
+// pluginAccessRows lists the granted capabilities as full sentences.
+func pluginAccessRows(detail *appsettings.PluginDetail) []string {
+	var rows []string
+	if len(detail.Granted.Network) > 0 {
+		rows = append(rows, locales.PluginsGrantedNetwork(strings.Join(detail.Granted.Network, ", ")))
+	}
+	if detail.Granted.Storage {
+		rows = append(rows, locales.PluginsGrantedStorage())
+	}
+	if detail.RunsWhileHidden {
+		rows = append(rows, locales.PluginsRunsWhileHidden())
+	}
+	if len(rows) == 0 {
+		rows = append(rows, locales.PluginsNoAccess())
+	}
+	return rows
+}
+
+// pluginAccessSummary is the short value beside the access row.
+func pluginAccessSummary(detail *appsettings.PluginDetail) string {
+	if len(detail.Granted.Network) > 0 {
+		return strings.Join(detail.Granted.Network, ", ")
+	}
+	if detail.Granted.Storage {
+		return locales.PluginsGrantedStorage()
+	}
+	return locales.PluginsNoAccess()
 }
 
 func (s *State) pluginHomepage(c *ui.Context, semantic theme.Theme, homepage string) {

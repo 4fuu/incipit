@@ -44,6 +44,7 @@ const (
 	IconKeyboard        IconName = "keyboard"
 	IconMap             IconName = "map"
 	IconMinus           IconName = "minus"
+	IconMore            IconName = "more-horizontal"
 	IconNewGroup        IconName = "folder-plus"
 	IconNewSheet        IconName = "file-plus"
 	IconPen             IconName = "pen-line"
@@ -108,6 +109,7 @@ var AllIcons = [...]IconName{
 	IconKeyboard,
 	IconMap,
 	IconMinus,
+	IconMore,
 	IconNewGroup,
 	IconNewSheet,
 	IconPen,

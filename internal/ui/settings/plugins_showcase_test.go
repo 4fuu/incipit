@@ -35,7 +35,6 @@ func syncPolicy() *policy.Policy {
 			{Value: "manual", Label: "仅手动"},
 		}, policy.Label("同步频率"))
 		policy.Get(p, freq)
-		p.Showcase(time.Second, policy.Types("同步"))
 	}, policy.Label("云同步"), policy.Description("把笔记本同步到云端"))
 }
 
@@ -123,6 +122,18 @@ export async function predict(req) { return { text: "" }; }`)
 	tester.Advance(time.Second)
 	tester.Frame()
 	shootPlugins(t, tester, "zh-plugin-panel-sync")
+
+	if access, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsAccess()); ok {
+		tester.ClickAt(access.Bounds.X+access.Bounds.W/2, access.Bounds.Y+access.Bounds.H/2)
+		tester.Advance(time.Second)
+		tester.Frame()
+		shootPlugins(t, tester, "zh-plugin-access")
+		if back, ok := tester.AccessByRole(ui.RoleButton, "云同步"); ok {
+			tester.ClickAt(back.Bounds.X+back.Bounds.W/2, back.Bounds.Y+back.Bounds.H/2)
+			tester.Advance(time.Second)
+			tester.Frame()
+		}
+	}
 
 	if err := tester.Click(locales.PluginsBackToList()); err != nil {
 		t.Fatal(err)
