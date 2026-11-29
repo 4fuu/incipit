@@ -160,8 +160,13 @@ type Element struct {
 	// memos were last pruned to: they change only with the layout.
 	roomsOf, forgotOf *pageLayout
 	paintNow          time.Time
-	animate           bool
-	roomsMoving       bool
+	// frameNow is the time of the frame building or painting the page,
+	// which the display's refresh may set earlier than the clock reads:
+	// what moves with the scroll is aimed and stepped at it alone, so a
+	// glide never starts after the time it is next stepped at.
+	frameNow    time.Time
+	animate     bool
+	roomsMoving bool
 	// roomsSettled is whether every room of roomsOf stood still after the
 	// last frame, stepped with motion roomsAnimate.
 	roomsSettled bool
@@ -250,7 +255,7 @@ func (el *Element) relayout() *pageLayout {
 	if pl != was && el.revealing && el.glide.Moving() {
 		// A caret revealed past sketches is placed again as they are laid
 		// out: the glide goes on to where it now stands.
-		el.revealCaret(pl, ed.now())
+		el.revealCaret(pl, el.frameTime())
 	}
 	el.settleRooms(pl, el.paintNow, false, el.animate)
 	el.settle(pl, false)
@@ -313,6 +318,7 @@ func (el *Element) View(c *ui.Context) {
 	el.assistive = c.AssistiveTechnology()
 	el.windowW, el.windowH = c.Size()
 	ed.Due(c.Now())
+	el.frameNow = c.Now()
 	pl := el.relayout()
 	el.follow(pl, c.Now())
 	el.builds++
@@ -416,6 +422,15 @@ func (el *Element) caretInElement() ui.Rect {
 		return ui.Rect{}
 	}
 	return el.fromPage(r)
+}
+
+// frameTime is the time of the frame at work on the page (frameNow), or
+// the clock's outside one.
+func (el *Element) frameTime() time.Time {
+	if el.frameNow.IsZero() {
+		return el.Editor.now()
+	}
+	return el.frameNow
 }
 
 // --- scrolling ------------------------------------------------------------

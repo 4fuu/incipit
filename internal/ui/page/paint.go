@@ -19,7 +19,7 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	// What moves with time steps at the paint's own time: a frame that
 	// paints again without building the view moves it on.
 	now, animate := p.Now(), !p.Preferences().ReduceMotion
-	el.focused, el.paintNow, el.animate = focused, now, animate
+	el.focused, el.paintNow, el.frameNow, el.animate = focused, now, now, animate
 	// Every unit's motion steps at the paint's time, and what the page
 	// asks of its layouts lays it out again.
 	el.springs.begin(now, animate)

@@ -39,7 +39,9 @@ type Glide struct {
 }
 
 func (g *Glide) at(now time.Time) (float32, float32, bool) {
-	elapsed := now.Sub(g.started)
+	// Asked before it started, as a frame's time can be, it stands where
+	// it starts: its path is not drawn back past its start.
+	elapsed := max(now.Sub(g.started), 0)
 	t := float32(elapsed.Seconds())
 	decay := float32(math.Exp(float64(-glideRate * t)))
 	offset := (g.lead + g.carry*t) * decay
