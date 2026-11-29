@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"errors"
 	"maps"
 	"testing"
@@ -130,5 +131,22 @@ func TestSettingsDecodeFallsBackToBuiltins(t *testing.T) {
 	}
 	if notice := restored.pluginNotice; notice == nil || notice.Kind != PluginNoticeSettings {
 		t.Fatalf("notice = %#v", notice)
+	}
+}
+
+func TestTextOptionParsesAndValidates(t *testing.T) {
+	info := policy.OptionInfo{Kind: policy.OptionText}
+	value, ok, err := parseOption(info, json.RawMessage(`"a token"`))
+	if err != nil || !ok || value != "a token" {
+		t.Fatalf("parseOption = %#v, %v, %v", value, ok, err)
+	}
+	if !valid(info, "a token") {
+		t.Fatal("a string is not a valid text value")
+	}
+	if valid(info, true) {
+		t.Fatal("a bool is a valid text value")
+	}
+	if _, ok, _ := parseOption(info, json.RawMessage(`3`)); ok {
+		t.Fatal("a number parsed as text")
 	}
 }

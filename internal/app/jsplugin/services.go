@@ -208,7 +208,14 @@ func (r *ServiceRuntime) Call(ctx context.Context, export string, req any) (any,
 	if err != nil {
 		return nil, fmt.Errorf("jsplugin: service %s: %s: %w", r.id, export, err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, serviceCallTimeout)
+	timeout := serviceCallTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = time.Until(deadline)
+	}
+	if timeout <= 0 {
+		timeout = serviceCallTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if r.api != nil {
 		r.api.SetContext(ctx)
@@ -335,6 +342,9 @@ func ServiceDecls(p Plugin) ([]ServiceDecl, error) {
 		if d.EveryMS < 0 {
 			return nil, fmt.Errorf("jsplugin: %s: service %q: negative everyMs", p.ID, d.Handler)
 		}
+		if d.TimeoutMS < 0 {
+			return nil, fmt.Errorf("jsplugin: %s: service %q: negative timeoutMs", p.ID, d.Handler)
+		}
 		if _, err := b.hook(d.Handler); err != nil {
 			return nil, fmt.Errorf("jsplugin: %s: service %q: %w", p.ID, d.Handler, err)
 		}
@@ -383,7 +393,19 @@ func storageValue(rt *moejs.Runtime, v any) any {
 				in[i] = reflect.ValueOf(a)
 			}
 		}
-		out := fn.Call(in)
+		var out []reflect.Value
+		var callErr error
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					callErr = fmt.Errorf("jsplugin: storage call %s: %v", fn.Type(), r)
+				}
+			}()
+			out = fn.Call(in)
+		}()
+		if callErr != nil {
+			return moejs.Undefined(), callErr
+		}
 		n := len(out)
 		if n > 0 && fn.Type().Out(n-1) == errorType {
 			if !out[n-1].IsNil() {

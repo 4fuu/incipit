@@ -1050,5 +1050,8 @@
   "settingsVersionNewer": "已儲存的設定來自較新版本",
   "settingsVersionNewerDescription": "本次開啟將暫時使用預設設定，不會覆寫你原有的偏好設定。",
   "onboardingOpening": "正在開啟…",
-  "commandCloseWindow": "關閉視窗"
+  "commandCloseWindow": "關閉視窗",
+  "save": "儲存",
+  "pluginsServices": "服務",
+  "pluginsRunNow": "立即執行"
 }

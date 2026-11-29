@@ -245,6 +245,7 @@ func (b *bridge) host(p *policy.P) map[string]any {
 			if err := b.arg(args, 0, &d); err != nil {
 				return nil, fmt.Errorf("host.service: %w", err)
 			}
+			d.Label = b.label(d.Label)
 			b.decls.Services = append(b.decls.Services, d)
 			return nil, nil
 		}),
@@ -281,6 +282,9 @@ func (b *bridge) addOption(p *policy.P, d OptionDecl) (any, error) {
 	if d.Group != "" {
 		settings = append(settings, policy.Group(d.Group))
 	}
+	if d.Secret {
+		settings = append(settings, policy.Secret())
+	}
 	switch d.Kind {
 	case "bool":
 		def, ok := d.Default.(bool)
@@ -306,6 +310,15 @@ func (b *bridge) addOption(p *policy.P, d OptionDecl) (any, error) {
 			return def, nil
 		}
 		return policy.Get(p, policy.Int(d.ID, def, d.Min, d.Max, settings...)), nil
+	case "text":
+		def, ok := d.Default.(string)
+		if !ok {
+			return nil, fmt.Errorf("default is %T, not a string", d.Default)
+		}
+		if p == nil {
+			return def, nil
+		}
+		return policy.Get(p, policy.Text(d.ID, def, settings...)), nil
 	case "enum":
 		return b.addEnum(p, d, settings)
 	case "list":

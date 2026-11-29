@@ -218,5 +218,41 @@ func (s *State) optionControl(c *ui.Context, semantic theme.Theme, option appset
 			Decrease: func() { s.apply(appsettings.SetOption(option.Key, max(option.Min, value-step))) },
 			Increase: func() { s.apply(appsettings.SetOption(option.Key, min(option.Max, value+step))) },
 		}.View(c, semantic)
+	case policy.OptionText:
+		value, _ := option.Value.(string)
+		if s.textDrafts == nil {
+			s.textDrafts = map[string]string{}
+		}
+		draft, ok := s.textDrafts[option.Key]
+		if !ok {
+			draft = value
+		}
+		save := func() {
+			s.textDrafts[option.Key] = draft
+			s.apply(appsettings.SetOption(option.Key, draft))
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(components.UIFontSize(c))).Children(func() {
+			ui.Box(c).Grow(1).MinWidth(0).Children(func() {
+				components.TextField{
+					Key:       key,
+					Label:     label,
+					Value:     &draft,
+					ClearIcon: components.IconClose.SVG(),
+					Animate:   animate,
+					Secret:    option.Secret,
+					Submit:    save,
+					Changed:   func() { s.textDrafts[option.Key] = draft },
+				}.View(c, semantic)
+			})
+			components.Button{
+				Key:      key + "-save",
+				Label:    locales.Save(),
+				Style:    components.OutlinedButton,
+				Size:     components.CompactButton,
+				Disabled: !option.Applies,
+				Animate:  animate,
+				Action:   save,
+			}.View(c, semantic)
+		})
 	}
 }

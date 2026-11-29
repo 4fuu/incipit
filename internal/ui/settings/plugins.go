@@ -478,6 +478,7 @@ func (s *State) pluginDetailPage(c *ui.Context, semantic theme.Theme, detail *ap
 	}
 	s.pluginReadme(c, semantic, detail)
 	s.pluginDetailNav(c, semantic, detail, animate)
+	s.pluginServices(c, semantic, detail, animate)
 	if detail.Showcase != nil {
 		ui.Column(c).WidthPercent(100).MinWidth(0).Padding(theme.Space16.DIPs(scale), inset, 0, inset).Children(func() {
 			s.policyShowcase(c, semantic, appsettings.Policy{
@@ -673,6 +674,51 @@ func (s *State) pluginDetailNav(c *ui.Context, semantic theme.Theme, detail *app
 						}.View(c, semantic)
 					},
 				}.View(c, semantic)
+			},
+		}.View(c, semantic)
+	})
+}
+
+// pluginServices lists the async services an installed plugin declares,
+// each with a Run now action.
+func (s *State) pluginServices(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
+	if len(detail.Services) == 0 {
+		return
+	}
+	scale := s.Theme.UIFontSize
+	inset := theme.Space16.DIPs(scale)
+	ui.Column(c).WidthPercent(100).MinWidth(0).Padding(theme.Space16.DIPs(scale), inset, 0, inset).
+		Gap(theme.Space08.DIPs(scale)).Children(func() {
+		components.SectionHeader{Label: locales.PluginsServices()}.View(c, semantic)
+		components.SettingGroup{
+			Key: "plugin-services-" + detailKey(detail), Label: locales.PluginsServices(),
+			Children: func() {
+				for i, service := range detail.Services {
+					label := service.Label
+					if label == "" {
+						label = service.Handler
+					}
+					description := ""
+					if service.RunsWhileHidden {
+						description = locales.PluginsRunsWhileHidden()
+					}
+					components.SettingRow{
+						Label: label, Description: description, Last: i == len(detail.Services)-1,
+						Control: func() {
+							components.Button{
+								Key:      "plugin-service-run-" + detailKey(detail) + "-" + service.Handler,
+								Label:    locales.PluginsRunNow(),
+								Style:    components.OutlinedButton,
+								Size:     components.CompactButton,
+								Disabled: !detail.Enabled,
+								Animate:  animate,
+								Action: func() {
+									s.apply(appsettings.RunPluginService(detail.Entry.ID, service.Handler))
+								},
+							}.View(c, semantic)
+						},
+					}.View(c, semantic)
+				}
 			},
 		}.View(c, semantic)
 	})

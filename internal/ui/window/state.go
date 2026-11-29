@@ -517,6 +517,10 @@ func (a *AppState) refreshSettingsData() {
 // it: a plugin change recompiles the program and syncs the services, a
 // keymap change rebuilds the menu, and the pages redraw from the new data.
 func (a *AppState) applySettings(change appsettings.Change) {
+	if change.Kind == appsettings.ChangePluginRun {
+		a.runPluginService(change.PluginID, change.PluginService)
+		return
+	}
 	outcome, err := a.Product.Apply(change)
 	if err != nil {
 		a.fail(locales.CouldntChangeSetting(), err)
@@ -527,6 +531,7 @@ func (a *AppState) applySettings(change appsettings.Change) {
 			a.syncPlugins()
 		}
 		a.applyPolicy()
+		a.syncPluginServices()
 	}
 	if outcome.KeymapChanged {
 		a.syncMenu()

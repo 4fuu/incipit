@@ -227,7 +227,8 @@ func TestOptionsAreReadWhileBuilding(t *testing.T) {
 			choices: [{value: "a", label: "A"}, {value: "b", label: "B"}]});
 		const marks = host.option({id: "marks", kind: "list", default: ["x"],
 			choices: [{value: "x"}, {value: "y"}]});
-		if (level !== 3 || mode !== "a" || marks.join(",") !== "y") {
+		const token = host.option({id: "token", kind: "text", default: "", secret: true});
+		if (level !== 3 || mode !== "a" || marks.join(",") !== "y" || token !== "secret") {
 			host.command({id: "js.test.wrong", label: "Wrong", intent: {kind: "PickTag"}});
 		}
 		if (extra) {
@@ -239,6 +240,7 @@ func TestOptionsAreReadWhileBuilding(t *testing.T) {
 		"js.test.mode":  "a",
 		"js.test.marks": []string{"y"},
 		"js.test.extra": true,
+		"js.test.token": "secret",
 	}, false)
 	if _, ok := prog.Command("js.test.extra"); !ok {
 		t.Fatal("the option value did not reach build")
@@ -256,13 +258,20 @@ func TestOptionsAreReadWhileBuilding(t *testing.T) {
 			keys = append(keys, o.Key)
 		}
 	}
-	for _, want := range []string{"js.test.extra", "js.test.level", "js.test.mode", "js.test.marks"} {
+	for _, want := range []string{"js.test.extra", "js.test.level", "js.test.mode", "js.test.marks", "js.test.token"} {
 		found := false
 		for _, k := range keys {
 			found = found || k == want
 		}
 		if !found {
 			t.Fatalf("option %s is not in the catalog: %v", want, keys)
+		}
+	}
+	for _, p := range catalog.Policies {
+		for _, o := range p.Options {
+			if o.Key == "js.test.token" && !o.Secret {
+				t.Fatalf("text option lost its secret flag: %+v", o)
+			}
 		}
 	}
 }

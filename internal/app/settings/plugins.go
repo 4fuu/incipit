@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
+	"github.com/caelyreth/incipit/internal/app/phrases"
 	"github.com/caelyreth/incipit/internal/app/plugins"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/locales"
@@ -187,6 +188,7 @@ type PluginDetail struct {
 	Enabled          bool
 	Granted          plugins.Capabilities
 	Options          []Option
+	Services         []PluginService
 	Showcase         *policy.Showcase
 	// RunsWhileHidden is true when one of its services keeps running while
 	// the window is hidden.
@@ -197,6 +199,14 @@ type PluginDetail struct {
 	// fetch failed rather than finding none.
 	README       string
 	ReadmeFailed bool
+}
+
+// PluginService is one async service a plugin declares, as its panel
+// offers it: a label to run it now, and whether it runs while hidden.
+type PluginService struct {
+	Handler         string
+	Label           string
+	RunsWhileHidden bool
 }
 
 // PluginsData is the Plugins page's declarative snapshot: one list of
@@ -247,6 +257,11 @@ func SetPluginEnabled(id string, on bool) Change {
 // RemovePlugin removes an installed plugin.
 func RemovePlugin(id string) Change {
 	return Change{Kind: ChangePluginRemove, PluginID: id}
+}
+
+// RunPluginService runs one of a plugin's services now.
+func RunPluginService(id, service string) Change {
+	return Change{Kind: ChangePluginRun, PluginID: id, PluginService: service}
 }
 
 // InstallPlugin installs one release of a registry entry. A release asking
@@ -980,6 +995,17 @@ func (s State) pluginDetailOf(listings []PluginListing, installed []plugins.Inst
 					Storage: item.Granted.Storage,
 				}
 				detail.RunsWhileHidden = s.pluginRunsWhileHidden(item)
+				for _, decl := range pluginServiceList(item) {
+					label := phrases.Text(decl.Label)
+					if label == decl.Label {
+						label = strings.TrimPrefix(decl.Label, "js."+item.Manifest.ID+".")
+					}
+					detail.Services = append(detail.Services, PluginService{
+						Handler:         decl.Handler,
+						Label:           label,
+						RunsWhileHidden: decl.WhileHidden,
+					})
+				}
 				if detail.Entry.License == "" {
 					detail.Entry.License = manifest.License
 				}
@@ -1111,6 +1137,21 @@ func (s State) pluginRunsWhileHidden(item plugins.Installed) bool {
 		cache.mu.Unlock()
 	}
 	return hidden
+}
+
+// pluginServiceList reads the services an installed plugin declares.
+func pluginServiceList(item plugins.Installed) []jsplugin.ServiceDecl {
+	source, err := pluginSource(item)
+	if err != nil {
+		return nil
+	}
+	decls, err := serviceDecls(jsplugin.Plugin{
+		ID: item.Manifest.ID, Name: item.Manifest.Name, Source: source,
+	})
+	if err != nil {
+		return nil
+	}
+	return decls
 }
 
 func pluginSource(item plugins.Installed) (string, error) {

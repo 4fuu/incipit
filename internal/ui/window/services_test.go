@@ -118,7 +118,7 @@ func serviceTestApp(t *testing.T) *AppState {
 
 func fakeServiceHost(app *AppState, fake serviceRuntime, decls []jsplugin.ServiceDecl) *serviceHost {
 	host := newServiceHost(app)
-	host.newRuntime = func(serviceSpec, func() []serviceSheet) (serviceRuntime, error) {
+	host.newRuntime = func(serviceSpec, func() []serviceSheet, func() bool) (serviceRuntime, error) {
 		return fake, nil
 	}
 	host.decls = func(jsplugin.Plugin) ([]jsplugin.ServiceDecl, error) { return decls, nil }
@@ -405,7 +405,7 @@ func TestServiceSpecsUseEnabledPluginsAndGrantedCapabilities(t *testing.T) {
 			},
 		},
 	}
-	specs := serviceSpecs(service)
+	specs := (&AppState{}).serviceSpecs(service)
 	if len(specs) != 1 {
 		t.Fatalf("specs = %+v", specs)
 	}
@@ -418,7 +418,7 @@ func TestServiceSpecsUseEnabledPluginsAndGrantedCapabilities(t *testing.T) {
 	}
 
 	service.config.Enabled = false
-	if specs := serviceSpecs(service); len(specs) != 0 {
+	if specs := (&AppState{}).serviceSpecs(service); len(specs) != 0 {
 		t.Fatalf("specs with the host off = %+v", specs)
 	}
 }
@@ -550,7 +550,7 @@ func TestServiceStorageHandlesAuthorAnAgentEdit(t *testing.T) {
 	fake := &fakeServiceRuntime{has: map[string]bool{}}
 	var stored func() []serviceSheet
 	host := newServiceHost(app)
-	host.newRuntime = func(spec serviceSpec, snapshot func() []serviceSheet) (serviceRuntime, error) {
+	host.newRuntime = func(spec serviceSpec, snapshot func() []serviceSheet, live func() bool) (serviceRuntime, error) {
 		stored = snapshot
 		return fake, nil
 	}
@@ -681,7 +681,7 @@ func TestServiceDataStoreRoundTrip(t *testing.T) {
 		data.delete("cursor");
 		return { rev: back && back.rev, keys, after: data.get("cursor") };
 	}`
-	rt, err := host.newRuntime(serviceSpec{id: "demo", name: "Demo", source: src}, func() []serviceSheet { return nil })
+	rt, err := host.newRuntime(serviceSpec{id: "demo", name: "Demo", source: src}, func() []serviceSheet { return nil }, func() bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -708,6 +708,46 @@ func TestServiceDataStoreRoundTrip(t *testing.T) {
 	}
 	if ds.Get("cursor") != nil {
 		t.Fatal("delete should have persisted")
+	}
+}
+
+// The vault globals exist only under the storage grant, and a write from a
+// runtime the host no longer runs for is refused.
+func TestServiceStorageDocumentsNeedGrantAndLiveRuntime(t *testing.T) {
+	app := serviceTestApp(t)
+	host := newServiceHost(app)
+	probe := `export async function probe() {
+		try {
+			return [typeof storage.snapshot, typeof storage.read, typeof storage.write,
+				typeof storage.create, typeof storage.delete];
+		} catch (e) {
+			return "absent";
+		}
+	}`
+	plain, err := host.newRuntime(serviceSpec{id: "plain", name: "Plain", source: probe},
+		func() []serviceSheet { return nil }, func() bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plain.Close()
+	out, err := plain.Call(context.Background(), "probe", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(out)
+	if got := string(raw); got != `"absent"` {
+		t.Fatalf("ungranted storage = %s", got)
+	}
+
+	write := `export async function write() { storage.write(1, { version: 1 }); }`
+	granted, err := host.newRuntime(serviceSpec{id: "sync", name: "Sync", source: write, storage: true},
+		func() []serviceSheet { return nil }, func() bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer granted.Close()
+	if _, err := granted.Call(context.Background(), "write", nil); err == nil || !strings.Contains(err.Error(), errServiceStale.Error()) {
+		t.Fatalf("stale runtime write err = %v, want %v", err, errServiceStale)
 	}
 }
 
