@@ -14622,3 +14622,45 @@ func CommandCloseWindow() string { return In(i18n.Locale()).CommandCloseWindow()
 func (msgs Messages) CommandCloseWindow() string {
 	return Catalog.Format(msgs.locale, "commandCloseWindow", nil)
 }
+
+// Save says "Save"
+// in the language the app shows.
+//
+// A button that applies an edited value.
+func Save() string { return In(i18n.Locale()).Save() }
+
+// Save says "Save"
+// in the language of msgs.
+//
+// A button that applies an edited value.
+func (msgs Messages) Save() string {
+	return Catalog.Format(msgs.locale, "save", nil)
+}
+
+// PluginsServices says "Services"
+// in the language the app shows.
+//
+// A plugin panel's section for the async services it declares.
+func PluginsServices() string { return In(i18n.Locale()).PluginsServices() }
+
+// PluginsServices says "Services"
+// in the language of msgs.
+//
+// A plugin panel's section for the async services it declares.
+func (msgs Messages) PluginsServices() string {
+	return Catalog.Format(msgs.locale, "pluginsServices", nil)
+}
+
+// PluginsRunNow says "Run now"
+// in the language the app shows.
+//
+// A button that runs one of a plugin's services immediately.
+func PluginsRunNow() string { return In(i18n.Locale()).PluginsRunNow() }
+
+// PluginsRunNow says "Run now"
+// in the language of msgs.
+//
+// A button that runs one of a plugin's services immediately.
+func (msgs Messages) PluginsRunNow() string {
+	return Catalog.Format(msgs.locale, "pluginsRunNow", nil)
+}

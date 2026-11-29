@@ -18,8 +18,10 @@ type TextField struct {
 	Animate        bool
 	AutoFocus      bool
 	FocusRequested bool
-	Submit         func()
-	Changed        func()
+	// Secret hides the value as it is typed.
+	Secret  bool
+	Submit  func()
+	Changed func()
 	// Prominent is the field a surface is for, as the command palette's
 	// query: a list row's height and the default text.
 	Prominent bool
@@ -51,6 +53,9 @@ func (f TextField) View(c *ui.Context, semantic theme.Theme) ui.Element {
 			FixedLineHeight(text.LineHeight(scale)).
 			TextColor(semantic.Text.Default).
 			Placeholder(f.Placeholder).Label(f.Label)
+		if f.Secret {
+			input.Password()
+		}
 		if f.FocusRequested {
 			input.Focus()
 		}

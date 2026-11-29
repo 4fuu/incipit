@@ -95,6 +95,9 @@ type State struct {
 	// returns.
 	pluginBatch int
 	pluginLast  string
+	// textDrafts are free-form option values being edited, by option key;
+	// a draft is applied by its Save button or Enter.
+	textDrafts map[string]string
 	// recorders is what each open or closing recorder shows, by host.
 	recorders map[string]recorderView
 	// reported is the recording last told to Recording.

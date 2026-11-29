@@ -50,6 +50,11 @@ type ServiceDecl struct {
 	Handler     string `json:"handler"`
 	EveryMS     int64  `json:"everyMs,omitempty"`
 	WhileHidden bool   `json:"whileHidden,omitempty"`
+	// Label is the palette-free action a plugin panel offers for a service
+	// that is not scheduled, such as a manual sync.
+	Label string `json:"label,omitempty"`
+	// TimeoutMS bounds one call; zero takes the host's default.
+	TimeoutMS int64 `json:"timeoutMs,omitempty"`
 }
 
 // PaintDecl styles where a place stands, as p.Paint.
@@ -77,6 +82,8 @@ type OptionDecl struct {
 	Label       string       `json:"label,omitempty"`
 	Description string       `json:"description,omitempty"`
 	Group       string       `json:"group,omitempty"`
+	// Secret hides a text option's value as it is typed.
+	Secret bool `json:"secret,omitempty"`
 }
 
 // ChoiceDecl is one value of an enum or list domain.
@@ -169,10 +176,10 @@ type ObserverDecl struct {
 
 // CommandDecl declares a palette command, as p.Command.
 type CommandDecl struct {
-	ID      string `json:"id"`
-	Label   string `json:"label"`
-	Intent  Intent `json:"intent"`
-	Key     string `json:"key,omitempty"`
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Intent Intent `json:"intent"`
+	Key    string `json:"key,omitempty"`
 }
 
 // Intent is an intent kind with its payload.
@@ -267,11 +274,11 @@ type Ctx struct {
 	Site *Site `json:"site,omitempty"`
 	// Composition, Suggestion, Pending and TypedMarks are the view's
 	// active writing state; Annotations are the plugin's own.
-	Composition    *CompositionInfo `json:"composition,omitempty"`
-	Suggestion     *SuggestionInfo  `json:"suggestion,omitempty"`
-	Pending        []Mark           `json:"pending,omitempty"`
-	TypedMarks     []Mark           `json:"typedMarks,omitempty"`
-	Annotations    []AnnotationInfo `json:"annotations,omitempty"`
+	Composition *CompositionInfo `json:"composition,omitempty"`
+	Suggestion  *SuggestionInfo  `json:"suggestion,omitempty"`
+	Pending     []Mark           `json:"pending,omitempty"`
+	TypedMarks  []Mark           `json:"typedMarks,omitempty"`
+	Annotations []AnnotationInfo `json:"annotations,omitempty"`
 }
 
 // Site is one place a rewrite visits.
@@ -296,10 +303,10 @@ type SuggestionInfo struct {
 
 // AnnotationInfo is one annotation the plugin owns.
 type AnnotationInfo struct {
-	ID     uint64      `json:"id"`
-	Kind   string      `json:"kind"`
-	Anchor AnchorDecl  `json:"anchor"`
-	Data   any         `json:"data,omitempty"`
+	ID     uint64     `json:"id"`
+	Kind   string     `json:"kind"`
+	Anchor AnchorDecl `json:"anchor"`
+	Data   any        `json:"data,omitempty"`
 }
 
 // Result is what a handler returns: edits to run, a selection to set, or
@@ -316,8 +323,8 @@ type Result struct {
 	DropPending bool   `json:"dropPending,omitempty"`
 	// Deadlines are timer intents' times in ms; the engine schedules them
 	// as explicit Timer intents, never a clock read.
-	Deadlines []int64 `json:"deadlines,omitempty"`
-	Effects   []EffectDecl `json:"effects,omitempty"`
+	Deadlines []int64        `json:"deadlines,omitempty"`
+	Effects   []EffectDecl   `json:"effects,omitempty"`
 	Annotate  []AnnotateDecl `json:"annotate,omitempty"`
 	// DropKinds drops the plugin's annotations of these kinds.
 	DropKinds []string `json:"dropKinds,omitempty"`
@@ -372,11 +379,11 @@ type Caret struct {
 
 // Selection is a text range, a node selection, or a cell range.
 type Selection struct {
-	Kind        string     `json:"kind"` // text, node, cells
-	Anchor      Caret      `json:"anchor"`
-	Head        Caret      `json:"head"`
-	Node        uint64     `json:"node,omitempty"`
-	Cells       *CellRange `json:"cells,omitempty"`
+	Kind   string     `json:"kind"` // text, node, cells
+	Anchor Caret      `json:"anchor"`
+	Head   Caret      `json:"head"`
+	Node   uint64     `json:"node,omitempty"`
+	Cells  *CellRange `json:"cells,omitempty"`
 }
 
 // CellRange selects a table's cells between anchor and head, or whole

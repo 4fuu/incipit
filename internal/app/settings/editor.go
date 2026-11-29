@@ -39,6 +39,7 @@ type Option struct {
 	Value       any
 	Choices     []Choice
 	Min, Max    int
+	Secret      bool
 	// Applies is false while an option it requires has another value.
 	Applies bool
 }
@@ -133,6 +134,9 @@ func valid(info policy.OptionInfo, value any) bool {
 	case policy.OptionInt:
 		v, ok := value.(int)
 		return ok && v >= info.Min && v <= info.Max
+	case policy.OptionText:
+		_, ok := value.(string)
+		return ok
 	case policy.OptionEnum:
 		return slices.Contains(info.Choices, value)
 	}
@@ -169,7 +173,7 @@ func (s State) policies(shortcuts []Shortcut) []Policy {
 
 func (s State) optionOf(policyID string, o policy.OptionInfo) Option {
 	opt := Option{Key: o.Key, Kind: o.Kind, Label: phrases.Text(o.Label), Description: phrases.Text(o.Description),
-		Value: s.value(o), Min: o.Min, Max: o.Max, Applies: true}
+		Value: s.value(o), Min: o.Min, Max: o.Max, Secret: o.Secret, Applies: true}
 	for i, v := range o.Choices {
 		label := fmt.Sprint(v)
 		if i < len(o.ChoiceLabels) {

@@ -108,6 +108,7 @@ const (
 	OptionEnum
 	OptionInt
 	OptionList
+	OptionText
 )
 
 // Choice is one value of an enum or list domain.
@@ -121,6 +122,7 @@ type Setting func(*optionMeta)
 
 type optionMeta struct {
 	label, description, group string
+	secret                    bool
 	requires                  []Requirement
 }
 
@@ -135,6 +137,9 @@ func Label(key string) Setting { return func(m *optionMeta) { m.label = key } }
 
 // Description is the option's description key.
 func Description(key string) Setting { return func(m *optionMeta) { m.description = key } }
+
+// Secret hides a text option's value as it is typed.
+func Secret() Setting { return func(m *optionMeta) { m.secret = true } }
 
 // Group places the option in a settings group.
 func Group(key string) Setting { return func(m *optionMeta) { m.group = key } }
@@ -186,6 +191,11 @@ func Int(id string, def, lo, hi int, settings ...Setting) *Opt[int] {
 	return &Opt[int]{id: id, def: def, kind: OptionInt, lo: lo, hi: hi, meta: apply(settings)}
 }
 
+// Text declares a free-form string option.
+func Text(id, def string, settings ...Setting) *Opt[string] {
+	return &Opt[string]{id: id, def: def, kind: OptionText, meta: apply(settings)}
+}
+
 // List declares an option holding a subset of domain.
 func List[T comparable](id string, def []T, domain []Choice[T], settings ...Setting) *ListOpt[T] {
 	return &ListOpt[T]{id: id, def: def, domain: domain, meta: apply(settings)}
@@ -201,6 +211,7 @@ type optionInfo struct {
 	ChoiceLabels []string
 	Min          int
 	Max          int
+	Secret       bool
 	meta         optionMeta
 }
 
@@ -214,7 +225,7 @@ func (p *P) note(info optionInfo) {
 // policy's catalog.
 func Get[T comparable](p *P, o *Opt[T]) T {
 	key := p.policy.id + "." + o.id
-	info := optionInfo{Key: key, Kind: o.kind, Default: o.def, Min: o.lo, Max: o.hi, meta: o.meta}
+	info := optionInfo{Key: key, Kind: o.kind, Default: o.def, Min: o.lo, Max: o.hi, Secret: o.meta.secret, meta: o.meta}
 	for _, c := range o.choices {
 		info.Choices = append(info.Choices, c.Value)
 		info.ChoiceLabels = append(info.ChoiceLabels, c.Label)

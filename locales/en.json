@@ -3851,5 +3851,17 @@
   "settingsVersionNewer": "Saved settings are from a newer version",
   "settingsVersionNewerDescription": "Using defaults for this session without overwriting your saved preferences.",
   "onboardingOpening": "Opening…",
-  "commandCloseWindow": "Close Window"
+  "commandCloseWindow": "Close Window",
+  "save": "Save",
+  "@save": {
+    "description": "A button that applies an edited value."
+  },
+  "pluginsServices": "Services",
+  "@pluginsServices": {
+    "description": "A plugin panel's section for the async services it declares."
+  },
+  "pluginsRunNow": "Run now",
+  "@pluginsRunNow": {
+    "description": "A button that runs one of a plugin's services immediately."
+  }
 }

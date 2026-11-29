@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -44,16 +45,18 @@ func (r serviceRuntimeAdapter) Close() { r.rt.Close() }
 // serviceSpec is what the host needs of an enabled plugin: its identity,
 // its module, and the capabilities the user granted.
 type serviceSpec struct {
-	id      string
-	name    string
-	source  string
-	network []string
-	storage bool
+	id       string
+	name     string
+	source   string
+	network  []string
+	storage  bool
+	settings map[string]any
 }
 
 func (s serviceSpec) equal(other serviceSpec) bool {
 	return s.id == other.id && s.name == other.name && s.source == other.source &&
-		s.storage == other.storage && slices.Equal(s.network, other.network)
+		s.storage == other.storage && slices.Equal(s.network, other.network) &&
+		reflect.DeepEqual(s.settings, other.settings)
 }
 
 // serviceHeartbeatInterval is how often hidden WhileHidden services run.
@@ -63,7 +66,11 @@ const serviceHeartbeatInterval = 5 * time.Minute
 
 // serviceBackgroundTimeout bounds one hidden heartbeat call, so a slow
 // plugin cannot stall the batch for long.
-const serviceBackgroundTimeout = 10 * time.Second
+const serviceBackgroundTimeout = 2 * time.Minute
+
+// serviceDefaultTimeout is one foreground service call's budget when its
+// declaration names none.
+const serviceDefaultTimeout = 30 * time.Second
 
 // serviceSheet is one sheet as storage.snapshot() reports it. Root and
 // Blocks carry node handles in the calling plugin's id space, seeded by
@@ -88,6 +95,7 @@ type serviceBlock struct {
 type serviceTicker struct {
 	handler     string
 	everyMS     int64
+	timeout     time.Duration
 	whileHidden bool
 	wake        chan struct{}
 
@@ -154,7 +162,7 @@ type serviceHost struct {
 	heartbeatCancel   context.CancelFunc
 	heartbeatDone     chan struct{}
 
-	newRuntime func(serviceSpec, func() []serviceSheet) (serviceRuntime, error)
+	newRuntime func(serviceSpec, func() []serviceSheet, func() bool) (serviceRuntime, error)
 	decls      func(jsplugin.Plugin) ([]jsplugin.ServiceDecl, error)
 	decode     func(string, doc.Reader, []jsplugin.Op) ([]doc.Op, error)
 }
@@ -167,15 +175,55 @@ func newServiceHost(app *AppState) *serviceHost {
 		decls:             jsplugin.ServiceDecls,
 		decode:            jsplugin.DecodeOps,
 	}
-	host.newRuntime = func(spec serviceSpec, snapshot func() []serviceSheet) (serviceRuntime, error) {
+	host.newRuntime = func(spec serviceSpec, snapshot func() []serviceSheet, live func() bool) (serviceRuntime, error) {
 		var storage map[string]any
 		if spec.storage {
 			// snapshot is this plugin's cache, built on the UI thread with
 			// serviceSheetsFor(spec.id), so its handles match DecodeOps.
 			storage = map[string]any{"storage": map[string]any{
 				"snapshot": func() any { return snapshot() },
+				"sheets":   func() any { return host.app.serviceSheets() },
+				"read": func(id any) (any, error) {
+					return host.app.serviceReadDoc(id)
+				},
+				"write": func(id any, document any) error {
+					if !live() {
+						return errServiceStale
+					}
+					return host.app.serviceWriteDoc(id, document)
+				},
+				"create": func(document any, title string) (any, error) {
+					if !live() {
+						return nil, errServiceStale
+					}
+					return host.app.serviceCreateDoc(document, title)
+				},
+				"delete": func(id any) error {
+					if !live() {
+						return errServiceStale
+					}
+					return host.app.serviceDeleteSheet(id)
+				},
+				"createText": func(title, text string) (any, error) {
+					if !live() {
+						return nil, errServiceStale
+					}
+					return host.app.serviceCreateText(title, text)
+				},
+				"writeText": func(id any, text string) error {
+					if !live() {
+						return errServiceStale
+					}
+					return host.app.serviceWriteText(id, text)
+				},
 			}}
 		}
+		if storage == nil {
+			storage = map[string]any{}
+		}
+		// Settings are the plugin's own option values, effective ones:
+		// the person's choice or its default.
+		storage["settings"] = spec.settings
 		// Every plugin gets a private data store, no grant needed: it
 		// reaches only its own area.
 		if svc := host.app.Product.Plugins; svc != nil {
@@ -286,13 +334,16 @@ func (p *servicePlugin) runVisibility(host *serviceHost) {
 	}
 }
 
-var errServiceClosed = errors.New("plugin service: closed")
+var (
+	errServiceClosed = errors.New("plugin service: closed")
+	errServiceStale  = errors.New("plugin service: runtime is no longer live")
+)
 
 func (p *servicePlugin) runtime(host *serviceHost) (serviceRuntime, error) {
 	if p.rt != nil {
 		return p.rt, nil
 	}
-	rt, err := host.newRuntime(p.spec, p.storageSnapshot)
+	rt, err := host.newRuntime(p.spec, p.storageSnapshot, func() bool { return host.resultLive(p) })
 	if err != nil {
 		return nil, err
 	}
@@ -320,6 +371,10 @@ func (p *servicePlugin) has(host *serviceHost, export string) (bool, error) {
 }
 
 func (p *servicePlugin) callExport(host *serviceHost, export string, req any) (any, error) {
+	return p.callExportContext(p.ctx, host, export, req)
+}
+
+func (p *servicePlugin) callExportContext(ctx context.Context, host *serviceHost, export string, req any) (any, error) {
 	p.call.Lock()
 	defer p.call.Unlock()
 	if p.closed.Load() {
@@ -329,11 +384,11 @@ func (p *servicePlugin) callExport(host *serviceHost, export string, req any) (a
 	if err != nil {
 		return nil, err
 	}
-	return rt.Call(p.ctx, export, req)
+	return rt.Call(ctx, export, req)
 }
 
 // tick runs a scheduled call with the plugin's call slot held.
-func (p *servicePlugin) tick(host *serviceHost, handler string, req any) {
+func (p *servicePlugin) tick(host *serviceHost, handler string, req any, timeout time.Duration) {
 	defer p.call.Unlock()
 	if p.closed.Load() {
 		return
@@ -343,7 +398,9 @@ func (p *servicePlugin) tick(host *serviceHost, handler string, req any) {
 		log.Printf("plugin %s: service %s: %v", p.spec.id, handler, err)
 		return
 	}
-	res, err := rt.Call(p.ctx, handler, req)
+	ctx, cancel := context.WithTimeout(p.ctx, timeout)
+	defer cancel()
+	res, err := rt.Call(ctx, handler, req)
 	if err != nil {
 		if p.ctx.Err() == nil {
 			log.Printf("plugin %s: service %s: %v", p.spec.id, handler, err)
@@ -455,9 +512,14 @@ func (h *serviceHost) schedule(p *servicePlugin) {
 		if decl.EveryMS <= 0 || decl.Handler == "" {
 			continue
 		}
+		timeout := serviceDefaultTimeout
+		if decl.TimeoutMS > 0 {
+			timeout = time.Duration(decl.TimeoutMS) * time.Millisecond
+		}
 		t := &serviceTicker{
 			handler:     decl.Handler,
 			everyMS:     decl.EveryMS,
+			timeout:     timeout,
 			whileHidden: decl.WhileHidden,
 			wake:        make(chan struct{}, 1),
 		}
@@ -525,7 +587,7 @@ func (h *serviceHost) tick(p *servicePlugin, t *serviceTicker) {
 		// The request shape is the host's convention:
 		// {"sheets": [notebook sheet ids], "hidden": bool}.
 		req := map[string]any{"sheets": h.app.serviceSheetIDs(), "hidden": hidden}
-		go p.tick(h, t.handler, req)
+		go p.tick(h, t.handler, req, t.timeout)
 	})
 }
 
@@ -613,7 +675,8 @@ func (h *serviceHost) beat(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		target.p.beat(h, ctx, target.t.handler, req, serviceBackgroundTimeout)
+		timeout := min(target.t.timeout, serviceBackgroundTimeout)
+		target.p.beat(h, ctx, target.t.handler, req, timeout)
 	}
 }
 
@@ -715,7 +778,7 @@ func (a *AppState) syncPluginServices() {
 		a.closePluginServices()
 		return
 	}
-	specs := serviceSpecs(service)
+	specs := a.serviceSpecs(service)
 	if a.services == nil {
 		if len(specs) == 0 {
 			return
@@ -728,6 +791,34 @@ func (a *AppState) syncPluginServices() {
 	a.services.sync(specs)
 }
 
+// runPluginService runs one declared service now, from its panel.
+func (a *AppState) runPluginService(id, handler string) {
+	if a.services == nil || handler == "" {
+		return
+	}
+	p := a.services.plugin(id)
+	if p == nil || p.closed.Load() {
+		return
+	}
+	if p.spec.storage {
+		p.setStorage(a.serviceSheetsFor(id))
+	}
+	req := map[string]any{"sheets": a.serviceSheetIDs(), "hidden": a.windowHidden.Load(), "manual": true}
+	timeout := 5 * time.Minute
+	for _, t := range p.tickersSnapshot() {
+		if t.handler == handler && t.timeout > timeout {
+			timeout = t.timeout
+		}
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(p.ctx, timeout)
+		defer cancel()
+		if _, err := p.callExportContext(ctx, a.services, handler, req); err != nil && p.ctx.Err() == nil {
+			log.Printf("plugin %s: service %s: %v", id, handler, err)
+		}
+	}()
+}
+
 func (a *AppState) closePluginServices() {
 	if a.services == nil {
 		return
@@ -736,7 +827,7 @@ func (a *AppState) closePluginServices() {
 	a.services = nil
 }
 
-func serviceSpecs(service plugins.Service) []serviceSpec {
+func (a *AppState) serviceSpecs(service plugins.Service) []serviceSpec {
 	if !service.Config().Enabled {
 		return nil
 	}
@@ -752,14 +843,46 @@ func serviceSpecs(service plugins.Service) []serviceSpec {
 			continue
 		}
 		specs = append(specs, serviceSpec{
-			id:      inst.Manifest.ID,
-			name:    inst.Manifest.Name,
-			source:  string(source),
-			network: slices.Clone(inst.Granted.Network),
-			storage: inst.Granted.Storage,
+			id:       inst.Manifest.ID,
+			name:     inst.Manifest.Name,
+			source:   string(source),
+			network:  slices.Clone(inst.Granted.Network),
+			storage:  inst.Granted.Storage,
+			settings: a.pluginSettings(inst.Manifest.ID),
 		})
 	}
 	return specs
+}
+
+// pluginSettings are a plugin policy's effective option values, by the
+// option id the module declares.
+func (a *AppState) pluginSettings(id string) map[string]any {
+	out := map[string]any{}
+	if a == nil || a.Product.Program == nil {
+		return out
+	}
+	policyID := "js." + id
+	prefix := policyID + "."
+	for _, info := range a.Product.Program.Catalog().Policies {
+		if info.ID != policyID {
+			continue
+		}
+		for _, option := range info.Options {
+			if !strings.HasPrefix(option.Key, prefix) {
+				continue
+			}
+			key := strings.TrimPrefix(option.Key, prefix)
+			if key == "enabled" {
+				continue
+			}
+			if value, ok := a.Product.Policy[option.Key]; ok {
+				out[key] = value
+			} else {
+				out[key] = option.Default
+			}
+		}
+	}
+	return out
 }
 
 func pluginEntrySource(inst plugins.Installed) ([]byte, error) {
