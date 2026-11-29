@@ -1,0 +1,257 @@
+package plugins
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/caelyreth/incipit/internal/app/jsplugin"
+)
+
+const (
+	httpTimeout   = 30 * time.Second
+	maxIndexBytes = 8 << 20
+)
+
+var errSourcesNeedKey = errors.New("plugins: registry sources need a key: configure a public key")
+
+func newHTTPClient() *http.Client {
+	return &http.Client{Timeout: httpTimeout}
+}
+
+func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
+	cfg := s.Config()
+	if len(cfg.Sources) == 0 {
+		return nil, nil
+	}
+	if strings.TrimSpace(cfg.PublicKey) == "" {
+		return nil, errSourcesNeedKey
+	}
+	key, err := parsePublicKey(cfg.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+
+	merged := make(map[string]*Entry)
+	var errs []error
+	for _, source := range cfg.Sources {
+		raw, err := fetchIndex(ctx, s.client, source)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("source %s: %w", source, err))
+			continue
+		}
+		payload, err := verifyEnvelope(raw, key)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("source %s: %w", source, err))
+			continue
+		}
+		var index Index
+		if err := json.Unmarshal(payload, &index); err != nil {
+			errs = append(errs, fmt.Errorf("source %s: decoding index: %w", source, err))
+			continue
+		}
+		for _, entry := range index.Entries {
+			if !validID(entry.ID) {
+				continue
+			}
+			if existing, ok := merged[entry.ID]; ok {
+				mergeEntry(existing, entry)
+			} else {
+				copied := cloneEntry(entry)
+				merged[entry.ID] = &copied
+			}
+		}
+	}
+
+	s.mu.Lock()
+	s.catalog = make(map[string]Entry, len(merged))
+	for id, entry := range merged {
+		s.catalog[id] = cloneEntry(*entry)
+	}
+	s.mu.Unlock()
+
+	entries := make([]Entry, 0, len(merged))
+	for _, entry := range merged {
+		entries = append(entries, cloneEntry(*entry))
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
+	if len(errs) > 0 {
+		return entries, errors.Join(errs...)
+	}
+	return entries, nil
+}
+
+func (s *ServiceImpl) Install(ctx context.Context, entry Entry, version Version) (Installed, error) {
+	s.mu.RLock()
+	publicKey := s.cfg.PublicKey
+	verified, ok := s.catalog[entry.ID]
+	s.mu.RUnlock()
+	if strings.TrimSpace(publicKey) == "" {
+		return Installed{}, errors.New("plugins: installing a plugin needs a public key")
+	}
+	if !validID(entry.ID) {
+		return Installed{}, fmt.Errorf("plugins: invalid plugin id %q", entry.ID)
+	}
+	if !ok {
+		return Installed{}, fmt.Errorf("plugins: plugin %s is not in a verified index", entry.ID)
+	}
+	release, ok := findVersion(verified.Versions, version.Version)
+	if !ok {
+		return Installed{}, fmt.Errorf("plugins: plugin %s has no verified version %q", entry.ID, version.Version)
+	}
+	if release.Yanked {
+		return Installed{}, fmt.Errorf("plugins: plugin %s version %s is yanked", entry.ID, release.Version)
+	}
+	if release.API != jsplugin.API {
+		return Installed{}, fmt.Errorf("plugins: plugin %s version %s needs API %d, host supports %d", entry.ID, release.Version, release.API, jsplugin.API)
+	}
+
+	tmp, err := os.MkdirTemp(s.root, ".install-")
+	if err != nil {
+		return Installed{}, fmt.Errorf("plugins: installing %s: %w", entry.ID, err)
+	}
+	defer os.RemoveAll(tmp)
+	bundle := filepath.Join(tmp, "bundle.zip")
+	if err := download(ctx, s.client, release.URL, release.SHA256, bundle); err != nil {
+		return Installed{}, fmt.Errorf("plugins: installing %s: %w", entry.ID, err)
+	}
+	staged := filepath.Join(tmp, "plugin")
+	if err := extractZip(bundle, staged); err != nil {
+		return Installed{}, fmt.Errorf("plugins: installing %s: %w", entry.ID, err)
+	}
+	manifest, err := readManifest(staged)
+	if err != nil {
+		return Installed{}, fmt.Errorf("plugins: installing %s: %w", entry.ID, err)
+	}
+	if manifest.ID != entry.ID {
+		return Installed{}, fmt.Errorf("plugins: installing %s: bundle declares plugin %s", entry.ID, manifest.ID)
+	}
+	target := s.pluginDir(manifest.ID)
+	if err := s.replaceDir(target, staged, filepath.Join(tmp, "old")); err != nil {
+		return Installed{}, fmt.Errorf("plugins: installing %s: %w", entry.ID, err)
+	}
+
+	s.mu.Lock()
+	s.installed[manifest.ID] = Installed{Manifest: manifest, Dir: target}
+	s.verifiedIDs[manifest.ID] = true
+	installed := s.installed[manifest.ID]
+	installed.Enabled = s.enabled[manifest.ID]
+	installed.Verified = true
+	if err := s.saveStateLocked(); err != nil {
+		s.mu.Unlock()
+		return installed, err
+	}
+	s.mu.Unlock()
+	return installed, nil
+}
+
+func fetchIndex(ctx context.Context, client *http.Client, source string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("index request failed: %s", resp.Status)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxIndexBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxIndexBytes {
+		return nil, fmt.Errorf("index is larger than %d bytes", maxIndexBytes)
+	}
+	return raw, nil
+}
+
+func download(ctx context.Context, client *http.Client, source, checksum, target string) error {
+	want, err := hex.DecodeString(strings.TrimSpace(checksum))
+	if err != nil || len(want) != sha256.Size {
+		return fmt.Errorf("invalid sha256 %q", checksum)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("bundle request failed: %s", resp.Status)
+	}
+	out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	hash := sha256.New()
+	_, copyErr := io.Copy(io.MultiWriter(out, hash), resp.Body)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if !bytes.Equal(hash.Sum(nil), want) {
+		return fmt.Errorf("sha256 mismatch: got %x, want %x", hash.Sum(nil), want)
+	}
+	return nil
+}
+
+func findVersion(versions []Version, want string) (Version, bool) {
+	for _, version := range versions {
+		if version.Version == want {
+			return version, true
+		}
+	}
+	return Version{}, false
+}
+
+func mergeEntry(dst *Entry, src Entry) {
+	if dst.Name == "" {
+		dst.Name = src.Name
+	}
+	if dst.Description == "" {
+		dst.Description = src.Description
+	}
+	if dst.Author == "" {
+		dst.Author = src.Author
+	}
+	if dst.License == "" {
+		dst.License = src.License
+	}
+	if dst.Repo == "" {
+		dst.Repo = src.Repo
+	}
+	if len(dst.Categories) == 0 {
+		dst.Categories = append([]string(nil), src.Categories...)
+	}
+	for _, version := range src.Versions {
+		if _, ok := findVersion(dst.Versions, version.Version); !ok {
+			dst.Versions = append(dst.Versions, version)
+		}
+	}
+}
+
+func cloneEntry(entry Entry) Entry {
+	entry.Categories = append([]string(nil), entry.Categories...)
+	entry.Versions = append([]Version(nil), entry.Versions...)
+	return entry
+}
