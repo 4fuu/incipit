@@ -392,7 +392,13 @@ func (t *Layout) scrollTo(u *Unit, x float32) {
 	t.scroll = x
 	for i, s := range u.Surfaces {
 		if cc := t.cells[i]; cc.Row >= 0 {
+			// The unit's surfaces are the page's, seen through copies: the
+			// page's own moves with them (SetPos), as laying out sets it.
 			s.X, s.Y = t.base[i]-x, t.baseY[i]
+			u.Surfaces[i] = s
+			if s.SetPos != nil {
+				s.SetPos(s.X, s.Y)
+			}
 		}
 	}
 }

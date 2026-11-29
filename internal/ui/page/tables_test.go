@@ -182,10 +182,15 @@ func TestAWideTableScrollsAcross(t *testing.T) {
 		t.Fatalf("the first cell is not revealed: scroll %v", s)
 	}
 	u = table()
+	cellX := u.surfaces[0].x
 	el.pointer = ui.Point{X: el.column + u.box.X + 20, Y: el.Top + u.y + 10}
 	el.handle(ui.InputEvent{Kind: ui.InputScroll, DX: 150, Precise: true, Time: time.Unix(9100, 0)}, ui.Services{})
 	if s := table().table.Scroll(); s != 150 {
 		t.Fatalf("a sideways scroll moved the table to %v", s)
+	}
+	// Its cells' text moves with it, not the grid alone.
+	if x := table().surfaces[0].x; x != cellX-150 {
+		t.Fatalf("a sideways scroll left the first cell's text at %v, from %v", x, cellX)
 	}
 	if el.ScrollY() != 0 {
 		t.Fatalf("a sideways scroll moved the page to %v", el.ScrollY())
