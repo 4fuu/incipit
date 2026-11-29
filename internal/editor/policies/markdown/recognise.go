@@ -181,8 +181,12 @@ func analyzeRuns(cfg inlineConfig, k *runKinds) func(u *policy.Unit, e *policy.E
 			}
 			// An unclosed opener not hugging adjacent words waits wherever it
 			// stands on the line: typing content right after it opens the mark
-			// (§12), while spaces and non-hugging text keep it literal.
-			if valid && !prevWord && !nextWord {
+			// (§12), while spaces and non-hugging text keep it literal. Text
+			// written without spaces between words, as CJK is, has no word
+			// edge to hug: an asterisk or tilde right after it waits as after
+			// a space. An underscore never opens within a word.
+			prevHugs := prevWord && (c == '_' || vocab.ClassOf(prev)&vocab.ClassCJK == 0)
+			if valid && !prevHugs && !nextWord {
 				waits = append(waits, openRun{char: c, n: n, start: i, half: -1})
 			}
 			i += n

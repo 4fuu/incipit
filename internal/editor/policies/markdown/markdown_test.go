@@ -173,6 +173,38 @@ func TestAnInputMethodCommitOpensAMark(t *testing.T) {
 	}
 }
 
+// Text written without spaces between words, as CJK is, opens a mark
+// typed right after it, as after a space: what follows is marked as it is
+// typed, before its closer. A Latin word and an underscore still hug.
+func TestAMarkOpensRightAfterCJK(t *testing.T) {
+	for _, tc := range []struct {
+		typed, want string
+		mark        doc.MarkKind
+	}{
+		{"放*内", "放内", profile.Emphasis},
+		{"放**内", "放内", profile.Strong},
+		{"放~内", "放内", profile.Strike},
+		{"日本*語", "日本語", profile.Emphasis},
+		{"word*em", "word*em", 0},
+		{"放_内", "放_内", 0},
+	} {
+		t.Run(tc.typed, func(t *testing.T) {
+			p := open(t)
+			for _, r := range tc.typed {
+				p.do(vocab.Type{Text: string(r)})
+			}
+			content := p.e.Snapshot().Root().Slot(0).Child(0).Slot(0).Content()
+			if got := content.Text(); got != tc.want {
+				t.Fatalf("text = %q, want %q", got, tc.want)
+			}
+			ms := content.MarksAt(len(tc.want) - 1)
+			if tc.mark != 0 && (ms == nil || !ms.Has(tc.mark)) {
+				t.Fatalf("the last character is not marked %v", tc.mark)
+			}
+		})
+	}
+}
+
 func TestMidLineInlineMarkupOpensAndCloses(t *testing.T) {
 	left := vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}
 	for _, tc := range []struct {
