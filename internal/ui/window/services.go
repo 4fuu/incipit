@@ -176,6 +176,21 @@ func newServiceHost(app *AppState) *serviceHost {
 				"snapshot": func() any { return snapshot() },
 			}}
 		}
+		// Every plugin gets a private data store, no grant needed: it
+		// reaches only its own area.
+		if svc := host.app.Product.Plugins; svc != nil {
+			if ds, err := svc.Data(spec.id); err == nil {
+				if storage == nil {
+					storage = map[string]any{}
+				}
+				storage["data"] = map[string]any{
+					"get":    func(key string) any { return ds.Get(key) },
+					"set":    func(key string, value any) error { return ds.Set(key, value) },
+					"delete": func(key string) error { return ds.Delete(key) },
+					"keys":   func() []string { return ds.Keys() },
+				}
+			}
+		}
 		rt, err := jsplugin.NewServiceRuntime(
 			jsplugin.Plugin{ID: spec.id, Name: spec.name, Source: spec.source},
 			spec.network, storage)

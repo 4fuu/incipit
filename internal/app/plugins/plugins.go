@@ -121,4 +121,7 @@ type Service interface {
 	// Policies builds the enabled plugins' policies for the manifest.
 	// A plugin that fails to build is reported and skipped, never fatal.
 	Policies() ([]*policy.Policy, []error)
+	// Data returns the plugin's private key-value store, available without
+	// a capability grant; it reaches only the plugin's own area.
+	Data(id string) (*DataStore, error)
 }

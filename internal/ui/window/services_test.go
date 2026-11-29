@@ -361,6 +361,10 @@ func (f *fakePluginService) Browse(context.Context) ([]plugins.Entry, error) {
 }
 func (f *fakePluginService) Policies() ([]*policy.Policy, []error) { return nil, nil }
 
+func (f *fakePluginService) Data(id string) (*plugins.DataStore, error) {
+	return nil, fmt.Errorf("fake plugin service has no data store")
+}
+
 func TestServiceSpecsUseEnabledPluginsAndGrantedCapabilities(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte("export function build() {}"), 0o644); err != nil {
@@ -635,5 +639,54 @@ func TestStorageSnapshotReportsTheSheets(t *testing.T) {
 	}
 	if len(fields) != 6 {
 		t.Fatalf("snapshot %s has fields %v", raw, fields)
+	}
+}
+
+func TestServiceDataStoreRoundTrip(t *testing.T) {
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := plugins.New(filepath.Join(t.TempDir(), "store"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Product.Plugins = service
+	host := newServiceHost(app)
+
+	src := `export async function roundtrip() {
+		data.set("cursor", { rev: 7 });
+		const back = data.get("cursor");
+		const keys = data.keys();
+		data.delete("cursor");
+		return { rev: back && back.rev, keys, after: data.get("cursor") };
+	}`
+	rt, err := host.newRuntime(serviceSpec{id: "demo", name: "Demo", source: src}, func() []serviceSheet { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+	out, err := rt.Call(context.Background(), "roundtrip", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(out)
+	var got struct {
+		Rev   int64    `json:"rev"`
+		Keys  []string `json:"keys"`
+		After any      `json:"after"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Rev != 7 || len(got.Keys) != 1 || got.Keys[0] != "cursor" || got.After != nil {
+		t.Fatalf("data round trip = %+v", got)
+	}
+	ds, err := service.Data("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ds.Get("cursor") != nil {
+		t.Fatal("delete should have persisted")
 	}
 }

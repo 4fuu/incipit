@@ -25,6 +25,7 @@ type ServiceImpl struct {
 	enabled     map[string]bool
 	verifiedIDs map[string]bool
 	catalog     map[string]Entry
+	data        map[string]*DataStore
 }
 
 var _ Service = (*ServiceImpl)(nil)
@@ -54,6 +55,7 @@ func New(root string) (*ServiceImpl, error) {
 		enabled:     state.Enabled,
 		verifiedIDs: state.Verified,
 		catalog:     make(map[string]Entry),
+		data:        make(map[string]*DataStore),
 	}
 	if err := s.scan(state.Granted); err != nil {
 		return nil, err
@@ -171,6 +173,12 @@ func (s *ServiceImpl) Remove(id string) error {
 	phrases.UnregisterPlugin(pluginPrefix(id))
 	if err := os.RemoveAll(s.pluginDir(id)); err != nil {
 		return fmt.Errorf("plugins: removing %s: %w", id, err)
+	}
+	s.mu.Lock()
+	delete(s.data, id)
+	s.mu.Unlock()
+	if err := os.Remove(filepath.Join(s.root, dataDirName, id+".json")); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("plugins: removing %s data: %w", id, err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

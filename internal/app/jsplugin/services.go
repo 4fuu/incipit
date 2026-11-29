@@ -384,12 +384,18 @@ func storageValue(rt *moejs.Runtime, v any) any {
 			}
 		}
 		out := fn.Call(in)
-		if len(out) == 2 && !out[1].IsNil() {
-			return moejs.Undefined(), out[1].Interface().(error)
+		n := len(out)
+		if n > 0 && fn.Type().Out(n-1) == errorType {
+			if !out[n-1].IsNil() {
+				return moejs.Undefined(), out[n-1].Interface().(error)
+			}
+			n--
 		}
-		if len(out) == 0 {
+		if n == 0 {
 			return moejs.Undefined(), nil
 		}
 		return r.FromGo(out[0].Interface())
 	})
 }
+
+var errorType = reflect.TypeOf((*error)(nil)).Elem()
