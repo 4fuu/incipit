@@ -1,3 +1,11 @@
+### 1.0.0-alpha.7
+
+Fixes for writing in Chinese, Japanese and Korean, and for wide tables.
+
+- **Input methods after `*` and `**`:** Composing with an input method right after `*` or `**` no longer shows broken characters or a flickering underline. The text you're composing appears inside the emphasis, where it will go.
+- **Emphasis right after CJK text:** In Chinese, Japanese and Korean, typing `*`, `**` or `~` directly after a character, with no space, now starts emphasis, bold or strikethrough as you type, just as it does after a space.
+- **Wide tables scroll whole:** Scrolling a wide table sideways moves its text along with the grid, instead of leaving the text in place.
+
 ### 1.0.0-alpha.6
 
 Sharper text on Windows, a steadier typewriter mode, and a handful of fixes from your reports.
