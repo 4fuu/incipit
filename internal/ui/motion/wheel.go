@@ -27,6 +27,7 @@ const (
 	// wheelEdgeGain of its resistance.
 	wheelEdgeExtent = 0.35
 	wheelEdgeGain   = 0.5
+	wheelEdgeTail   = 1 // DIP of visible stretch
 )
 
 // Wheel carries the notches of a mouse wheel to the content on a
@@ -137,8 +138,19 @@ func (w *Wheel) StepAxis(edge *Elastic, position, low, high, limit float32, prof
 	next := position + delta
 	bounded := clamp(next, min(low, position), max(high, position))
 	if animate && next != bounded {
+		limit *= wheelEdgeExtent
 		profile.Resistance *= wheelEdgeGain
-		edge.stretchWheel(bounded-next, -w.velocity, limit*wheelEdgeExtent, profile, now)
+		pull := bounded - next
+		// Once the wheel quiets, finish the imperceptible tail at the edge
+		// rather than waiting for the whole content glide to settle.
+		if room := limit - abs(edge.offset); moving && room >= 0 && now.Sub(w.lastTurn) >= wheelNewGesture {
+			remaining := w.remaining()
+			if abs(remaining)*profile.Resistance*(room/limit) <= wheelEdgeTail {
+				pull -= remaining
+				w.position, w.velocity, w.moving = w.to, 0, false
+			}
+		}
+		edge.stretchWheel(pull, -w.velocity, limit, profile, now)
 		return bounded, true
 	}
 	if moving && (align > 0 || align < 0 && delta == 0) {

@@ -299,9 +299,10 @@ func TestWheelAtTheTopPullsItsEdge(t *testing.T) {
 			}
 			el.relayout()
 			var peak float32
+			lastNotch := (tc.notches - 1) * 3
 			for n := range 120 {
 				at = at.Add(16 * time.Millisecond)
-				if n < tc.notches*3 && n%3 == 0 {
+				if n <= lastNotch && n%3 == 0 {
 					el.scrollBy(ui.InputEvent{Kind: ui.InputScroll, DY: -99, Time: at}, at)
 				}
 				el.stepViewport(at, true)
@@ -313,6 +314,9 @@ func TestWheelAtTheTopPullsItsEdge(t *testing.T) {
 					t.Fatalf("frame %d sprang the top back from %v to %v while the wheel turned", n, peak, pull)
 				}
 				peak = max(peak, pull)
+				if n == lastNotch+25 && pull > peak/2 {
+					t.Fatalf("400 ms after the last notch, %v of the peak %v DIPs still remain", pull, peak)
+				}
 			}
 			if peak < tc.low || peak > tc.high {
 				t.Fatalf("%d notches pulled %v DIPs, want [%v, %v]", tc.notches, peak, tc.low, tc.high)
