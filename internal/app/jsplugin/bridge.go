@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,7 +13,6 @@ import (
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policy"
-	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 )
 
@@ -34,11 +34,6 @@ func define(p Plugin) (*policy.Policy, error) {
 // value and JSON objects are not, so the bridge keeps the JSON text.
 type modeValue struct{ JSON string }
 
-type paintDecl struct {
-	Group string `json:"group"`
-	Place Place  `json:"place"`
-}
-
 // bridge is one Compile's sandbox and the declarations build(host) made.
 type bridge struct {
 	plugin   Plugin
@@ -53,15 +48,18 @@ type bridge struct {
 	// would change a policy that is already compiled.
 	sealed bool
 
-	decls  Decls
-	paints []paintDecl
-	guides []string
+	decls Decls
 
 	options map[string]bool
 	facts   map[string]*policy.FactKind[any]
 	factIDs map[policy.FactID]string
 	// factOrder keeps the facts' declaration order for Ctx.Facts.
 	factOrder []*policy.FactKind[any]
+
+	// annos are the annotation kinds the plugin declared, and annoIDs the
+	// handles their annotations cross as.
+	annos   map[string]policy.AnnotationKind
+	annoIDs *idspace
 
 	hooks map[string]moejs.Hook
 	ids   *idspace
@@ -74,6 +72,8 @@ func newBridge(p Plugin) *bridge {
 		options:  map[string]bool{},
 		facts:    map[string]*policy.FactKind[any]{},
 		factIDs:  map[policy.FactID]string{},
+		annos:    map[string]policy.AnnotationKind{},
+		annoIDs:  idspaceFor(p.ID + "#annotations"),
 		hooks:    map[string]moejs.Hook{},
 		ids:      idspaceFor(p.ID),
 	}
@@ -209,11 +209,11 @@ func (b *bridge) host(p *policy.P) map[string]any {
 			return nil, nil
 		}),
 		"paint": b.native(func(args []moejs.Value) (any, error) {
-			var d paintDecl
+			var d PaintDecl
 			if err := b.arg(args, 0, &d); err != nil {
 				return nil, fmt.Errorf("host.paint: %w", err)
 			}
-			b.paints = append(b.paints, d)
+			b.decls.Paints = append(b.decls.Paints, d)
 			return nil, nil
 		}),
 		"guide": b.native(func(args []moejs.Value) (any, error) {
@@ -221,13 +221,31 @@ func (b *bridge) host(p *policy.P) map[string]any {
 			if err := b.arg(args, 0, &id); err != nil {
 				return nil, fmt.Errorf("host.guide: %w", err)
 			}
-			b.guides = append(b.guides, id)
+			b.decls.Guides = append(b.decls.Guides, id)
 			return nil, nil
+		}),
+		"annotation": b.native(func(args []moejs.Value) (any, error) {
+			var d AnnotationDecl
+			if err := b.arg(args, 0, &d); err != nil {
+				return nil, fmt.Errorf("host.annotation: %w", err)
+			}
+			b.decls.Annotations = append(b.decls.Annotations, d)
+			return d.Name, nil
 		}),
 	}
 }
 
 // --- options -------------------------------------------------------------
+
+// label namespaces a label, description or choice-label key the plugin
+// declared with the policy's id, so the host's phrases overlay resolves it.
+// A plugin declares short keys such as "title".
+func (b *bridge) label(key string) string {
+	if key == "" {
+		return ""
+	}
+	return b.policyID + "." + key
+}
 
 func (b *bridge) addOption(p *policy.P, d OptionDecl) (any, error) {
 	if d.ID == "" {
@@ -239,10 +257,10 @@ func (b *bridge) addOption(p *policy.P, d OptionDecl) (any, error) {
 	b.options[d.ID] = true
 	var settings []policy.Setting
 	if d.Label != "" {
-		settings = append(settings, policy.Label(d.Label))
+		settings = append(settings, policy.Label(b.label(d.Label)))
 	}
 	if d.Description != "" {
-		settings = append(settings, policy.Description(d.Description))
+		settings = append(settings, policy.Description(b.label(d.Description)))
 	}
 	if d.Group != "" {
 		settings = append(settings, policy.Group(d.Group))
@@ -298,7 +316,7 @@ func (b *bridge) addEnum(p *policy.P, d OptionDecl, settings []policy.Setting) (
 		for _, c := range d.Choices {
 			v := c.Value.(string)
 			found = found || v == def
-			choices = append(choices, policy.Choice[string]{Value: v, Label: c.Label})
+			choices = append(choices, policy.Choice[string]{Value: v, Label: b.label(c.Label)})
 		}
 		if !found {
 			return nil, fmt.Errorf("default %q is not a choice", def)
@@ -314,7 +332,7 @@ func (b *bridge) addEnum(p *policy.P, d OptionDecl, settings []policy.Setting) (
 		for _, c := range d.Choices {
 			v, _ := intValue(c.Value)
 			found = found || v == def
-			choices = append(choices, policy.Choice[int]{Value: v, Label: c.Label})
+			choices = append(choices, policy.Choice[int]{Value: v, Label: b.label(c.Label)})
 		}
 		if !found {
 			return nil, fmt.Errorf("default %d is not a choice", def)
@@ -352,7 +370,7 @@ func (b *bridge) addList(p *policy.P, d OptionDecl, settings []policy.Setting) (
 		for _, c := range d.Choices {
 			v := c.Value.(string)
 			inDomain[v] = true
-			domain = append(domain, policy.Choice[string]{Value: v, Label: c.Label})
+			domain = append(domain, policy.Choice[string]{Value: v, Label: b.label(c.Label)})
 		}
 		def := make([]string, 0, len(defs))
 		for _, v := range defs {
@@ -369,7 +387,7 @@ func (b *bridge) addList(p *policy.P, d OptionDecl, settings []policy.Setting) (
 		for _, c := range d.Choices {
 			v, _ := intValue(c.Value)
 			inDomain[v] = true
-			domain = append(domain, policy.Choice[int]{Value: v, Label: c.Label})
+			domain = append(domain, policy.Choice[int]{Value: v, Label: b.label(c.Label)})
 		}
 		def := make([]int, 0, len(defs))
 		for _, v := range defs {
@@ -488,6 +506,16 @@ func (b *bridge) validate() []error {
 		}
 		checkPlace(what, d.Place)
 		need(what, d.Handler)
+		for _, name := range d.Shapes {
+			if _, ok := shapeNamed(name); !ok {
+				add("%s: unknown shape %q", what, name)
+			}
+		}
+		for _, name := range d.Conditions {
+			if _, err := conditionOf(name); err != nil {
+				add("%s: %v", what, err)
+			}
+		}
 	}
 
 	for i, d := range b.decls.Rewrites {
@@ -501,10 +529,38 @@ func (b *bridge) validate() []error {
 				add("%s: unknown op %q", what, op)
 			}
 		}
+		if d.Trigger != nil {
+			if _, err := triggerOf(*d.Trigger); err != nil {
+				add("%s: %v", what, err)
+			}
+		}
+		if d.Extent != "" {
+			if _, ok := extentNamed(d.Extent); !ok {
+				add("%s: unknown extent %q", what, d.Extent)
+			}
+		}
+		for _, name := range d.Spares {
+			if _, ok := roleIDs[name]; !ok {
+				add("%s: unknown role %q", what, name)
+			}
+		}
+		for _, order := range [][]string{d.Before, d.After} {
+			for _, name := range order {
+				if name == "" {
+					add("%s: empty policy id in the order", what)
+				}
+			}
+		}
 	}
 
 	for i, d := range b.decls.Observers {
-		need(fmt.Sprintf("observer %d", i), d.Handler)
+		what := fmt.Sprintf("observer %d", i)
+		need(what, d.Handler)
+		if d.Trigger != nil {
+			if _, err := triggerOf(*d.Trigger); err != nil {
+				add("%s: %v", what, err)
+			}
+		}
 	}
 
 	commands := map[string]bool{}
@@ -549,16 +605,33 @@ func (b *bridge) validate() []error {
 		}
 	}
 
-	for i, d := range b.paints {
+	for i, d := range b.decls.Paints {
 		what := fmt.Sprintf("paint %d", i)
 		if _, ok := groupNamed(d.Group); !ok {
 			add("%s: unknown group %q", what, d.Group)
 		}
 		checkPlace(what, d.Place)
 	}
-	for i, id := range b.guides {
+	for i, id := range b.decls.Guides {
 		if id == "" {
 			add("guide %d: no command", i)
+		}
+	}
+	annos := map[string]bool{}
+	for i, d := range b.decls.Annotations {
+		what := fmt.Sprintf("annotation %d", i)
+		switch {
+		case d.Name == "":
+			add("%s: no name", what)
+		case annos[d.Name]:
+			add("annotation %q declared twice", d.Name)
+		default:
+			annos[d.Name] = true
+		}
+		if d.Group != "" {
+			if _, ok := groupNamed(d.Group); !ok {
+				add("%s: unknown group %q", what, d.Group)
+			}
 		}
 	}
 	return errs
@@ -592,20 +665,50 @@ func (b *bridge) install(p *policy.P) {
 		p.Analyze(g, func(u *policy.Unit, e *policy.Emit) { b.analyze(u, e, hook) }, kinds, opts...)
 	}
 
+	for _, d := range b.decls.Annotations {
+		kind := stableAnnotationKind(b.policyID, d.Name, d.Scoped)
+		b.annos[d.Name] = kind
+		p.Annotation(kind, func(doc.Reader, policy.Annotation) bool { return true })
+		if d.Group != "" {
+			if g, ok := groupNamed(d.Group); ok {
+				p.Decorate(kind, g)
+			}
+		}
+	}
+
 	for _, d := range b.decls.Rules {
 		b.installRule(p, d)
 	}
 
 	rewrites := map[string]int{}
 	for _, d := range b.decls.Rewrites {
-		name := d.Handler
-		if n := rewrites[d.Handler]; n > 0 {
-			name = fmt.Sprintf("%s.%d", d.Handler, n+1)
+		base := d.Name
+		if base == "" {
+			base = d.Handler
 		}
-		rewrites[d.Handler]++
+		name := base
+		if n := rewrites[base]; n > 0 {
+			name = fmt.Sprintf("%s.%d", base, n+1)
+		}
+		rewrites[base]++
 		ph, _ := phaseOf(d.Phase)
 		hook := b.hooks[d.Handler]
 		rule := p.Rewrite(name, ph)
+		if d.Trigger != nil {
+			if t, err := triggerOf(*d.Trigger); err == nil {
+				rule.Trigger(t)
+			}
+		}
+		if d.Extent != "" {
+			if e, ok := extentNamed(d.Extent); ok {
+				rule.Extent(e)
+			}
+		}
+		for _, role := range d.Spares {
+			if id, ok := roleIDs[role]; ok {
+				rule.Spares(id)
+			}
+		}
 		var kinds []doc.RecordKind
 		for _, op := range d.Produces {
 			ks, _ := recordKindsOf(op)
@@ -616,6 +719,15 @@ func (b *bridge) install(p *policy.P) {
 		}
 		rule.Do(func(c *policy.Ctx, s policy.Site) policy.Result { return b.runRewrite(c, s, hook) })
 	}
+	for _, d := range b.decls.Rewrites {
+		ph, _ := phaseOf(d.Phase)
+		for _, other := range d.Before {
+			p.RunsBefore(other, ph)
+		}
+		for _, other := range d.After {
+			p.RunsAfter(other, ph)
+		}
+	}
 
 	observers := map[string]int{}
 	for _, d := range b.decls.Observers {
@@ -625,8 +737,12 @@ func (b *bridge) install(p *policy.P) {
 		}
 		observers[d.Handler]++
 		hook := b.hooks[d.Handler]
-		p.Observe(name, policy.Trigger{}, func(c *policy.Ctx, records []doc.Record) policy.Result {
-			return b.runObserver(c, hook)
+		var trigger policy.Trigger
+		if d.Trigger != nil {
+			trigger, _ = triggerOf(*d.Trigger)
+		}
+		p.Observe(name, trigger, func(c *policy.Ctx, records []doc.Record) policy.Result {
+			return b.runObserver(c, records, hook)
 		})
 	}
 
@@ -639,7 +755,7 @@ func (b *bridge) install(p *policy.P) {
 		if d.Key != "" {
 			settings = append(settings, policy.Key(d.Key))
 		}
-		p.Command(vocab.CommandID(d.ID), d.Label, in, settings...)
+		p.Command(vocab.CommandID(d.ID), b.label(d.Label), in, settings...)
 	}
 
 	if s := b.decls.Showcase; s != nil {
@@ -659,7 +775,7 @@ func (b *bridge) install(p *policy.P) {
 		p.Showcase(time.Duration(s.HoldMS)*time.Millisecond, beats...)
 	}
 
-	for _, d := range b.paints {
+	for _, d := range b.decls.Paints {
 		g, ok := groupNamed(d.Group)
 		if !ok {
 			continue
@@ -670,7 +786,7 @@ func (b *bridge) install(p *policy.P) {
 		}
 		p.Paint(g, where)
 	}
-	for _, id := range b.guides {
+	for _, id := range b.decls.Guides {
 		p.Guide(vocab.CommandID(id))
 	}
 }
@@ -713,39 +829,103 @@ func (b *bridge) installRule(p *policy.P, d RuleDecl) {
 	kind, _ := intentKindNamed(d.Intent)
 	pat := policy.Kind(kind)
 	hook := b.hooks[d.Handler]
+	finish := func(rule *policy.Rule) {
+		for _, name := range d.Shapes {
+			if apply, ok := shapeNamed(name); ok {
+				rule = apply(rule)
+			}
+		}
+		for _, name := range d.Conditions {
+			if cond, err := conditionOf(name); err == nil {
+				rule.When(cond)
+			}
+		}
+	}
 	switch d.Place.Kind {
 	case "anywhere":
-		policy.On(p, d.Name, pat, policy.Slot.Inside(),
+		finish(policy.On(p, d.Name, pat, policy.Slot.Inside(),
 			func(c *policy.Ctx, _ vocab.Intent, _ policy.At[doc.SlotRef]) policy.Result {
 				return b.runRule(c, hook, nil)
-			}).Any()
+			}))
 	case "fact":
 		fact := b.facts[d.Place.Name]
-		policy.On(p, d.Name, pat, fact.Inside(),
+		finish(policy.On(p, d.Name, pat, fact.Inside(),
 			func(c *policy.Ctx, _ vocab.Intent, at policy.At[any]) policy.Result {
 				return b.runRule(c, hook, map[string]any{"kind": "fact", "name": d.Place.Name, "data": at.Data})
-			}).Any()
+			}))
 	case "node":
 		k, _ := kindNamed(d.Place.Name)
-		policy.On(p, d.Name, pat, policy.Node(k).Inside(),
+		finish(policy.On(p, d.Name, pat, policy.Node(k).Inside(),
 			func(c *policy.Ctx, _ vocab.Intent, at policy.At[*doc.Node]) policy.Result {
 				place := map[string]any{"kind": "node", "name": d.Place.Name}
 				if at.Data != nil {
 					place["id"] = b.ids.handle(at.Data.ID())
 				}
 				return b.runRule(c, hook, place)
-			}).Any()
+			}))
 	case "role":
 		r := roleIDs[d.Place.Name]
-		policy.On(p, d.Name, pat, policy.Role[any](vocab.Role[any]{ID: r}).Inside(),
+		finish(policy.On(p, d.Name, pat, policy.Role[any](vocab.Role[any]{ID: r}).Inside(),
 			func(c *policy.Ctx, _ vocab.Intent, at policy.At[any]) policy.Result {
 				place := map[string]any{"kind": "role", "name": d.Place.Name}
 				if at.Node != nil {
 					place["id"] = b.ids.handle(at.Node.ID())
 				}
 				return b.runRule(c, hook, place)
-			}).Any()
+			}))
 	}
+}
+
+func triggerOf(d TriggerDecl) (policy.Trigger, error) {
+	var t policy.Trigger
+	for _, name := range d.Kinds {
+		k, ok := recordKindNamed(name)
+		if !ok {
+			return policy.Trigger{}, fmt.Errorf("unknown record kind %q", name)
+		}
+		t.Kinds = append(t.Kinds, k)
+	}
+	for _, name := range d.Classes {
+		c, ok := originClassNamed(name)
+		if !ok {
+			return policy.Trigger{}, fmt.Errorf("unknown origin class %q", name)
+		}
+		t.Classes = append(t.Classes, c)
+	}
+	return t, nil
+}
+
+// conditionOf reads a rule condition: "rich", "prose", "takes:<kind>",
+// "prevChar:<class>" or "nextChar:<class>".
+func conditionOf(name string) (policy.Cond, error) {
+	switch name {
+	case "rich":
+		return policy.Rich, nil
+	case "prose":
+		return policy.Prose, nil
+	}
+	head, arg, ok := strings.Cut(name, ":")
+	if !ok {
+		return policy.Cond{}, fmt.Errorf("unknown condition %q", name)
+	}
+	switch head {
+	case "takes":
+		k, ok := kindNamed(arg)
+		if !ok {
+			return policy.Cond{}, fmt.Errorf("condition %q: unknown node kind %q", name, arg)
+		}
+		return policy.Takes(k), nil
+	case "prevChar", "nextChar":
+		class, ok := charClassNamed(arg)
+		if !ok {
+			return policy.Cond{}, fmt.Errorf("condition %q: unknown character class %q", name, arg)
+		}
+		if head == "prevChar" {
+			return policy.PrevChar(class), nil
+		}
+		return policy.NextChar(class), nil
+	}
+	return policy.Cond{}, fmt.Errorf("unknown condition %q", name)
 }
 
 // --- dispatch ------------------------------------------------------------
@@ -769,8 +949,10 @@ func (b *bridge) runRewrite(c *policy.Ctx, s policy.Site, hook moejs.Hook) polic
 	return b.runHandler(c, hook, b.rewriteCtx(c, s))
 }
 
-func (b *bridge) runObserver(c *policy.Ctx, hook moejs.Hook) policy.Result {
-	res := b.runHandler(c, hook, b.ctxFor(c, nil))
+func (b *bridge) runObserver(c *policy.Ctx, records []doc.Record, hook moejs.Hook) policy.Result {
+	ctx := b.ctxFor(c, nil)
+	ctx.Records = b.recordsJSON(records)
+	res := b.runHandler(c, hook, ctx)
 	if len(res.Edits) > 0 || res.Selection != nil {
 		b.report("observer", errors.New("an observer may not change the document or the selection"))
 		res.Edits, res.Selection = nil, nil
@@ -821,6 +1003,47 @@ func (b *bridge) toResult(r doc.Reader, res Result) policy.Result {
 		}
 		out.Mode = modeValue{JSON: string(raw)}
 	}
+	out.DropMode = res.DropMode
+	out.DropPending = res.DropPending
+	if len(res.Pending) > 0 {
+		pending, err := marksOf(r, res.Pending)
+		if err != nil {
+			b.report("pending", err)
+			return policy.Pass
+		}
+		out.Pending = pending
+	}
+	for _, ms := range res.Deadlines {
+		out.Deadlines = append(out.Deadlines, time.UnixMilli(ms))
+	}
+	if len(res.Effects) > 0 {
+		effects, err := b.effectsOf(res.Effects)
+		if err != nil {
+			b.report("effects", err)
+			return policy.Pass
+		}
+		out.Effects = effects
+	}
+	if res.Reveal {
+		out.Effects = append(out.Effects, policy.Effect{Kind: policy.EffectReveal})
+	}
+	if len(res.Annotate) > 0 {
+		annotations, err := b.annotatesOf(res.Annotate)
+		if err != nil {
+			b.report("annotate", err)
+			return policy.Pass
+		}
+		out.Annotate = annotations
+	}
+	if len(res.DropKinds) > 0 {
+		drops, err := b.dropKindsOf(res.DropKinds)
+		if err != nil {
+			b.report("dropKinds", err)
+			return policy.Pass
+		}
+		out.DropKinds = drops
+	}
+	out.SeparateUndo = res.SeparateUndo
 	return out
 }
 
@@ -862,27 +1085,37 @@ func (b *bridge) analyze(u *policy.Unit, e *policy.Emit, hook moejs.Hook) {
 }
 
 func (b *bridge) ctxFor(c *policy.Ctx, place any) Ctx {
+	head := c.Head()
 	out := Ctx{
-		Intent:    Intent{Kind: c.Intent().Kind().String(), Payload: b.payloadOf(c.Intent())},
-		NowMS:     c.Now().UnixMilli(),
-		Seq:       c.Seq(),
-		Selection: b.selectionJSON(c),
-		Head:      b.caretJSON(c.Head()),
-		Place:     place,
-		Mode:      b.modeOf(c),
+		Intent:      Intent{Kind: c.Intent().Kind().String(), Payload: b.payloadOf(c.Intent())},
+		NowMS:       c.Now().UnixMilli(),
+		Seq:         c.Seq(),
+		Selection:   b.selectionJSON(c),
+		Head:        b.caretJSON(head),
+		Place:       place,
+		Mode:        b.modeOf(c),
+		Root:        b.ids.handle(c.Doc().Root().ID()),
+		Node:        b.nodeInfo(c.Doc(), head.Pos.Node),
+		Composition: b.compositionJSON(c),
+		Suggestion:  b.suggestionJSON(c),
+		Pending:     b.pendingJSON(c),
+		TypedMarks:  b.marksJSON(c.Doc(), c.TypedMarks()),
+		Annotations: b.annotationsJSON(c),
 	}
-	ref := c.Head().Pos.Ref()
+	ref := head.Pos.Ref()
 	if in, ok := c.Inline(ref); ok {
-		out.Unit = b.unitJSON(c.Doc(), ref, 0, in.Len())
-		b.factsAt(c, ref, func(f policy.Fact) bool { return f.Holds(c.Head()) }, &out.Facts)
+		out.Unit = b.unitJSON(c, ref, 0, in.Len())
+		b.factsAt(c, ref, func(f policy.Fact) bool { return f.Holds(head) }, &out.Facts)
 	}
 	return out
 }
 
 func (b *bridge) rewriteCtx(c *policy.Ctx, s policy.Site) Ctx {
 	out := b.ctxFor(c, nil)
-	out.Unit = b.unitJSON(c.Doc(), s.Slot, s.From, s.To)
+	out.Unit = b.unitJSON(c, s.Slot, s.From, s.To)
 	out.Facts = nil
+	out.Records = b.recordsJSON(s.Records)
+	out.Site = &Site{Slot: b.refJSON(s.Slot), From: s.From, To: s.To}
 	b.factsAt(c, s.Slot, func(f policy.Fact) bool {
 		return f.Outer.From.At <= s.To && s.From <= f.Outer.To.At
 	}, &out.Facts)
@@ -901,30 +1134,4 @@ func (b *bridge) factsAt(c *policy.Ctx, ref doc.SlotRef, keep func(policy.Fact) 
 	sortFacts(*into)
 }
 
-func (b *bridge) modeOf(c *policy.Ctx) any {
-	mv, ok := c.Mode(b.policyID).(modeValue)
-	if !ok {
-		return nil
-	}
-	var out any
-	if err := json.Unmarshal([]byte(mv.JSON), &out); err != nil {
-		return nil
-	}
-	return out
-}
-
-func (b *bridge) analyzerUnit(u *policy.Unit) *Unit {
-	kind := ""
-	if u.Owner != nil {
-		kind = profile.Schema().KindName(u.Owner.Kind())
-	}
-	return &Unit{
-		Ref:      b.refJSON(u.Slot),
-		From:     u.From,
-		To:       u.To,
-		Text:     u.Text(),
-		Kind:     kind,
-		Literal:  u.Spec.Literal,
-		HasMarks: u.Spec.Marks != nil,
-	}
-}
+func (b *bridge) modeOf(c *policy.Ctx) any { return wireMode(c.Mode(b.policyID)) }
