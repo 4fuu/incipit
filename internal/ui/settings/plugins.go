@@ -51,10 +51,14 @@ func (s *State) pluginsSections(add func(key, title, description string, match f
 	browseWords := locales.PluginsBrowse() + " " + locales.PluginsBrowseDescription() +
 		" " + locales.PluginsNoSources() + " " + locales.PluginsNoSourcesDescription() +
 		" " + locales.PluginsBrowseEmpty() + " " + locales.PluginsBrowseEmptyDescription() +
+		" " + locales.PluginsDiscovered() + " " + locales.PluginsDiscoveredDescription() +
+		" " + locales.PluginsUnreviewed() + " " + locales.PluginsDiscoverEmpty() +
+		" " + locales.PluginsDiscoverEmptyDescription() + " " + locales.PluginsDiscoverNothing() +
+		" " + locales.PluginsDiscoverNothingDescription() + " " + locales.PluginsDiscoverFailed() +
 		" " + locales.PluginsRefresh()
-	for _, item := range data.Browse {
+	for _, item := range slices.Concat(data.Browse, data.Discovered) {
 		browseWords += " " + item.Entry.Name + " " + item.Entry.ID + " " + item.Entry.Author + " " +
-			item.Entry.Description + " " + item.Version.Version
+			item.Entry.Description + " " + item.Entry.Repo + " " + item.Version.Version
 	}
 	developerWords := locales.PluginsDeveloper() + " " + locales.PluginsDeveloperDescription() + " " +
 		locales.PluginsFolder() + " " + locales.PluginsFolderDescription() + " " +
@@ -315,11 +319,11 @@ func (s *State) pluginPanel(c *ui.Context, semantic theme.Theme, sec Section) {
 			meta += " · " + detail.License
 		}
 		components.Label(c, meta, theme.TextSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
-		if detail.Homepage != "" {
-			s.pluginHomepage(c, semantic, detail.Homepage)
-		}
 		if detail.Description != "" {
 			components.Label(c, detail.Description, theme.TextDefault, semantic.Text.Default).WidthPercent(100).MinWidth(0)
+		}
+		if detail.Homepage != "" {
+			s.pluginHomepage(c, semantic, detail.Homepage)
 		}
 	})
 
@@ -449,37 +453,45 @@ func pluginAccessSummary(detail *appsettings.PluginDetail) string {
 	return locales.PluginsNoAccess()
 }
 
+// pluginHomepage is the plugin's homepage as an accent link-button on its
+// own row, with the external-link mark, so the way out to the plugin's
+// pages is a destination rather than a line of metadata.
 func (s *State) pluginHomepage(c *ui.Context, semantic theme.Theme, homepage string) {
-	link := components.Label(c, locales.PluginsHomepage(homepage), theme.TextSmall, semantic.Text.Muted).
-		WidthPercent(100).MinWidth(0)
-	if s.UpdateOpenURL == nil {
-		return
-	}
-	link.TextColor(semantic.Accent.Foreground).Underline().Cursor(ui.CursorPointer).Role(ui.RoleLink)
-	if link.Clicked() {
-		s.UpdateOpenURL(homepage)
-	}
+	scale := s.Theme.UIFontSize
+	metrics := theme.DefaultControls.Scaled(scale)
+	label := locales.PluginsOpenHomepage()
+	ui.Row(c).WidthPercent(100).MinWidth(0).Margin(theme.Space04.DIPs(scale), 0, 0, 0).Children(func() {
+		link := ui.ButtonBase(c.Key("plugin-homepage")).Role(ui.RoleLink).Label(label).
+			Height(metrics.Height).
+			Padding(0, theme.Space16.DIPs(scale), 0, theme.Space12.DIPs(scale)).
+			Radius(metrics.Radius).AlignItems(ui.Center).
+			Gap(theme.Space08.DIPs(scale)).KeepFocus().Shrink(0)
+		hover := components.HoverAmount(link, link.Hovered(), s.motion(c))
+		link.Background(components.Blend(semantic.Accent.Tint, semantic.Accent.Foreground, 0.12*hover))
+		link.Children(func() {
+			ui.Icon(c, components.IconExternalLink.SVG()).FontSize(metrics.RowIcon).
+				TextColor(semantic.Accent.Foreground).Shrink(0)
+			components.CenteredLabel(c, label, theme.TextDefault, semantic.Accent.Foreground).Shrink(0)
+		})
+		if link.Clicked() && s.UpdateOpenURL != nil {
+			s.UpdateOpenURL(homepage)
+		}
+	})
 }
 
 func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Section) {
 	data := s.Data.Plugins
 	notice := pluginNoticeOf(data.Notice, appsettings.PluginNoticeBrowse)
 	approval := pluginApprovalOf(data.Pending, appsettings.PluginApprovalInstall)
+	if approval != nil && approval.Entry.Source == plugins.SourceGitHub {
+		// A discovered entry's approval belongs under its own subsection.
+		approval = nil
+	}
 	s.section(c, semantic, sec, func() {
-		if data.Sources == 0 {
-			components.SettingRow{
-				Label:       locales.PluginsNoSources(),
-				Description: locales.PluginsNoSourcesDescription(),
-				Last:        notice == nil,
-			}.View(c, semantic)
-			s.pluginNotice(c, semantic, notice)
-			return
-		}
 		rows := len(data.Browse)
 		components.SettingRow{
 			Label:       locales.PluginsBrowseAvailable(),
 			Description: locales.PluginsBrowseAvailableDescription(),
-			Last:        rows == 0 && notice == nil && approval == nil,
 			Control: func() {
 				components.Button{
 					Key:     "plugins-refresh",
@@ -493,6 +505,15 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 				}.View(c, semantic)
 			},
 		}.View(c, semantic)
+		if data.Sources == 0 {
+			components.SettingRow{
+				Label:       locales.PluginsNoSources(),
+				Description: locales.PluginsNoSourcesDescription(),
+				Last:        notice == nil,
+			}.View(c, semantic)
+			s.pluginNotice(c, semantic, notice)
+			return
+		}
 		if approval != nil {
 			s.pluginApproval(c, semantic, approval, rows == 0 && notice == nil)
 		}
@@ -512,66 +533,147 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 			}.View(c, semantic)
 		}
 		for index, item := range data.Browse {
-			item := item
-			last := index == len(data.Browse)-1 && notice == nil
-			name := item.Entry.Name
-			if name == "" {
-				name = item.Entry.ID
-			}
-			withdrawn := item.Version.Yanked
-			components.SettingRow{
-				Label: name,
-				Last:  last,
-				LabelText: func() {
-					components.Label(c, name, theme.TextDefault, semantic.Text.Default).MinWidth(0)
-					if item.Installed {
-						s.pluginBadge(c, semantic, locales.PluginsInstalledBadge(),
-							semantic.Accent.Foreground, semantic.Accent.Tint)
-					}
-					if withdrawn {
-						s.pluginBadge(c, semantic, locales.PluginsWithdrawn(),
-							semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
-					}
-				},
-				DescriptionText: func() {
-					s.pluginMeta(c, semantic, item.Entry.Author, item.Version.Version)
-					if item.Entry.Description != "" {
-						components.Label(c, item.Entry.Description, theme.TextSmall, semantic.Text.Muted).
-							WidthPercent(100).MinWidth(0)
-					}
-					if withdrawn {
-						components.Label(c, locales.PluginsWithdrawnDescription(), theme.TextXSmall,
-							semantic.Status.Warning.Foreground).WidthPercent(100).MinWidth(0)
-					}
-				},
-				Control: func() {
-					if withdrawn || (approval != nil && approval.ID == item.Entry.ID) {
-						return
-					}
-					label := locales.PluginsInstall()
-					key := "plugin-install-" + item.Entry.ID
-					if item.Installed {
-						if !item.Update {
-							return
-						}
-						label = locales.PluginsUpdate()
-						key = "plugin-update-" + item.Entry.ID
-					}
-					components.Button{
-						Key:     key,
-						Label:   label,
-						Style:   components.OutlinedButton,
-						Size:    components.MediumButton,
-						Animate: s.motion(c),
-						Action: func() {
-							s.apply(appsettings.InstallPlugin(item.Entry, item.Version))
-						},
-					}.View(c, semantic)
-				},
-			}.View(c, semantic)
+			s.pluginListingRow(c, semantic, item, index == len(data.Browse)-1 && notice == nil, approval)
 		}
 		s.pluginNotice(c, semantic, notice)
 	})
+	s.pluginsCommunitySection(c, semantic, data)
+}
+
+// pluginsCommunitySection is Browse's second tier: the plugins a GitHub
+// scan found, marked unreviewed, under their own heading and card.
+func (s *State) pluginsCommunitySection(c *ui.Context, semantic theme.Theme, data appsettings.PluginsData) {
+	scale := s.Theme.UIFontSize
+	notice := pluginNoticeOf(data.DiscoverNotice, appsettings.PluginNoticeDiscover)
+	approval := pluginApprovalOf(data.Pending, appsettings.PluginApprovalInstall)
+	if approval != nil && approval.Entry.Source != plugins.SourceGitHub {
+		approval = nil
+	}
+	ui.Column(c).WidthPercent(100).MinWidth(0).Padding(theme.Space08.DIPs(scale), 0, 0, 0).
+		Gap(theme.Space08.DIPs(scale)).Children(func() {
+		components.SectionHeader{
+			Label:       locales.PluginsDiscovered(),
+			Description: locales.PluginsDiscoveredDescription(),
+		}.View(c, semantic)
+		components.SettingGroup{
+			Key: "settings-group-plugins-community", Label: locales.PluginsDiscovered(),
+			Children: func() {
+				if len(data.Discovered) == 0 && notice == nil && approval == nil {
+					label, description := locales.PluginsDiscoverEmpty(), locales.PluginsDiscoverEmptyDescription()
+					if data.Browsed {
+						label, description = locales.PluginsDiscoverNothing(), locales.PluginsDiscoverNothingDescription()
+					}
+					components.SettingRow{Label: label, Description: description, Last: true}.View(c, semantic)
+					return
+				}
+				if approval != nil {
+					s.pluginApproval(c, semantic, approval, len(data.Discovered) == 0 && notice == nil)
+				}
+				for index, item := range data.Discovered {
+					s.pluginListingRow(c, semantic, item, index == len(data.Discovered)-1 && notice == nil, approval)
+				}
+				s.pluginNotice(c, semantic, notice)
+			},
+		}.View(c, semantic)
+	})
+}
+
+// pluginListingRow is one registry or discovered entry: its name, badges,
+// metadata, repository, and the install or update it offers.
+func (s *State) pluginListingRow(c *ui.Context, semantic theme.Theme, item appsettings.PluginListing, last bool, approval *appsettings.PluginApproval) {
+	name := item.Entry.Name
+	if name == "" {
+		name = item.Entry.ID
+	}
+	withdrawn := item.Version.Yanked
+	components.SettingRow{
+		Label: name,
+		Last:  last,
+		LabelText: func() {
+			components.Label(c, name, theme.TextDefault, semantic.Text.Default).MinWidth(0)
+			if item.Installed {
+				s.pluginBadge(c, semantic, locales.PluginsInstalledBadge(),
+					semantic.Accent.Foreground, semantic.Accent.Tint)
+			}
+			if item.Entry.Source == plugins.SourceGitHub {
+				s.pluginBadge(c, semantic, locales.PluginsUnreviewed(),
+					semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
+			}
+			if withdrawn {
+				s.pluginBadge(c, semantic, locales.PluginsWithdrawn(),
+					semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
+			}
+		},
+		DescriptionText: func() {
+			s.pluginMeta(c, semantic, item.Entry.Author, item.Version.Version)
+			if item.Entry.Description != "" {
+				components.Label(c, item.Entry.Description, theme.TextSmall, semantic.Text.Muted).
+					WidthPercent(100).MinWidth(0)
+			}
+			s.pluginRepo(c, semantic, item.Entry.ID, item.Entry.Repo)
+			if withdrawn {
+				components.Label(c, locales.PluginsWithdrawnDescription(), theme.TextXSmall,
+					semantic.Status.Warning.Foreground).WidthPercent(100).MinWidth(0)
+			}
+		},
+		Control: func() {
+			if withdrawn || (approval != nil && approval.ID == item.Entry.ID) {
+				return
+			}
+			label := locales.PluginsInstall()
+			key := "plugin-install-" + item.Entry.ID
+			if item.Installed {
+				if !item.Update {
+					return
+				}
+				label = locales.PluginsUpdate()
+				key = "plugin-update-" + item.Entry.ID
+			}
+			components.Button{
+				Key:     key,
+				Label:   label,
+				Style:   components.OutlinedButton,
+				Size:    components.MediumButton,
+				Animate: s.motion(c),
+				Action: func() {
+					s.apply(appsettings.InstallPlugin(item.Entry, item.Version))
+				},
+			}.View(c, semantic)
+		},
+	}.View(c, semantic)
+}
+
+// pluginRepo is a listing's repository as a small external link under its
+// description.
+func (s *State) pluginRepo(c *ui.Context, semantic theme.Theme, id, repo string) {
+	if repo == "" {
+		return
+	}
+	scale := s.Theme.UIFontSize
+	metrics := theme.DefaultControls.Scaled(scale)
+	label := locales.PluginsOpenRepo(displayRepo(repo))
+	ui.Row(c).WidthPercent(100).MinWidth(0).Children(func() {
+		link := ui.ButtonBase(c.Key("plugin-repo-" + id)).Role(ui.RoleLink).Label(label).
+			Height(metrics.InlineHeight).Padding(0).Gap(theme.Space04.DIPs(scale)).
+			AlignItems(ui.Center).KeepFocus().Cursor(ui.CursorPointer).Shrink(0)
+		hover := components.HoverAmount(link, link.Hovered(), s.motion(c))
+		ink := semantic.Text.Muted.Mix(semantic.Accent.Foreground, hover)
+		link.Children(func() {
+			ui.Icon(c, components.IconExternalLink.SVG()).FontSize(metrics.InlineIcon).
+				TextColor(ink).Shrink(0)
+			components.CenteredLabel(c, displayRepo(repo), theme.TextXSmall, ink).Shrink(0)
+		})
+		if link.Clicked() && s.UpdateOpenURL != nil {
+			s.UpdateOpenURL(repo)
+		}
+	})
+}
+
+// displayRepo is a repository URL as a listing shows it: no scheme, no
+// trailing slash.
+func displayRepo(repo string) string {
+	repo = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(repo, "https://"), "http://"), "/")
+	return strings.TrimPrefix(repo, "www.")
 }
 
 func (s *State) pluginsDeveloperSection(c *ui.Context, semantic theme.Theme, sec Section) {

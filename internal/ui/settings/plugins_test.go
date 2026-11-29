@@ -19,13 +19,14 @@ import (
 )
 
 type pagePluginHost struct {
-	config     plugins.Config
-	installed  []plugins.Installed
-	entries    []plugins.Entry
-	discovered []plugins.Entry
-	preview    plugins.Manifest
-	previewErr error
-	browseErr  error
+	config      plugins.Config
+	installed   []plugins.Installed
+	entries     []plugins.Entry
+	discovered  []plugins.Entry
+	preview     plugins.Manifest
+	previewErr  error
+	browseErr   error
+	discoverErr error
 }
 
 func (f *pagePluginHost) Config() plugins.Config { return f.config }
@@ -112,6 +113,9 @@ func (f *pagePluginHost) Browse(context.Context) ([]plugins.Entry, error) {
 }
 
 func (f *pagePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
+	if f.discoverErr != nil {
+		return nil, f.discoverErr
+	}
 	return f.discovered, nil
 }
 
@@ -244,15 +248,32 @@ func TestPluginsPageBrowseInstallAndWithdrawn(t *testing.T) {
 		ID: "old", Name: "Old Plugin", Author: "Ola",
 		Versions: []plugins.Version{{Version: "0.9.0", API: jsplugin.API, Yanked: true}},
 	}
+	community := plugins.Entry{
+		ID: "canvas", Name: "Canvas Bridge", Author: "Nia", Source: plugins.SourceGitHub,
+		Repo:        "https://github.com/nia/canvas-bridge",
+		Description: "Draws a canvas beside the page.",
+		Versions:    []plugins.Version{{Version: "0.3.0", API: jsplugin.API}},
+	}
 	host := &pagePluginHost{
-		config:  plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
-		entries: []plugins.Entry{pageEntry(), withdrawn},
+		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		installed: []plugins.Installed{{
+			Manifest: plugins.Manifest{ID: "focus", Name: "Focus Mode", Version: "1.0.0", Author: "Ada"},
+			Enabled:  true,
+			Verified: true,
+		}},
+		entries:    []plugins.Entry{pageEntry(), withdrawn},
+		discovered: []plugins.Entry{community},
 	}
 	_, state := pluginsPage(t, host)
+	var opened []string
+	state.UpdateOpenURL = func(url string) { opened = append(opened, url) }
 	tester := ui.NewTester(state.cards(appsettings.Plugins), 640, 1900)
 	tester.Frame()
 	if !tester.HasText(locales.PluginsBrowseEmpty()) {
 		t.Fatalf("browse before a fetch = %#v", tester.Texts())
+	}
+	if !tester.HasText(locales.PluginsDiscoverEmpty()) {
+		t.Fatalf("community before a scan = %#v", tester.Texts())
 	}
 	if err := tester.Click(locales.PluginsRefresh()); err != nil {
 		t.Fatal(err)
@@ -260,26 +281,53 @@ func TestPluginsPageBrowseInstallAndWithdrawn(t *testing.T) {
 	tester.Advance(time.Second)
 	tester.Frame()
 	for _, text := range []string{
-		"Focus Mode", locales.PluginsVersion("1.5.0"), "Old Plugin",
-		locales.PluginsWithdrawn(), locales.PluginsWithdrawnDescription(), locales.PluginsInstall(),
+		"Focus Mode", locales.PluginsVersion("1.5.0"), locales.PluginsUpdate(), "Old Plugin",
+		locales.PluginsWithdrawn(), locales.PluginsWithdrawnDescription(),
+		locales.PluginsDiscovered(), locales.PluginsDiscoveredDescription(),
+		"Canvas Bridge", locales.PluginsUnreviewed(), "github.com/nia/canvas-bridge",
+		locales.PluginsInstall(),
 	} {
 		if !tester.HasText(text) {
 			t.Fatalf("missing %q in %#v", text, tester.Texts())
 		}
 	}
+	if tester.HasText(locales.PluginsDiscoverNothing()) {
+		t.Fatalf("a discovered entry still shows the empty state: %#v", tester.Texts())
+	}
 	shootPlugins(t, tester, "plugins-browse")
+
+	if err := tester.Click("github.com/nia/canvas-bridge"); err != nil {
+		t.Fatal(err)
+	}
+	if len(opened) != 1 || opened[0] != community.Repo {
+		t.Fatalf("repository opened %#v", opened)
+	}
+
+	if err := tester.Click(locales.PluginsUpdate()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if len(host.installed) != 1 || host.installed[0].Manifest.Version != "1.5.0" {
+		t.Fatalf("installed = %#v", host.installed)
+	}
+	if tester.HasText(locales.PluginsUpdate()) {
+		t.Fatalf("the update action survives the update: %#v", tester.Texts())
+	}
 
 	if err := tester.Click(locales.PluginsInstall()); err != nil {
 		t.Fatal(err)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
-	if len(host.installed) != 1 || host.installed[0].Manifest.ID != "focus" || !host.installed[0].Verified {
+	if len(host.installed) != 2 || host.installed[1].Manifest.ID != "canvas" ||
+		!host.installed[1].Verified {
 		t.Fatalf("installed = %#v", host.installed)
 	}
 	if !tester.HasText(locales.PluginsInstalledBadge()) {
 		t.Fatalf("no installed badge: %#v", tester.Texts())
 	}
+	shootPlugins(t, tester, "plugins-browse-installed")
 }
 
 func TestPluginsPageEmptyAndErrorStates(t *testing.T) {
@@ -292,8 +340,8 @@ func TestPluginsPageEmptyAndErrorStates(t *testing.T) {
 			t.Fatalf("missing %q in %#v", text, tester.Texts())
 		}
 	}
-	if tester.HasText(locales.PluginsRefresh()) {
-		t.Fatal("a refresh action shows with no sources")
+	if !tester.HasText(locales.PluginsRefresh()) {
+		t.Fatal("no refresh action, so discovery cannot run without a curated source")
 	}
 	shootPlugins(t, tester, "plugins-empty")
 
@@ -309,6 +357,9 @@ func TestPluginsPageEmptyAndErrorStates(t *testing.T) {
 	if !tester.HasText(locales.PluginsBrowseNothing()) {
 		t.Fatalf("empty browse = %#v", tester.Texts())
 	}
+	if !tester.HasText(locales.PluginsDiscoverNothing()) {
+		t.Fatalf("empty discovery = %#v", tester.Texts())
+	}
 
 	host.browseErr = errors.New("bad signature: the index is not signed by the configured key")
 	tester.Frame()
@@ -320,6 +371,103 @@ func TestPluginsPageEmptyAndErrorStates(t *testing.T) {
 		t.Fatalf("browse error = %#v", tester.Texts())
 	}
 	shootPlugins(t, tester, "plugins-browse-error")
+}
+
+func TestPluginsPageDiscoveryEmptyAndErrorStates(t *testing.T) {
+	host := &pagePluginHost{
+		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		entries: []plugins.Entry{{
+			ID: "focus", Name: "Focus Mode", Author: "Ada",
+			Versions: []plugins.Version{{Version: "1.5.0", API: jsplugin.API}},
+		}},
+	}
+	_, state := pluginsPage(t, host)
+	tester := ui.NewTester(state.cards(appsettings.Plugins), 640, 1900)
+	tester.Frame()
+	if !tester.HasText(locales.PluginsDiscoverEmpty()) ||
+		!tester.HasText(locales.PluginsDiscoverEmptyDescription()) {
+		t.Fatalf("community before a scan = %#v", tester.Texts())
+	}
+	if err := tester.Click(locales.PluginsRefresh()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !tester.HasText(locales.PluginsDiscoverNothing()) {
+		t.Fatalf("empty discovery = %#v", tester.Texts())
+	}
+
+	host.discoverErr = errors.New("GitHub rate limit reached")
+	tester.Frame()
+	if err := tester.Click(locales.PluginsRefresh()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	for _, text := range []string{
+		"Focus Mode", locales.PluginsDiscoverFailed(), host.discoverErr.Error(),
+	} {
+		if !tester.HasText(text) {
+			t.Fatalf("missing %q in %#v", text, tester.Texts())
+		}
+	}
+	shootPlugins(t, tester, "plugins-discovery-error")
+}
+
+func TestPluginsPageCommunityInstallAsksForCapabilities(t *testing.T) {
+	host := &pagePluginHost{
+		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		discovered: []plugins.Entry{{
+			ID: "canvas", Name: "Canvas Bridge", Author: "Nia", Source: plugins.SourceGitHub,
+			Repo:        "https://github.com/nia/canvas-bridge",
+			Description: "Draws a canvas beside the page.",
+			Versions: []plugins.Version{{
+				Version: "0.3.0", API: jsplugin.API,
+				Capabilities: plugins.Capabilities{Storage: true},
+			}},
+		}},
+	}
+	_, state := pluginsPage(t, host)
+	tester := ui.NewTester(state.cards(appsettings.Plugins), 640, 1900)
+	tester.Frame()
+	if err := tester.Click(locales.PluginsRefresh()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if err := tester.Click(locales.PluginsInstall()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	for _, text := range []string{
+		"Canvas Bridge", locales.PluginsAccessStorage(), locales.PluginsConfirm(), locales.Cancel(),
+	} {
+		if !tester.HasText(text) {
+			t.Fatalf("missing %q in %#v", text, tester.Texts())
+		}
+	}
+	community, ok := tester.Find(locales.PluginsDiscovered())
+	if !ok {
+		t.Fatal("no community heading")
+	}
+	disclosure, ok := tester.Find(locales.PluginsAccessStorage())
+	if !ok {
+		t.Fatal("no capability disclosure")
+	}
+	if disclosure.Y <= community.Y {
+		t.Fatalf("the approval sits above the community heading: disclosure %#v, heading %#v",
+			disclosure, community)
+	}
+	shootPlugins(t, tester, "plugins-community-approval")
+
+	if err := tester.Click(locales.PluginsConfirm()); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if len(host.installed) != 1 || host.installed[0].Manifest.ID != "canvas" ||
+		!host.installed[0].Granted.Storage {
+		t.Fatalf("installed = %#v", host.installed)
+	}
 }
 
 func TestPluginsPageDeveloperLoad(t *testing.T) {
@@ -550,7 +698,7 @@ export async function sync() {}`
 	tester.Advance(time.Second)
 	tester.Frame()
 	for _, text := range []string{
-		"Focus Mode", "by Ada · v1.5.0 · MIT", locales.PluginsHomepage(homepage),
+		"Focus Mode", "by Ada · v1.5.0 · MIT", locales.PluginsOpenHomepage(),
 		"Dims everything but the paragraph being written.",
 		"api.example.com", locales.PluginsAccess(), locales.PluginsOptions(),
 		locales.PluginsBackToList(), "Mode", "Focus mode",
@@ -558,6 +706,24 @@ export async function sync() {}`
 		if !tester.HasText(text) {
 			t.Fatalf("missing panel text %q in %#v", text, tester.Texts())
 		}
+	}
+	if tester.HasText(locales.PluginsHomepage(homepage)) {
+		t.Fatalf("the homepage is still buried in the meta line: %#v", tester.Texts())
+	}
+	homepageButton, ok := tester.Find(locales.PluginsOpenHomepage())
+	if !ok {
+		t.Fatal("no homepage button in the panel")
+	}
+	description, ok := tester.Find("Dims everything but the paragraph being written.")
+	if !ok {
+		t.Fatal("no description in the panel")
+	}
+	if homepageButton.Y <= description.Y {
+		t.Fatalf("the homepage button sits above the description: button %#v, description %#v",
+			homepageButton, description)
+	}
+	if _, ok := tester.AccessByRole(ui.RoleLink, locales.PluginsOpenHomepage()); !ok {
+		t.Fatal("the homepage button is not a link")
 	}
 	for _, text := range []string{locales.PluginsEnable(), locales.PluginsBrowse(), locales.PluginsDeveloper()} {
 		if tester.HasText(text) {
@@ -567,7 +733,7 @@ export async function sync() {}`
 	if !tester.HasText(locales.PluginsRemoveNamed("Focus Mode")) {
 		t.Fatal("no remove overflow action in the panel")
 	}
-	if err := tester.Click(locales.PluginsHomepage(homepage)); err != nil {
+	if err := tester.Click(locales.PluginsOpenHomepage()); err != nil {
 		t.Fatal(err)
 	}
 	if len(opened) != 1 || opened[0] != homepage {

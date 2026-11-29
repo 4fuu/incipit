@@ -20,18 +20,21 @@ import (
 // fakePluginHost is a plugins.Service held in memory, recording what the
 // page asked of it.
 type fakePluginHost struct {
-	config     plugins.Config
-	installed  []plugins.Installed
-	entries    []plugins.Entry
-	preview    plugins.Manifest
-	previewErr error
-	browseErr  error
-	installErr error
-	removeErr  error
-	enableErr  error
-	loadErr    error
-	configErr  error
-	calls      []string
+	config      plugins.Config
+	installed   []plugins.Installed
+	entries     []plugins.Entry
+	discovered  []plugins.Entry
+	preview     plugins.Manifest
+	previewErr  error
+	browseErr   error
+	discoverErr error
+	installErr  error
+	removeErr   error
+	enableErr   error
+	loadErr     error
+	configErr   error
+	installs    []plugins.Entry
+	calls       []string
 }
 
 func (f *fakePluginHost) Config() plugins.Config { return f.config }
@@ -81,6 +84,7 @@ func (f *fakePluginHost) LoadDir(path string) (plugins.Installed, error) {
 
 func (f *fakePluginHost) Install(_ context.Context, entry plugins.Entry, version plugins.Version) (plugins.Installed, error) {
 	f.calls = append(f.calls, "install:"+entry.ID+"@"+version.Version)
+	f.installs = append(f.installs, entry)
 	if f.installErr != nil {
 		return plugins.Installed{}, f.installErr
 	}
@@ -138,7 +142,11 @@ func (f *fakePluginHost) Browse(context.Context) ([]plugins.Entry, error) {
 }
 
 func (f *fakePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
-	return nil, nil
+	f.calls = append(f.calls, "discover")
+	if f.discoverErr != nil {
+		return nil, f.discoverErr
+	}
+	return f.discovered, nil
 }
 
 func (f *fakePluginHost) Policies() ([]*policy.Policy, []error) { return nil, nil }
@@ -578,6 +586,138 @@ func TestPluginsBrowseMarksNewerInstalledRelease(t *testing.T) {
 	}
 	if same.Entry.ID != "same" || !same.Installed || same.Update {
 		t.Fatalf("same = %#v", same)
+	}
+}
+
+func TestPluginsBrowseDiscoversCommunityEntries(t *testing.T) {
+	host := &fakePluginHost{
+		entries: []plugins.Entry{{
+			ID: "focus", Name: "Focus", Repo: "https://github.com/ada/focus",
+			Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
+		}},
+		discovered: []plugins.Entry{{
+			ID: "canvas", Name: "Canvas", Repo: "https://github.com/ada/canvas",
+			Versions: []plugins.Version{{
+				Version: "0.2.0", API: jsplugin.API,
+				Capabilities: plugins.Capabilities{Storage: true},
+			}},
+		}},
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(host.calls, "browse") || !slices.Contains(host.calls, "discover") {
+		t.Fatalf("calls = %v", host.calls)
+	}
+	data := state.Data().Plugins
+	if len(data.Browse) != 1 || len(data.Discovered) != 1 {
+		t.Fatalf("browse = %#v, discovered = %#v", data.Browse, data.Discovered)
+	}
+	if data.Browse[0].Entry.Source != plugins.SourceRegistry {
+		t.Fatalf("curated source = %q", data.Browse[0].Entry.Source)
+	}
+	if data.Discovered[0].Entry.Source != plugins.SourceGitHub {
+		t.Fatalf("discovered source = %q", data.Discovered[0].Entry.Source)
+	}
+	if data.Discovered[0].Entry.Repo != "https://github.com/ada/canvas" {
+		t.Fatalf("discovered repo = %q", data.Discovered[0].Entry.Repo)
+	}
+
+	listing := data.Discovered[0]
+	outcome, err := state.Apply(InstallPlugin(listing.Entry, listing.Version))
+	if err != nil || !outcome.Applied || outcome.PolicyChanged {
+		t.Fatalf("install = %#v, %v", outcome, err)
+	}
+	pending := state.Data().Plugins.Pending
+	if pending == nil || pending.Kind != PluginApprovalInstall || !pending.Storage ||
+		pending.Entry.Source != plugins.SourceGitHub {
+		t.Fatalf("pending = %#v", pending)
+	}
+	if len(host.installs) != 0 {
+		t.Fatalf("installed before approval: %#v", host.installs)
+	}
+	if outcome, err := state.Apply(ConfirmPlugin(*pending)); err != nil || !outcome.PolicyChanged {
+		t.Fatalf("confirm = %#v, %v", outcome, err)
+	}
+	if len(host.installs) != 1 || host.installs[0].ID != "canvas" ||
+		host.installs[0].Source != plugins.SourceGitHub {
+		t.Fatalf("installs = %#v", host.installs)
+	}
+	if installed := state.Data().Plugins.Installed; len(installed) != 1 ||
+		installed[0].Manifest.ID != "canvas" {
+		t.Fatalf("installed = %#v", installed)
+	}
+}
+
+func TestPluginsDiscoverFailureKeepsCuratedBrowse(t *testing.T) {
+	host := &fakePluginHost{
+		entries: []plugins.Entry{{
+			ID: "focus", Name: "Focus",
+			Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
+		}},
+		discoverErr: errors.New("rate limited"),
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	data := state.Data().Plugins
+	if len(data.Browse) != 1 || len(data.Discovered) != 0 {
+		t.Fatalf("browse = %#v, discovered = %#v", data.Browse, data.Discovered)
+	}
+	if data.Notice != nil {
+		t.Fatalf("a discovery failure replaced the page notice: %#v", data.Notice)
+	}
+	notice := data.DiscoverNotice
+	if notice == nil || notice.Kind != PluginNoticeDiscover ||
+		notice.Title != locales.PluginsDiscoverFailed() ||
+		!strings.Contains(notice.Detail, "rate limited") {
+		t.Fatalf("notice = %#v", notice)
+	}
+}
+
+func TestPluginsBrowseFailureStillDiscovers(t *testing.T) {
+	host := &fakePluginHost{
+		browseErr: errors.New("bad signature"),
+		discovered: []plugins.Entry{{
+			ID: "canvas", Name: "Canvas",
+			Versions: []plugins.Version{{Version: "0.2.0", API: jsplugin.API}},
+		}},
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	data := state.Data().Plugins
+	if len(data.Browse) != 0 || len(data.Discovered) != 1 {
+		t.Fatalf("browse = %#v, discovered = %#v", data.Browse, data.Discovered)
+	}
+	if data.Notice == nil || data.Notice.Kind != PluginNoticeBrowse {
+		t.Fatalf("notice = %#v", data.Notice)
+	}
+	if data.DiscoverNotice != nil {
+		t.Fatalf("a browse failure became a discovery notice: %#v", data.DiscoverNotice)
+	}
+}
+
+func TestPluginsBrowseAndDiscoverFailuresStaySeparate(t *testing.T) {
+	host := &fakePluginHost{
+		browseErr:   errors.New("bad signature"),
+		discoverErr: errors.New("rate limited"),
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	data := state.Data().Plugins
+	if data.Notice == nil || data.Notice.Kind != PluginNoticeBrowse ||
+		!strings.Contains(data.Notice.Detail, "bad signature") {
+		t.Fatalf("browse notice = %#v", data.Notice)
+	}
+	if data.DiscoverNotice == nil || data.DiscoverNotice.Kind != PluginNoticeDiscover ||
+		!strings.Contains(data.DiscoverNotice.Detail, "rate limited") {
+		t.Fatalf("discover notice = %#v", data.DiscoverNotice)
 	}
 }
 

@@ -262,6 +262,14 @@
   "@pluginsHomepage": {
     "description": "A plugin's homepage, in its panel; a link when it can open."
   },
+  "pluginsOpenHomepage": "Homepage",
+  "@pluginsOpenHomepage": {
+    "description": "The button that opens a plugin's homepage in the browser."
+  },
+  "pluginsOpenRepo": "Open {repo} in the browser",
+  "@pluginsOpenRepo": {
+    "description": "Assistive technology: a plugin's repository link."
+  },
   "pluginsNoAccess": "No network or notebook access.",
   "@pluginsNoAccess": {
     "description": "A plugin panel's access row when the plugin was granted nothing."
@@ -371,6 +379,29 @@
   "pluginsBrowseFailed": "Couldn't fetch plugins.",
   "@pluginsBrowseFailed": {
     "description": "The Browse section's notice when a fetch failed."
+  },
+  "pluginsDiscovered": "Community",
+  "@pluginsDiscovered": {
+    "description": "The Browse subsection listing plugins discovered on GitHub."
+  },
+  "pluginsDiscoveredDescription": "Found on GitHub by topic; not reviewed by Incipit.",
+  "pluginsUnreviewed": "Unreviewed",
+  "@pluginsUnreviewed": {
+    "description": "A badge: the plugin was discovered on GitHub and has not been reviewed."
+  },
+  "pluginsDiscoverEmpty": "No community plugins yet.",
+  "@pluginsDiscoverEmpty": {
+    "description": "The community subsection before a GitHub scan."
+  },
+  "pluginsDiscoverEmptyDescription": "Refresh to scan GitHub for plugins.",
+  "pluginsDiscoverNothing": "No community plugins found.",
+  "@pluginsDiscoverNothing": {
+    "description": "The community subsection when a scan found no repositories."
+  },
+  "pluginsDiscoverNothingDescription": "No GitHub repositories are tagged as Incipit plugins.",
+  "pluginsDiscoverFailed": "Couldn't scan GitHub.",
+  "@pluginsDiscoverFailed": {
+    "description": "The community subsection's notice when the GitHub scan failed."
   },
   "pluginsWithdrawn": "Withdrawn",
   "@pluginsWithdrawn": {
