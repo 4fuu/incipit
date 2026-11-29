@@ -76,7 +76,7 @@ func (s OverscrollStyle) Scroll(
 		wheel.TurnAtEdge(delta, event.Time, elastic)
 		return position
 	}
-	if elastic.Offset() != 0 &&
+	if delta*elastic.Offset() > 0 &&
 		(delta > 0 && position <= low+0.5 || delta < 0 && position >= high-0.5) {
 		elastic.Release()
 	}

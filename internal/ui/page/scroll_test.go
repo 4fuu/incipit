@@ -126,6 +126,56 @@ func TestADeadlineLeavesTheScrollBe(t *testing.T) {
 	}
 }
 
+func TestTouchpadMomentumReturnsTheEdgeOfAShortPage(t *testing.T) {
+	for _, direction := range []float32{-1, 1} {
+		short, long := newElement(t), newElement(t)
+		short.viewport.H, long.viewport.H = 300, 300
+		at := time.Unix(6900, 0)
+		typeText(short, "a short note")
+		for range 40 {
+			long.Editor.Do(vocab.Type{Text: "a line of words"}, at)
+			long.Editor.Do(vocab.Break{}, at)
+		}
+		if lo, hi := short.scrollRange(short.relayout()); lo != hi {
+			t.Fatalf("short page can scroll from %v to %v", lo, hi)
+		}
+		lo, hi := long.scrollRange(long.relayout())
+		if hi-lo < 100 {
+			t.Fatalf("long page can scroll only %v DIPs", hi-lo)
+		}
+		if direction > 0 {
+			long.scroll = hi
+		}
+		frame := func(delta float32, momentum, input bool) {
+			at = at.Add(16 * time.Millisecond)
+			for _, el := range []*Element{short, long} {
+				if input {
+					event := ui.InputEvent{Kind: ui.InputScroll, DY: direction * delta, Precise: true, Momentum: momentum, Time: at}
+					el.scrollBy(event, at)
+				}
+				el.stepViewport(at, true)
+			}
+		}
+		for _, delta := range []float32{16, 37, 53, 68, 46, 18, 0} {
+			frame(delta, false, true)
+		}
+		if pull := abs32(short.overscroll.Offset()); pull < 40 {
+			t.Fatalf("the gesture pulled only %v DIPs", pull)
+		}
+		momentum := float32(15)
+		for n := range 60 {
+			frame(momentum, true, n < 30)
+			momentum *= 0.88
+			if got, want := short.overscroll.Offset(), long.overscroll.Offset(); abs32(got-want) > 0.01 {
+				t.Fatalf("direction %v, momentum frame %d: short page has %v DIPs of stretch, long page has %v", direction, n+1, got, want)
+			}
+		}
+		if pull := short.overscroll.Offset(); pull != 0 {
+			t.Fatalf("the edge did not come back: %v", pull)
+		}
+	}
+}
+
 // A notch of a mouse wheel glides the page to its distance over a few
 // frames, none of them the whole notch, where a touchpad's precise gesture
 // moves it at once, taking it from the notch still on its way. With motion
