@@ -10,8 +10,11 @@ package jsplugin
 // doc ids are 64-bit and JS numbers lose precision above 2^53. Handles
 // are small, stable for the plugin's lifetime, and the bridge translates
 // them both ways. Intent payloads use lowerCamel JSON names, not Go
-// field names. Attrs values are JSON scalars or lists of scalars, which
-// the bridge maps to doc.Value; fields it does not know the store keeps.
+// field names. Attrs name fields the schema knows: scalars map to
+// doc.Value, and a list value fills a nested-record field (as a table's
+// columns), keyed by the schema's field numbers. An unknown attr name is
+// a build error; the store keeps unknown fields only in documents it
+// reads, not in names a plugin supplies.
 
 // Decls is what one build(host) call declares.
 type Decls struct {
@@ -84,7 +87,7 @@ type Where struct {
 // RuleDecl binds a handler to intents at a place, as policy.On.
 type RuleDecl struct {
 	Name    string `json:"name"`
-	Intent  string `json:"intent"` // vocab.IntentKind name, e.g. "type", "command"
+	Intent  string `json:"intent"` // vocab.IntentKind's own name, e.g. "Type", "Command"
 	Place   Place  `json:"place"`
 	Handler string `json:"handler"`
 	// Shapes selects the selection shapes the rule answers: caret, range,
@@ -120,7 +123,9 @@ type RewriteDecl struct {
 	Spares []string `json:"spares,omitempty"`
 	// Before and After name policies whose rewrites this one runs before
 	// or after in the phase, by policy id ("markdown", "js.other").
-	// Without them plugin rewrites run after every built-in's.
+	// Without them plugin rewrites run after every built-in's. Ordering
+	// is per policy and phase: one plugin cannot run one rewrite before
+	// and another after the same policy in the same phase.
 	Before []string `json:"before,omitempty"`
 	After  []string `json:"after,omitempty"`
 }
