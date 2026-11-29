@@ -208,3 +208,20 @@ func TestCapabilitiesWithinWildcardCoversSubdomain(t *testing.T) {
 		t.Error("storage within storage")
 	}
 }
+
+func TestCapabilitiesWithinPlusCoversAnyDepth(t *testing.T) {
+	allowed := Capabilities{Network: []string{"+.example.com"}}
+	for _, host := range []string{"api.example.com", "a.b.example.com", "v2.api.example.com"} {
+		if !capabilitiesWithin(Capabilities{Network: []string{host}}, allowed) {
+			t.Errorf("%q should be covered by +.example.com", host)
+		}
+	}
+	for _, host := range []string{"example.com", "example.com.evil.net"} {
+		if capabilitiesWithin(Capabilities{Network: []string{host}}, allowed) {
+			t.Errorf("%q should NOT be covered by +.example.com", host)
+		}
+	}
+	if !validNetworkPattern("+.example.com") || validNetworkPattern("+.example.*.com") || validNetworkPattern("+.") {
+		t.Error("+. pattern validation")
+	}
+}

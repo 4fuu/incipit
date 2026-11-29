@@ -13,11 +13,11 @@ import (
 
 // Capabilities are what a plugin asks to reach beyond the editor. The
 // host enforces them, not just discloses them: Network is the exact host
-// allowlist its service runtime's fetch may reach (a pattern is a host,
-// optionally prefixed "*." for subdomains, https only), and Storage lets
-// its services read notebook snapshots and propose edits. The install
-// flow shows them to the user before granting; a version that widens
-// them asks again.
+// allowlist its service runtime's fetch may reach — a host, "*.suffix"
+// for exactly one subdomain level, or "+.suffix" for any depth, https
+// only — and Storage lets its services read notebook snapshots and
+// propose edits. The install flow shows them to the user before
+// granting; a version that widens them asks again.
 type Capabilities struct {
 	Network []string `json:"network,omitempty"`
 	Storage bool     `json:"storage,omitempty"`

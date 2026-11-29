@@ -442,3 +442,28 @@ func TestTypedEffectDataIsNotStamped(t *testing.T) {
 		t.Fatalf("typed effect data became %#v", effects[0].Data)
 	}
 }
+
+func TestServiceRuntimePlusCoversAnyDepth(t *testing.T) {
+	var hits int32
+	srv := jsonServer(t, &hits)
+	r := mustRuntime(t, []string{"+.example.com"}, nil, testClient(t, srv))
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+
+	for _, host := range []string{"api.example.com", "a.b.example.com"} {
+		out, err := r.Call(context.Background(), "fetchJSON",
+			map[string]any{"url": fmt.Sprintf("https://%s:%d/data", host, port)})
+		if err != nil {
+			t.Fatalf("%s: %v", host, err)
+		}
+		if got := fetchResult(t, out); got["hello"] != "world" {
+			t.Fatalf("%s returned %+v", host, got)
+		}
+	}
+	if _, err := r.Call(context.Background(), "fetchJSON",
+		map[string]any{"url": fmt.Sprintf("https://example.com:%d/apex", port)}); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Fatalf("+. allowed the apex host: %v", err)
+	}
+	if n := atomic.LoadInt32(&hits); n != 2 {
+		t.Fatalf("the server saw %d requests, want 2", n)
+	}
+}

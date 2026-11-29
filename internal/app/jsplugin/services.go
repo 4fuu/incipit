@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -132,13 +133,48 @@ func newServiceRuntime(p Plugin, network []string, storage map[string]any, clien
 
 // serviceAllow bounds service fetch to the granted hosts, over https.
 func serviceAllow(network []string) func(*http.Request) error {
-	hosts := webapi.AllowHosts(network...)
 	return func(req *http.Request) error {
 		if req.URL.Scheme != "https" {
 			return fmt.Errorf("jsplugin: service fetch allows https only, not %q", req.URL.Scheme)
 		}
-		return hosts(req)
+		host := req.URL.Hostname()
+		if !HostCovered(host, network) {
+			return fmt.Errorf("jsplugin: service fetch of %q is not allowed", host)
+		}
+		return nil
 	}
+}
+
+// HostCovered reports whether a granted pattern reaches host: the exact
+// name, "*.suffix" over exactly one more label, or "+.suffix" over any
+// depth of subdomains. The install-time subset check reads it too, so a
+// grant means the same thing at install and at fetch.
+func HostCovered(host string, patterns []string) bool {
+	if host == "" {
+		return false
+	}
+	for _, pattern := range patterns {
+		if pattern == host {
+			return true
+		}
+	}
+	if strings.ContainsAny(host, "*+") {
+		return false
+	}
+	for _, pattern := range patterns {
+		if suffix, ok := strings.CutPrefix(pattern, "*."); ok {
+			label, rest, ok := strings.Cut(host, ".")
+			if ok && label != "" && rest == suffix {
+				return true
+			}
+		}
+		if suffix, ok := strings.CutPrefix(pattern, "+."); ok {
+			if strings.HasSuffix(host, "."+suffix) && len(host) > len(suffix)+1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Has reports whether the module exports the named function.
