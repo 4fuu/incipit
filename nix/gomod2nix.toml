@@ -115,8 +115,8 @@ schema = 3
     replaced = 'github.com/caelyreth/evil-mygo'
 
   [mod.'github.com/ekesti/limn']
-    version = 'v0.1.0'
-    hash = 'sha256-I/7g6U/S1QjX9rGvf/Robx1ykvNsKPlb7fHL7vNLUWs='
+    version = 'v0.1.1'
+    hash = 'sha256-Z5QBON9zKBRQ4L46l5zhvmyxFCtd9Z6UL346JUDzYAo='
 
   [mod.'github.com/go-text/typesetting']
     version = 'v0.3.5'

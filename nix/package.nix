@@ -20,7 +20,7 @@ buildGoApplication {
   pname = app.slug;
   inherit (app) version;
   go = pkgs.go_1_27;
-  modules = ../gomod2nix.toml;
+  modules = ./gomod2nix.toml;
   disableGoCache = true;
   CGO_ENABLED = 0;
 
