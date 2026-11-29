@@ -1,6 +1,8 @@
 package components
 
 import (
+	"time"
+
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/egoist/mygo/ui"
@@ -54,8 +56,12 @@ func (s OverscrollStyle) Limit(viewport, uiFontSize float32) float32 {
 }
 
 // Scroll owns an axis's position and applies this style at its bounds:
-// the event's delta along the axis, at its time.
+// the event's delta along the axis, at its time. A notch of a mouse wheel
+// joins wheel's spring, handed over a frame at a time by Step so it
+// scrolls smoothly; a touchpad's precise gesture already comes a frame at
+// a time and, with the momentum after it, moves the axis at once.
 func (s OverscrollStyle) Scroll(
+	wheel *motion.Wheel,
 	elastic *motion.Elastic,
 	position, delta, low, high, viewport, uiFontSize float32,
 	event ui.InputEvent,
@@ -66,9 +72,29 @@ func (s OverscrollStyle) Scroll(
 		elastic.Lift()
 		return position
 	}
+	if phase == motion.Notch {
+		wheel.TurnAtEdge(delta, event.Time, elastic)
+		return position
+	}
+	if elastic.Offset() != 0 &&
+		(delta > 0 && position <= low+0.5 || delta < 0 && position >= high-0.5) {
+		elastic.Release()
+	}
+	wheel.Cancel()
 	return motion.AxisScroll(elastic, delta, position, low, high,
 		phase, event.Time,
 		s.Limit(viewport, uiFontSize), s.profile(), motion.AxisPolicy{}).Position
+}
+
+// Step advances an owned axis with this style's edge response.
+func (s OverscrollStyle) Step(
+	wheel *motion.Wheel,
+	elastic *motion.Elastic,
+	position, low, high, viewport, uiFontSize float32,
+	now time.Time,
+	animate bool,
+) (float32, bool) {
+	return wheel.StepAxis(elastic, position, low, high, s.Limit(viewport, uiFontSize), s.profile(), now, animate)
 }
 
 // Handle takes edge input for one scroll surface with this style.

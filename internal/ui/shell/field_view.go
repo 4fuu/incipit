@@ -185,6 +185,12 @@ func (s *State) fieldView(c *ui.Context, semantic theme.Theme, look stageLook, x
 		s.field.base, s.field.viewTop, s.field.viewBottom = h/2-lift, top+rl.above, h-foot-rl.below
 		s.field.lo, s.field.hi = -max(0, above+3*m.pad-h/2+lift), max(0, below+3*m.pad-h/2-lift)
 	}
+	var scrolling bool
+	s.field.scroll, scrolling = components.OverscrollPanel.Step(&s.field.wheel, &s.field.over,
+		s.field.scroll, s.field.lo, s.field.hi, h, s.Settings.UIFontSize, c.Now(), animate)
+	if scrolling {
+		c.AnimationFrame()
+	}
 	// The keys start from what ranks first, nearest the pill; they go on,
 	// and a Shift-click takes its run, in the order the field is read on
 	// the screen (field-and-desk.md §4.7.7).
@@ -219,8 +225,11 @@ func (s *State) fieldView(c *ui.Context, semantic theme.Theme, look stageLook, x
 	// sorts, or the top for title and word-count sorts; short lists stand
 	// on the foot). Within a place, the field stays where it is as what it
 	// holds changes; at the end of what it reaches, it keeps to the end, as
-	// when the ribbons come over a list's foot.
-	atEnd := (listed || reached > 0) && s.field.scroll >= reached-0.5
+	// when the ribbons come over a list's foot. A scroll by hand, or a
+	// wheel's notches still on their way, takes it from the end: it must
+	// not pin itself back while it is moved.
+	manual := c.Now().Before(s.field.manual) || s.field.wheel.Moving()
+	atEnd := !manual && (listed || reached > 0) && s.field.scroll >= reached-0.5
 	place := placeKey(listed, f.query)
 	switch {
 	case s.field.rest == nil:
@@ -278,10 +287,6 @@ func (s *State) fieldView(c *ui.Context, semantic theme.Theme, look stageLook, x
 	// at the window's foot and does not scroll; on swap it travels directly
 	// between the field pill's screen position and the foot.
 	s.field.viewH = h
-	_, pulling := s.field.over.Step(c.Now(), animate)
-	if pulling {
-		c.AnimationFrame()
-	}
 	// The room the query's own ribbons take goes along with the change
 	// that brings them, as the pill does.
 	heldAbove, heldBelow := rl.heldAbove, rl.heldBelow

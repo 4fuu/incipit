@@ -49,7 +49,7 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	}
 	t := el.Theme
 	ox, oy := r.X+el.column, r.Y+el.Top-el.offset()
-	el.textMoving = el.glide.Moving() || el.overscroll.Offset() != 0 ||
+	el.textMoving = el.glide.Moving() || el.wheel.Moving() || el.overscroll.Offset() != 0 ||
 		(el.textPainted && abs32(el.textX-ox) > 0.01)
 	el.textX, el.textPainted = ox, true
 	if el.textMoving {

@@ -151,10 +151,11 @@ func (Kind) Settle(h Host, u *Unit, frame bool) bool {
 	ts = h.Scroll(u.Pres.Unit, true)
 	moving := false
 	if frame {
-		_, pulling := ts.Over.Step(h.Now(), h.Animate())
-		var gliding bool
+		var scrolling, gliding bool
+		ts.X, scrolling = components.OverscrollPanel.Step(&ts.Wheel, &ts.Over,
+			ts.X, 0, t.overflow, u.Box.W, h.UIFontSize(), h.Now(), h.Animate())
 		ts.X, gliding = ts.Glide.Step(ts.X, h.Now(), h.Animate())
-		moving = pulling || gliding
+		moving = scrolling || gliding
 	}
 	ts.X = max(0, min(ts.X, t.overflow))
 	t.scrollTo(u, ts.X-ts.Over.Offset())
@@ -162,7 +163,8 @@ func (Kind) Settle(h Host, u *Unit, frame bool) bool {
 }
 
 // Wheel scrolls a table wider than its room across by dx, by hand, with
-// the pointer over it.
+// the pointer over it: a notch of a mouse wheel glides it across, a
+// touchpad's precise gesture moves it as it comes.
 func (Kind) Wheel(h Host, u *Unit, x, y float32, ev ui.InputEvent, dx float32) bool {
 	t := u.Table
 	if t == nil || t.overflow <= 0 || y < u.Y || y >= u.Bottom() || x < u.X+u.Box.X || x >= u.X+u.Box.X+u.Box.W {
@@ -170,7 +172,7 @@ func (Kind) Wheel(h Host, u *Unit, x, y float32, ev ui.InputEvent, dx float32) b
 	}
 	ts := h.Scroll(u.Pres.Unit, true)
 	ts.Glide.Cancel()
-	ts.X = components.OverscrollPanel.Scroll(&ts.Over, ts.X, dx, 0, t.overflow, u.Box.W, h.UIFontSize(), ev)
+	ts.X = components.OverscrollPanel.Scroll(&ts.Wheel, &ts.Over, ts.X, dx, 0, t.overflow, u.Box.W, h.UIFontSize(), ev)
 	t.scrollTo(u, ts.X-ts.Over.Offset())
 	return true
 }
@@ -201,6 +203,9 @@ func (Kind) Reveal(h Host, u *Unit, s Surface, caretX float32, now time.Time) {
 	}
 	target = max(0, min(target, t.overflow))
 	if target != ts.X || ts.Glide.Moving() {
+		// A reveal takes the table across from the wheel's notches still on
+		// their way.
+		ts.Wheel.Cancel()
 		ts.Glide.To(ts.X, target, now)
 	}
 }

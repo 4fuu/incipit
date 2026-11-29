@@ -62,10 +62,12 @@ type Element struct {
 
 	client *client
 	// scroll is the page's offset, which glide moves and a scroll by hand
-	// sets; overscroll is its elastic pull past an edge.
+	// sets; overscroll is its elastic pull past an edge, and wheel the
+	// notches of a mouse wheel on their way to the page.
 	scroll        float32
 	restoreScroll *float32
 	glide         motion.Glide
+	wheel         motion.Wheel
 	overscroll    motion.Elastic
 
 	// revealing is whether the glide under way reveals the caret, which a

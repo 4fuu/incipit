@@ -80,6 +80,7 @@ func (s *State) placeHome(listed bool) float32 {
 // views, or laid out for the first time, at once, what goes staying where
 // it was drawn.
 func (s *State) scrollTo(view ui.Element, to float32) {
+	s.field.wheel.Cancel()
 	to = max(s.field.lo, min(to, s.field.hi))
 	if s.field.rest != nil && s.field.next.depth != stageSwap {
 		s.field.home, s.field.homeTo = to != s.field.scroll, to
@@ -103,6 +104,7 @@ func (s *State) scrollAt() float32 {
 // its foot, and the list stays where it is read.
 func (s *State) homeward() {
 	if !s.field.listed && (s.field.scroll != 0 || s.field.over.Offset() != 0) {
+		s.field.wheel.Cancel()
 		s.field.home, s.field.homeTo = true, 0
 	}
 }

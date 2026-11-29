@@ -114,8 +114,14 @@ type Elastic struct {
 	phase   InputPhase
 	// coasting is a gesture's inertia that has already met the edge.
 	coasting bool
-	resting  bool
+	// releasing returns the edge quickly after precise input turns back.
+	releasing bool
+	resting   bool
 }
+
+// releaseProfile returns an edge quickly enough that reversing at it does
+// not read as a stall, while still moving the eye rather than jumping.
+var releaseProfile = Profile{Response: 0.2, DampingRatio: 1}
 
 // Offset is the current visual displacement from the edge.
 func (e Elastic) Offset() float32 { return e.offset }
@@ -175,6 +181,10 @@ func (e *Elastic) Add(delta, limit float32, phase InputPhase, profile Profile) f
 		return 0
 	}
 	outward := e.offset == 0 || e.offset*delta > 0
+	if outward {
+		// Input still into the edge takes it over from a quick release.
+		e.releasing = false
+	}
 	switch phase {
 	case Direct:
 		e.coasting = false
@@ -313,21 +323,25 @@ func (e *Elastic) Step(now time.Time, animate bool) (float32, bool) {
 		e.release()
 	}
 	if e.offset != 0 || e.velocity != 0 {
-		e.integrate(dt)
+		profile := e.spring
+		if e.releasing {
+			profile = releaseProfile
+		}
+		e.integrate(dt, profile)
 	}
 	// It rests where the eye can no longer tell, as the page's glides do.
 	if abs(e.offset) <= 0.25 && abs(e.velocity) <= 8 {
-		e.offset, e.velocity, e.resting = 0, 0, true
+		e.offset, e.velocity, e.resting, e.releasing = 0, 0, true, false
 		return 0, false
 	}
 	return e.offset, true
 }
 
-func (e *Elastic) integrate(dt float32) {
-	e.spring = e.spring.normalized()
-	omega := e.spring.omega()
+func (e *Elastic) integrate(dt float32, profile Profile) {
+	profile = profile.normalized()
+	omega := profile.omega()
 	stiffness := omega * omega
-	damping := 2 * e.spring.DampingRatio * omega
+	damping := 2 * profile.DampingRatio * omega
 	for dt > 0 {
 		step := min(dt, substep)
 		// Semi-implicit Euler: stable for these springs at this step.
@@ -344,9 +358,50 @@ func (e *Elastic) integrate(dt float32) {
 	}
 }
 
+func (e *Elastic) stretchWheel(delta, velocity, limit float32, profile Profile, now time.Time) {
+	offset := e.offset
+	if abs(offset) > limit {
+		// A larger touchpad pull returns smoothly instead of snapping to the wheel limit.
+		e.Lift()
+		e.Step(now, true)
+		return
+	}
+	e.settle()
+	e.spring, e.limit = profile.normalized(), limit
+	// Each DIP takes a fraction of the remaining room, so more notches
+	// add less stretch without hitting a hard stop.
+	room := limit - abs(offset)
+	fraction := float32(-math.Expm1(float64(-abs(delta) * e.spring.Resistance / limit)))
+	e.offset = offset + sign(delta)*room*fraction
+	e.velocity = velocity * e.spring.Resistance * (room / limit) * (1 - fraction)
+	e.updated, e.phase, e.coasting, e.resting = now, Notch, false, false
+}
+
+// retract hands only the travel past the end of the pull to the content.
+func (e *Elastic) retract(delta, velocity float32, now time.Time) float32 {
+	taken := sign(delta) * min(abs(delta), abs(e.offset))
+	left := e.offset - taken
+	e.settle()
+	e.offset, e.updated = left, now
+	if left != 0 {
+		e.velocity = velocity
+	}
+	return delta - taken
+}
+
+// Release starts a quick return for precise input turning back from an edge.
+func (e *Elastic) Release() {
+	if e == nil {
+		return
+	}
+	e.velocity = 0
+	e.releasing = true
+}
+
 // settle puts the axis at its edge, keeping what it knows of the input.
 func (e *Elastic) settle() {
 	e.offset, e.velocity, e.travel, e.held, e.touched, e.tracked = 0, 0, 0, false, false, 0
+	e.releasing = false
 }
 
 // Reset puts the axis back at its edge.
