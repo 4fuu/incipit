@@ -517,6 +517,78 @@ func TestVisibilityExportRunsOncePerTransition(t *testing.T) {
 	}
 }
 
+func TestServiceStorageHandlesAuthorAnAgentEdit(t *testing.T) {
+	app := serviceTestApp(t)
+	typeIntoActivePage(t, app, "Hello")
+	session := activeSession(t, app)
+	blockID := session.engine.Snapshot().Root().Slot(0).Child(0).ID()
+
+	fake := &fakeServiceRuntime{has: map[string]bool{}}
+	var stored func() []serviceSheet
+	host := newServiceHost(app)
+	host.newRuntime = func(spec serviceSpec, snapshot func() []serviceSheet) (serviceRuntime, error) {
+		stored = snapshot
+		return fake, nil
+	}
+	host.decls = func(jsplugin.Plugin) ([]jsplugin.ServiceDecl, error) { return nil, nil }
+	app.services = host
+	host.sync([]serviceSpec{{id: "handles-test", name: "Handles", storage: true}})
+
+	fake.respond = func(export string, req any) (any, error) {
+		if export != "media" {
+			return nil, fmt.Errorf("export %q", export)
+		}
+		sheets := stored()
+		if len(sheets) != 1 {
+			return nil, fmt.Errorf("storage = %+v", sheets)
+		}
+		sheet := sheets[0]
+		if sheet.Root == 0 || len(sheet.Blocks) != 1 {
+			return nil, fmt.Errorf("handles = root %d blocks %+v", sheet.Root, sheet.Blocks)
+		}
+		block := sheet.Blocks[0]
+		if block.Text != "Hello" {
+			return nil, fmt.Errorf("block = %+v", block)
+		}
+		if want := jsplugin.Handle("handles-test", uint64(blockID)); block.Handle != want {
+			return nil, fmt.Errorf("block handle = %d, want %d", block.Handle, want)
+		}
+		return map[string]any{
+			"sheet": sheet.ID,
+			"edits": []any{map[string]any{
+				"op":    "editText",
+				"at":    map[string]any{"node": block.Handle, "slot": 0},
+				"from":  0,
+				"to":    0,
+				"items": []any{map[string]any{"text": "fromService"}},
+			}},
+		}, nil
+	}
+
+	el := app.pageElement()
+	el.Editor.Effect(policy.Effect{Kind: policy.EffectMedia, Data: map[string]any{"plugin": "handles-test"}})
+	waitForService(t, "the service edit", func() bool {
+		return strings.Contains(session.engine.Snapshot().Root().Slot(0).Child(0).Text(), "fromService")
+	})
+
+	last := session.engine.Last()
+	if last == nil {
+		t.Fatal("no publication")
+	}
+	found := false
+	for _, rec := range last.Records {
+		if rec.Kind == doc.RecordTextInserted && rec.Text == "fromService" {
+			found = true
+			if rec.Origin.Class != doc.OriginAgent {
+				t.Fatalf("insertion origin = %v, want OriginAgent", rec.Origin.Class)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no insertion of the service's edit in %+v", last.Records)
+	}
+}
+
 func TestStorageSnapshotReportsTheSheets(t *testing.T) {
 	app := serviceTestApp(t)
 	typeIntoActivePage(t, app, "Hello")
@@ -527,7 +599,7 @@ func TestStorageSnapshotReportsTheSheets(t *testing.T) {
 		t.Fatal("could not make the page a heading")
 	}
 
-	sheets := app.serviceSheets()
+	sheets := app.serviceSheetsFor("shape")
 	if len(sheets) != 1 {
 		t.Fatalf("sheets = %+v", sheets)
 	}
@@ -537,6 +609,12 @@ func TestStorageSnapshotReportsTheSheets(t *testing.T) {
 	}
 	if got.Title != "Hello" || got.Text != "Hello" {
 		t.Fatalf("sheet = %+v", got)
+	}
+	if got.Root == 0 || len(got.Blocks) != 1 {
+		t.Fatalf("handles = root %d blocks %+v", got.Root, got.Blocks)
+	}
+	if block := got.Blocks[0]; block.Text != "Hello" || block.Handle != jsplugin.Handle("shape", uint64(paragraph)) {
+		t.Fatalf("block = %+v", block)
 	}
 	if got.UpdatedMs <= 0 {
 		t.Fatalf("updatedMs = %d", got.UpdatedMs)
@@ -550,12 +628,12 @@ func TestStorageSnapshotReportsTheSheets(t *testing.T) {
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"id", "title", "text", "updatedMs"} {
+	for _, key := range []string{"id", "title", "text", "updatedMs", "root", "blocks"} {
 		if _, ok := fields[key]; !ok {
 			t.Fatalf("snapshot %s has no %q", raw, key)
 		}
 	}
-	if len(fields) != 4 {
+	if len(fields) != 6 {
 		t.Fatalf("snapshot %s has fields %v", raw, fields)
 	}
 }

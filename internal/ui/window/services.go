@@ -57,19 +57,29 @@ func (s serviceSpec) equal(other serviceSpec) bool {
 }
 
 // serviceHeartbeatInterval is how often hidden WhileHidden services run.
-// One heartbeat for the whole host keeps background wakeups coarse.
-const serviceHeartbeatInterval = 60 * time.Second
+// One heartbeat for the whole host keeps background wakeups coarse. This
+// is host policy, not a plugin choice; it could become a setting later.
+const serviceHeartbeatInterval = 5 * time.Minute
 
 // serviceBackgroundTimeout bounds one hidden heartbeat call, so a slow
 // plugin cannot stall the batch for long.
 const serviceBackgroundTimeout = 10 * time.Second
 
-// serviceSheet is one sheet as storage.snapshot() reports it.
+// serviceSheet is one sheet as storage.snapshot() reports it. Root and
+// Blocks carry node handles in the calling plugin's id space, seeded by
+// jsplugin.Handle, so a service can author ops DecodeOps translates.
 type serviceSheet struct {
-	ID        int64  `json:"id"`
-	Title     string `json:"title"`
-	Text      string `json:"text"`
-	UpdatedMs int64  `json:"updatedMs"`
+	ID        int64          `json:"id"`
+	Title     string         `json:"title"`
+	Text      string         `json:"text"`
+	UpdatedMs int64          `json:"updatedMs"`
+	Root      uint64         `json:"root"`
+	Blocks    []serviceBlock `json:"blocks"`
+}
+
+type serviceBlock struct {
+	Handle uint64 `json:"handle"`
+	Text   string `json:"text"`
 }
 
 // serviceTicker is one scheduled handler in the foreground. While the
@@ -160,6 +170,8 @@ func newServiceHost(app *AppState) *serviceHost {
 	host.newRuntime = func(spec serviceSpec, snapshot func() []serviceSheet) (serviceRuntime, error) {
 		var storage map[string]any
 		if spec.storage {
+			// snapshot is this plugin's cache, built on the UI thread with
+			// serviceSheetsFor(spec.id), so its handles match DecodeOps.
 			storage = map[string]any{"storage": map[string]any{
 				"snapshot": func() any { return snapshot() },
 			}}
@@ -493,8 +505,10 @@ func (h *serviceHost) tick(p *servicePlugin, t *serviceTicker) {
 		}
 		hidden := h.app.windowHidden.Load()
 		if p.spec.storage {
-			p.setStorage(h.app.serviceSheets())
+			p.setStorage(h.app.serviceSheetsFor(p.spec.id))
 		}
+		// The request shape is the host's convention:
+		// {"sheets": [notebook sheet ids], "hidden": bool}.
 		req := map[string]any{"sheets": h.app.serviceSheetIDs(), "hidden": hidden}
 		go p.tick(h, t.handler, req)
 	})
@@ -554,12 +568,8 @@ func (h *serviceHost) beat(ctx context.Context) {
 		t *serviceTicker
 	}
 	plugins := h.pluginsSnapshot()
-	anyStorage := false
 	var targets []target
 	for _, p := range plugins {
-		if p.spec.storage {
-			anyStorage = true
-		}
 		for _, t := range p.tickersSnapshot() {
 			if t.whileHidden {
 				targets = append(targets, target{p: p, t: t})
@@ -571,12 +581,9 @@ func (h *serviceHost) beat(ctx context.Context) {
 	}
 	prepared := make(chan map[string]any, 1)
 	h.app.onUI(func() {
-		if anyStorage {
-			sheets := h.app.serviceSheets()
-			for _, p := range plugins {
-				if p.spec.storage {
-					p.setStorage(sheets)
-				}
+		for _, p := range plugins {
+			if p.spec.storage {
+				p.setStorage(h.app.serviceSheetsFor(p.spec.id))
 			}
 		}
 		prepared <- map[string]any{"sheets": h.app.serviceSheetIDs(), "hidden": true}
@@ -617,13 +624,9 @@ func (h *serviceHost) visibility(hidden bool) {
 		h.stopHeartbeat()
 	}
 	plugins := h.pluginsSnapshot()
-	var sheets []serviceSheet
-	if slices.ContainsFunc(plugins, func(p *servicePlugin) bool { return p.spec.storage }) {
-		sheets = h.app.serviceSheets()
-	}
 	for _, p := range plugins {
 		if p.spec.storage {
-			p.setStorage(sheets)
+			p.setStorage(h.app.serviceSheetsFor(p.spec.id))
 		}
 		p.notifyVisibility(h, hidden)
 		for _, t := range p.tickersSnapshot() {
@@ -753,12 +756,14 @@ func pluginEntrySource(inst plugins.Installed) ([]byte, error) {
 	return os.ReadFile(filepath.Join(inst.Dir, entry))
 }
 
-// serviceSheets is storage.snapshot(): the notebook's sheets, read on the
-// UI thread from the open engines' snapshots, newest changed first.
-func (a *AppState) serviceSheets() []serviceSheet {
+// serviceSheetsFor is storage.snapshot() for one plugin: the notebook's
+// live sheets, with the root and every block addressed by handles in that
+// plugin's id space.
+func (a *AppState) serviceSheetsFor(pluginID string) []serviceSheet {
 	if a == nil || a.library == nil {
 		return nil
 	}
+	handle := func(id doc.ID) uint64 { return jsplugin.Handle(pluginID, uint64(id)) }
 	sheets := a.library.Live()
 	sessions := a.sessionsBySheet()
 	out := make([]serviceSheet, 0, len(sheets))
@@ -775,10 +780,31 @@ func (a *AppState) serviceSheets() []serviceSheet {
 		if snap := session.text(); snap != nil {
 			item.Text = snapshotText(snap)
 			item.Title = storage.Summarize(snap.Root()).Title
+			if snap.Root() != nil {
+				item.Root = handle(snap.Root().ID())
+				item.Blocks = serviceBlocks(snap, handle)
+			}
 		}
 		out = append(out, item)
 	}
 	return out
+}
+
+func serviceBlocks(snap *doc.Snapshot, handle func(doc.ID) uint64) []serviceBlock {
+	root := snap.Root()
+	var blocks []serviceBlock
+	root.Walk(func(n *doc.Node) bool {
+		if n == root {
+			return true
+		}
+		spec, ok := profile.Schema().Kind(n.Kind())
+		if !ok || spec.Placement != doc.PlaceBlock {
+			return true
+		}
+		blocks = append(blocks, serviceBlock{Handle: handle(n.ID()), Text: n.Text()})
+		return true
+	})
+	return blocks
 }
 
 func (a *AppState) serviceSheetIDs() []int64 {
@@ -857,7 +883,7 @@ func (a *AppState) runPluginEffect(session *sheetSession, fx policy.Effect) bool
 		return false
 	}
 	if p.spec.storage {
-		p.setStorage(a.serviceSheets())
+		p.setStorage(a.serviceSheetsFor(id))
 	}
 	go func() {
 		res, err := p.callExport(host, export, data)
@@ -883,6 +909,9 @@ func (a *AppState) predictText(text string, at int, cb func(string), fallback fu
 			fallback(text, at, cb)
 			return
 		}
+		if p.spec.storage {
+			a.refreshServiceStorage(p)
+		}
 		res, err := p.callExport(host, "predict", map[string]any{"text": text, "at": at})
 		if err != nil {
 			fallback(text, at, cb)
@@ -902,6 +931,28 @@ func (a *AppState) predictText(text string, at int, cb func(string), fallback fu
 type serviceEditResult struct {
 	Sheet *int64        `json:"sheet,omitempty"`
 	Edits []jsplugin.Op `json:"edits,omitempty"`
+}
+
+// refreshServiceStorage builds a plugin's storage snapshot on the UI
+// thread, where the notebook is read, for calls that start elsewhere.
+func (a *AppState) refreshServiceStorage(p *servicePlugin) bool {
+	if p == nil || !p.spec.storage {
+		return true
+	}
+	if a.closing.Load() {
+		return false
+	}
+	done := make(chan struct{}, 1)
+	a.onUI(func() {
+		p.setStorage(a.serviceSheetsFor(p.spec.id))
+		done <- struct{}{}
+	})
+	select {
+	case <-done:
+		return true
+	case <-time.After(2 * time.Second):
+		return false
+	}
 }
 
 func (a *AppState) applyServiceResult(host *serviceHost, id string, fallback *sheetSession, res any) {
