@@ -33,6 +33,7 @@ const (
 	IntentUndo
 	IntentRedo
 	IntentCommand
+	IntentAgent
 	numIntents
 )
 
@@ -225,6 +226,11 @@ type CommandID string
 // Command runs a command a policy declared.
 type Command struct{ ID CommandID }
 
+// Agent applies operations a host service produced: a plugin's network
+// call or a sync backend's answer, entering the log as data so a replay
+// reproduces it without the service. Its origin class is OriginAgent.
+type Agent struct{ Ops []doc.Op }
+
 func (Type) Kind() IntentKind              { return IntentType }
 func (Delete) Kind() IntentKind            { return IntentDelete }
 func (Break) Kind() IntentKind             { return IntentBreak }
@@ -245,6 +251,7 @@ func (Timer) Kind() IntentKind             { return IntentTimer }
 func (Undo) Kind() IntentKind              { return IntentUndo }
 func (Redo) Kind() IntentKind              { return IntentRedo }
 func (Command) Kind() IntentKind           { return IntentCommand }
+func (Agent) Kind() IntentKind             { return IntentAgent }
 
 // Input is an intent as the host delivers it: when it happened, and its
 // origin class. The engine never reads a clock.
@@ -271,6 +278,8 @@ func (in Input) ClassOf() doc.OriginClass {
 		return doc.OriginHistory
 	case IntentTimer:
 		return doc.OriginTimer
+	case IntentAgent:
+		return doc.OriginAgent
 	}
 	return doc.OriginCommand
 }

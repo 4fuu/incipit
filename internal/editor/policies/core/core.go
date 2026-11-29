@@ -31,6 +31,10 @@ var Policy = policy.Define(policy.CoreID, func(p *policy.P) {
 	policy.On(p, "soft-break", policy.Intent[vocab.SoftBreak](), in, softBreak).Any()
 	policy.On(p, "paste", policy.Intent[vocab.Paste](), in, paste).Any()
 	policy.On(p, "cut", policy.Intent[vocab.Cut](), in, cut).Any()
+	policy.On(p, "agent", policy.Intent[vocab.Agent](), in,
+		func(_ *policy.Ctx, in vocab.Agent, _ policy.At[doc.SlotRef]) policy.Result {
+			return policy.Do(vocab.Ops(in.Ops...))
+		}).Any()
 	policy.On(p, "compose", policy.Intent[vocab.Compose](), in, compose).Any()
 	policy.On(p, "cancel-composition", policy.Intent[vocab.CancelComposition](), in,
 		func(*policy.Ctx, vocab.CancelComposition, policy.At[doc.SlotRef]) policy.Result {

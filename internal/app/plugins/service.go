@@ -96,6 +96,18 @@ func (s *ServiceImpl) List() []Installed {
 	return list
 }
 
+func (s *ServiceImpl) PreviewDir(path string) (Manifest, error) {
+	path = filepath.Clean(path)
+	info, err := os.Stat(path)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("plugins: reading %s: %w", path, err)
+	}
+	if !info.IsDir() {
+		return Manifest{}, fmt.Errorf("plugins: reading %s: not a directory", path)
+	}
+	return readManifest(path)
+}
+
 func (s *ServiceImpl) LoadDir(path string) (Installed, error) {
 	path = filepath.Clean(path)
 	info, err := os.Stat(path)

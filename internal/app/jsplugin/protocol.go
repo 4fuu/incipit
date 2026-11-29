@@ -28,7 +28,19 @@ type Decls struct {
 	Paints      []PaintDecl      `json:"paints"`
 	Guides      []string         `json:"guides"`
 	Annotations []AnnotationDecl `json:"annotations"`
+	Services    []ServiceDecl    `json:"services"`
 	Showcase    *ShowcaseDecl    `json:"showcase,omitempty"`
+}
+
+// ServiceDecl declares an async service the host runs outside dispatch,
+// in the plugin's service runtime with its granted capabilities. Handler
+// is an exported async function; EveryMS, when positive, schedules it in
+// the background (its result enters the engine as an Agent intent).
+// Effect-named exports (predict, media, lookUp, learnWord) are routed
+// from dispatch effects without a declaration.
+type ServiceDecl struct {
+	Handler string `json:"handler"`
+	EveryMS int64  `json:"everyMs,omitempty"`
 }
 
 // PaintDecl styles where a place stands, as p.Paint.

@@ -11,6 +11,18 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 )
 
+// Capabilities are what a plugin asks to reach beyond the editor. The
+// host enforces them, not just discloses them: Network is the exact host
+// allowlist its service runtime's fetch may reach (a pattern is a host,
+// optionally prefixed "*." for subdomains, https only), and Storage lets
+// its services read notebook snapshots and propose edits. The install
+// flow shows them to the user before granting; a version that widens
+// them asks again.
+type Capabilities struct {
+	Network []string `json:"network,omitempty"`
+	Storage bool     `json:"storage,omitempty"`
+}
+
 // Manifest is a plugin's plugin.json. Locales lists the languages the
 // plugin supports, in preference order, the first its default; it is
 // required, and the bundle holds a locales/<tag>.json of its keys' words
@@ -28,6 +40,7 @@ type Manifest struct {
 	License     string   `json:"license,omitempty"`
 	Homepage    string   `json:"homepage,omitempty"`
 	Entry       string   `json:"entry"`
+	Capabilities Capabilities `json:"capabilities,omitempty"`
 }
 
 // Installed is one plugin on disk.
@@ -38,6 +51,9 @@ type Installed struct {
 	// Verified is false for a plugin loaded from a local folder in
 	// developer mode, true for one installed through a verified index.
 	Verified bool
+	// Granted are the capabilities the user approved at install; the
+	// service runtime enforces these, not the manifest's asks.
+	Granted Capabilities
 }
 
 // Entry is one plugin in a registry index.
@@ -60,6 +76,9 @@ type Version struct {
 	URL     string `json:"url"`
 	SHA256  string `json:"sha256"`
 	Size    int64  `json:"size,omitempty"`
+	// Capabilities are what this release asks; the install flow shows
+	// them before the user approves, and the bundle must not exceed them.
+	Capabilities Capabilities `json:"capabilities,omitempty"`
 	// Yanked marks a release withdrawn for cause; clients offer to
 	// remove it rather than install it.
 	Yanked bool `json:"yanked,omitempty"`
@@ -88,6 +107,9 @@ type Service interface {
 	// LoadDir installs or reloads a plugin from a local folder
 	// (developer mode). It needs no key.
 	LoadDir(path string) (Installed, error)
+	// PreviewDir reads a local folder's manifest without installing, so
+	// the install flow can show its capabilities before asking.
+	PreviewDir(path string) (Manifest, error)
 	// Install downloads a version, checks its SHA256, and installs it.
 	// It requires a verified index entry.
 	Install(ctx context.Context, e Entry, v Version) (Installed, error)
