@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
 	"github.com/caelyreth/incipit/internal/app/manifest"
@@ -138,5 +139,85 @@ func TestPluginLoadFlowsIntoTheEditor(t *testing.T) {
 	app.applyPolicy()
 	if hasPluginCard(app) {
 		t.Fatal("the disabled plugin still has a settings card")
+	}
+}
+
+// A plugin whose policy does not compile must not keep the editor from
+// opening: the app starts on its built-ins and the page says what was
+// left out.
+func TestColdStartWithABrokenPluginOpensOnBuiltIns(t *testing.T) {
+	before := manifest.Plugins
+	t.Cleanup(func() { manifest.Plugins = before })
+	// A plugin policy that does not compile: its id is the core policy's.
+	manifest.Plugins = []*policy.Policy{policy.Define(policy.CoreID, func(*policy.P) {})}
+
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close() })
+	app.Product.Plugins = &fakePluginService{}
+
+	got := app.Product.Program.Catalog().Policies
+	if len(got) != len(manifest.Manifest.Enabled) {
+		t.Fatalf("the editor opened on %d policies, want the %d built-ins", len(got), len(manifest.Manifest.Enabled))
+	}
+	core := false
+	for _, info := range got {
+		core = core || info.ID == policy.CoreID
+	}
+	if !core {
+		t.Fatal("the core policy is missing")
+	}
+	notice := app.Product.Data().Plugins.Notice
+	if notice == nil || notice.Kind != appsettings.PluginNoticeSettings {
+		t.Fatalf("notice = %#v", notice)
+	}
+}
+
+// Browse reaches the network, so the change returns at once: the plugin
+// page shows it is working and the rest of the window stays live.
+func TestPluginBrowseLeavesTheWindowLive(t *testing.T) {
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close() })
+	service := &fakePluginService{
+		config:        plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		entries:       []plugins.Entry{{ID: "focus", Name: "Focus", Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}}}},
+		browseGate:    make(chan struct{}),
+		browseStarted: make(chan struct{}, 1),
+	}
+	app.Product.Plugins = service
+	delivered := make(chan appsettings.Change, 1)
+	app.Product.Deliver = func(change appsettings.Change) { delivered <- change }
+
+	app.Settings.Apply(appsettings.BrowsePlugins())
+	select {
+	case <-service.browseStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fetch never reached the host")
+	}
+	if data := app.Product.Data().Plugins; !data.Loading || data.Browsed {
+		t.Fatalf("the page while the fetch runs = %#v", data)
+	}
+	// The window keeps taking changes while the fetch is out.
+	app.Settings.Apply(appsettings.SetPresentation(appsettings.PresentationMotion, false))
+	if app.Product.Presentation.Motion {
+		t.Fatal("a settings change waited on the fetch")
+	}
+
+	close(service.browseGate)
+	var result appsettings.Change
+	select {
+	case result = <-delivered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fetch never reported back")
+	}
+	app.Settings.Apply(result)
+	data := app.Product.Data().Plugins
+	if data.Loading || !data.Browsed || len(data.Browse) != 1 || data.Browse[0].Entry.ID != "focus" {
+		t.Fatalf("the page after the fetch = %#v", data)
 	}
 }

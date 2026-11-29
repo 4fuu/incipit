@@ -493,16 +493,35 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 			Label:       locales.PluginsBrowseAvailable(),
 			Description: locales.PluginsBrowseAvailableDescription(),
 			Control: func() {
-				components.Button{
-					Key:     "plugins-refresh",
-					Label:   locales.PluginsRefresh(),
-					Style:   components.OutlinedButton,
-					Size:    components.MediumButton,
-					Animate: s.motion(c),
-					Action: func() {
-						s.apply(appsettings.BrowsePlugins())
-					},
-				}.View(c, semantic)
+				scale := s.Theme.UIFontSize
+				ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).Busy(data.Loading).Children(func() {
+					components.Button{
+						Key:      "plugins-refresh",
+						Label:    locales.PluginsRefresh(),
+						Style:    components.OutlinedButton,
+						Size:     components.MediumButton,
+						Disabled: data.Loading,
+						Animate:  s.motion(c),
+						Action: func() {
+							s.apply(appsettings.BrowsePlugins())
+						},
+					}.View(c, semantic)
+					if data.Loading {
+						// A fetch in flight offers only its way out: the
+						// page says it is working, and the rest of the
+						// window stays live.
+						components.Button{
+							Key:     "plugins-cancel",
+							Label:   locales.Cancel(),
+							Style:   components.OutlinedButton,
+							Size:    components.MediumButton,
+							Animate: s.motion(c),
+							Action: func() {
+								s.apply(appsettings.CancelPlugin())
+							},
+						}.View(c, semantic)
+					}
+				})
 			},
 		}.View(c, semantic)
 		if data.Sources == 0 {
@@ -515,9 +534,12 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 			return
 		}
 		if approval != nil {
-			s.pluginApproval(c, semantic, approval, rows == 0 && notice == nil)
+			s.pluginApproval(c, semantic, approval, rows == 0 && notice == nil, data.Loading)
 		}
 		switch {
+		case data.Loading:
+			// The fetch row above already says what is happening; the
+			// empty state is not known until it returns.
 		case rows > 0 || notice != nil:
 		case !data.Browsed:
 			components.SettingRow{
@@ -533,7 +555,7 @@ func (s *State) pluginsBrowseSection(c *ui.Context, semantic theme.Theme, sec Se
 			}.View(c, semantic)
 		}
 		for index, item := range data.Browse {
-			s.pluginListingRow(c, semantic, item, index == len(data.Browse)-1 && notice == nil, approval)
+			s.pluginListingRow(c, semantic, item, index == len(data.Browse)-1 && notice == nil, approval, data.Loading)
 		}
 		s.pluginNotice(c, semantic, notice)
 	})
@@ -567,10 +589,10 @@ func (s *State) pluginsCommunitySection(c *ui.Context, semantic theme.Theme, dat
 					return
 				}
 				if approval != nil {
-					s.pluginApproval(c, semantic, approval, len(data.Discovered) == 0 && notice == nil)
+					s.pluginApproval(c, semantic, approval, len(data.Discovered) == 0 && notice == nil, data.Loading)
 				}
 				for index, item := range data.Discovered {
-					s.pluginListingRow(c, semantic, item, index == len(data.Discovered)-1 && notice == nil, approval)
+					s.pluginListingRow(c, semantic, item, index == len(data.Discovered)-1 && notice == nil, approval, data.Loading)
 				}
 				s.pluginNotice(c, semantic, notice)
 			},
@@ -580,7 +602,7 @@ func (s *State) pluginsCommunitySection(c *ui.Context, semantic theme.Theme, dat
 
 // pluginListingRow is one registry or discovered entry: its name, badges,
 // metadata, repository, and the install or update it offers.
-func (s *State) pluginListingRow(c *ui.Context, semantic theme.Theme, item appsettings.PluginListing, last bool, approval *appsettings.PluginApproval) {
+func (s *State) pluginListingRow(c *ui.Context, semantic theme.Theme, item appsettings.PluginListing, last bool, approval *appsettings.PluginApproval, loading bool) {
 	name := item.Entry.Name
 	if name == "" {
 		name = item.Entry.ID
@@ -610,31 +632,37 @@ func (s *State) pluginListingRow(c *ui.Context, semantic theme.Theme, item appse
 				components.Label(c, item.Entry.Description, theme.TextSmall, semantic.Text.Muted).
 					WidthPercent(100).MinWidth(0)
 			}
-			s.pluginRepo(c, semantic, item.Entry.ID, item.Entry.Repo)
+			s.pluginRepo(c, semantic, item.Entry.ID+"@"+item.Entry.Origin, item.Entry.Repo)
 			if withdrawn {
 				components.Label(c, locales.PluginsWithdrawnDescription(), theme.TextXSmall,
 					semantic.Status.Warning.Foreground).WidthPercent(100).MinWidth(0)
 			}
 		},
 		Control: func() {
-			if withdrawn || (approval != nil && approval.ID == item.Entry.ID) {
+			// The pending approval is one publisher's release, so it hides
+			// only that listing's action.
+			if withdrawn || (approval != nil && approval.ID == item.Entry.ID && approval.Entry.Origin == item.Entry.Origin) {
 				return
 			}
+			// Two sources may publish the same id, so a row's key names the
+			// publisher too.
+			host := item.Entry.ID + "@" + item.Entry.Origin
 			label := locales.PluginsInstall()
-			key := "plugin-install-" + item.Entry.ID
+			key := "plugin-install-" + host
 			if item.Installed {
 				if !item.Update {
 					return
 				}
 				label = locales.PluginsUpdate()
-				key = "plugin-update-" + item.Entry.ID
+				key = "plugin-update-" + host
 			}
 			components.Button{
-				Key:     key,
-				Label:   label,
-				Style:   components.OutlinedButton,
-				Size:    components.MediumButton,
-				Animate: s.motion(c),
+				Key:      key,
+				Label:    label,
+				Style:    components.OutlinedButton,
+				Size:     components.MediumButton,
+				Disabled: loading,
+				Animate:  s.motion(c),
 				Action: func() {
 					s.apply(appsettings.InstallPlugin(item.Entry, item.Version))
 				},
@@ -716,7 +744,7 @@ func (s *State) pluginsDeveloperSection(c *ui.Context, semantic theme.Theme, sec
 			},
 		}.View(c, semantic)
 		if approval != nil {
-			s.pluginApproval(c, semantic, approval, notice == nil)
+			s.pluginApproval(c, semantic, approval, notice == nil, s.Data.Plugins.Loading)
 		}
 		s.pluginNotice(c, semantic, notice)
 	})
@@ -738,7 +766,7 @@ func (s *State) pluginGranted(c *ui.Context, semantic theme.Theme, granted plugi
 // pluginApproval asks the person to approve what a plugin would be
 // granted: the network hosts it may reach, the notebook it may read, and
 // the decision.
-func (s *State) pluginApproval(c *ui.Context, semantic theme.Theme, approval *appsettings.PluginApproval, last bool) {
+func (s *State) pluginApproval(c *ui.Context, semantic theme.Theme, approval *appsettings.PluginApproval, last bool, loading bool) {
 	name := approval.Name
 	if name == "" {
 		name = approval.ID
@@ -790,11 +818,12 @@ func (s *State) pluginApproval(c *ui.Context, semantic theme.Theme, approval *ap
 					},
 				}.View(c, semantic)
 				components.Button{
-					Key:     "plugin-approval-confirm",
-					Label:   locales.PluginsConfirm(),
-					Style:   components.PrimaryButton,
-					Size:    components.MediumButton,
-					Animate: s.motion(c),
+					Key:      "plugin-approval-confirm",
+					Label:    locales.PluginsConfirm(),
+					Style:    components.PrimaryButton,
+					Size:     components.MediumButton,
+					Disabled: loading,
+					Animate:  s.motion(c),
 					Action: func() {
 						s.apply(appsettings.ConfirmPlugin(*approval))
 					},

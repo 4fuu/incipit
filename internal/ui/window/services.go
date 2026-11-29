@@ -350,7 +350,7 @@ func (p *servicePlugin) tick(host *serviceHost, handler string, req any) {
 		}
 		return
 	}
-	host.app.applyServiceResult(host, p.spec.id, nil, res)
+	host.app.applyServiceResult(host, p, nil, res)
 }
 
 // beat runs one hidden heartbeat call, skipping the service when its
@@ -383,7 +383,7 @@ func (p *servicePlugin) beat(host *serviceHost, parent context.Context, handler 
 		}
 		return
 	}
-	host.app.applyServiceResult(host, p.spec.id, nil, res)
+	host.app.applyServiceResult(host, p, nil, res)
 }
 
 func (p *servicePlugin) close() {
@@ -905,7 +905,7 @@ func (a *AppState) runPluginEffect(session *sheetSession, fx policy.Effect) bool
 		if err != nil {
 			return
 		}
-		a.applyServiceResult(host, id, session, res)
+		a.applyServiceResult(host, p, session, res)
 	}()
 	return true
 }
@@ -970,15 +970,23 @@ func (a *AppState) refreshServiceStorage(p *servicePlugin) bool {
 	}
 }
 
-func (a *AppState) applyServiceResult(host *serviceHost, id string, fallback *sheetSession, res any) {
-	if res == nil {
+func (a *AppState) applyServiceResult(host *serviceHost, p *servicePlugin, fallback *sheetSession, res any) {
+	if res == nil || p == nil {
 		return
 	}
 	var out serviceEditResult
 	if !decodeServiceResult(res, &out) || len(out.Edits) == 0 {
 		return
 	}
+	id := p.spec.id
 	a.onUI(func() {
+		// A plugin changes the notebook only while it holds the storage
+		// grant and is the runtime the host runs for it now: a result
+		// from one since disabled, replaced or reloaded is stale.
+		if !host.resultLive(p) {
+			log.Printf("plugin %s: dropped edits from a runtime no longer live", id)
+			return
+		}
 		session := fallback
 		if session != nil {
 			if current, ok := a.sessions[session.page]; !ok || current != session {
@@ -997,6 +1005,16 @@ func (a *AppState) applyServiceResult(host *serviceHost, id string, fallback *sh
 		}
 		a.applyServiceEdits(host, id, session, out.Edits)
 	})
+}
+
+// resultLive reports whether p is still the runtime the host runs for its
+// plugin, granted the storage that lets it propose edits. A result from a
+// runtime since disabled, replaced or reloaded changes nothing.
+func (h *serviceHost) resultLive(p *servicePlugin) bool {
+	if p == nil || p.closed.Load() || !p.spec.storage {
+		return false
+	}
+	return h.plugin(p.spec.id) == p
 }
 
 func (a *AppState) applyServiceEdits(host *serviceHost, id string, session *sheetSession, wire []jsplugin.Op) {

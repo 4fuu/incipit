@@ -58,8 +58,19 @@ func SetOption(key string, value any) Change {
 	return Change{Kind: ChangePolicy, Option: key, OptionValue: value}
 }
 
-func mustCompile(values policy.Values) *policy.Program {
-	prog, err := manifest.Compile(values, false)
+// tryCompile builds the program for settings values, reporting a plugin
+// that does not compile rather than taking the app down with it.
+func tryCompile(values policy.Values) (*policy.Program, error) {
+	return manifest.Compile(values, false)
+}
+
+// compileBuiltins builds the program from the built-in policies alone: the
+// fallback when a loaded plugin does not compile. Only the product's own
+// policies failing takes the app down, as that is a fault in this build.
+func compileBuiltins(values policy.Values) *policy.Program {
+	m := manifest.Manifest
+	m.Strict = manifest.Checked
+	prog, err := policy.Compile(m, values)
 	if err != nil {
 		panic(err)
 	}

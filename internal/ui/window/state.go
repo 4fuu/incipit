@@ -183,6 +183,9 @@ func newAppState(store *storage.Store) (*AppState, error) {
 	if err := app.loadSettings(store); err != nil {
 		return nil, err
 	}
+	// Plugin work that reaches the network reports back through the
+	// window's own apply path, on the UI thread.
+	app.Product.Deliver = app.deliverSettings
 	app.Shell.Settings = app.appearanceSettings()
 	app.Shell.Appearance = app.Product.Presentation
 	app.BindShell()
@@ -507,31 +510,43 @@ func (a *AppState) refreshSettingsData() {
 	a.bindNotebookSettings()
 	a.Settings.Languages, a.Settings.Language, a.Settings.SetLanguage = mygo.App.Languages(), a.language, a.chooseLanguage
 	a.bindUpdaterSettings()
-	a.Settings.Apply = func(change appsettings.Change) {
-		outcome, err := a.Product.Apply(change)
-		if err != nil {
-			a.fail(locales.CouldntChangeSetting(), err)
-			return
-		}
-		if outcome.PolicyChanged {
-			if isPluginChange(change.Kind) {
-				a.syncPlugins()
-			}
-			a.applyPolicy()
-		}
-		if outcome.KeymapChanged {
-			a.syncMenu()
-			a.refreshToolbarState()
-		}
-		switch change.Kind {
-		case appsettings.ChangeAppearance:
-			a.applyAppearance()
-		case appsettings.ChangePresentation:
-			a.refreshAppearance()
-		}
-		a.settingsChanged()
-		a.refreshSettingsData()
+	a.Settings.Apply = a.applySettings
+}
+
+// applySettings runs one settings change and what the window does after
+// it: a plugin change recompiles the program and syncs the services, a
+// keymap change rebuilds the menu, and the pages redraw from the new data.
+func (a *AppState) applySettings(change appsettings.Change) {
+	outcome, err := a.Product.Apply(change)
+	if err != nil {
+		a.fail(locales.CouldntChangeSetting(), err)
+		return
 	}
+	if outcome.PolicyChanged {
+		if isPluginChange(change.Kind) {
+			a.syncPlugins()
+		}
+		a.applyPolicy()
+	}
+	if outcome.KeymapChanged {
+		a.syncMenu()
+		a.refreshToolbarState()
+	}
+	switch change.Kind {
+	case appsettings.ChangeAppearance:
+		a.applyAppearance()
+	case appsettings.ChangePresentation:
+		a.refreshAppearance()
+	}
+	a.settingsChanged()
+	a.refreshSettingsData()
+}
+
+// deliverSettings applies the change plugin work finished with, on the UI
+// thread, so the page shows its result and the rest of the window follows
+// the host.
+func (a *AppState) deliverSettings(change appsettings.Change) {
+	a.onUI(func() { a.applySettings(change) })
 }
 
 // settingsChanged queues the settings record; the saver writes it after

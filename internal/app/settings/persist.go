@@ -4,14 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"reflect"
 	"strings"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
 
 	"github.com/caelyreth/incipit/internal/app/keymap"
-	"github.com/caelyreth/incipit/internal/app/manifest"
 	"github.com/caelyreth/incipit/internal/editor/policy"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // ErrNewerVersion reports a settings record created by a newer build whose
@@ -75,9 +76,9 @@ func (s State) Encode() ([]byte, error) {
 }
 
 // Decode replaces s with the recorded settings. A record that cannot be
-// read or compiled leaves s unchanged; the caller may then keep defaults
-// and tell the person that the preferences were reset. Pages are never
-// touched by this reset.
+// read leaves s unchanged. A loaded plugin that does not compile is left
+// out, with a notice the page shows: the person's settings are kept and
+// the app runs on the built-ins alone rather than being reset.
 func (s *State) Decode(data []byte) error {
 	if s == nil {
 		return ErrInvalidChange
@@ -100,9 +101,15 @@ func (s *State) Decode(data []byte) error {
 	if err != nil {
 		return err
 	}
-	prog, err := manifest.Compile(values, false)
+	prog, err := tryCompile(values)
+	var notice *PluginNotice
 	if err != nil {
-		return fmt.Errorf("settings: compile saved policy values: %w", err)
+		// The saved values are kept: it is a loaded plugin that does not
+		// compile, so the app runs on the built-ins alone and says so
+		// rather than resetting the person's settings.
+		log.Printf("plugins do not compile, restoring settings on built-ins alone: %v", err)
+		notice = &PluginNotice{Kind: PluginNoticeSettings, Title: locales.PluginsLoadFailed(), Detail: err.Error()}
+		prog = compileBuiltins(values)
 	}
 	keys, err := parseOverrides(keymap.Declared(prog.Catalog()), record.Keymap)
 	if err != nil {
@@ -124,10 +131,11 @@ func (s *State) Decode(data []byte) error {
 			CJKForms:      record.CJKForms,
 			DrawnMenus:    record.Menus == "drawn",
 		}.Normalized(),
-		Keymap:      keys,
-		Policy:      values,
-		Program:     prog,
-		pluginDecls: newPluginDeclCache(),
+		Keymap:       keys,
+		Policy:       values,
+		Program:      prog,
+		pluginDecls:  newPluginDeclCache(),
+		pluginNotice: notice,
 	}
 	candidate.Plugins = host
 	*s = candidate

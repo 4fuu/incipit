@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,11 +58,12 @@ const (
 // compatible release, or the newest compatible withdrawn one when every
 // compatible release was withdrawn.
 type PluginListing struct {
-	Entry     plugins.Entry
-	Version   plugins.Version
+	Entry   plugins.Entry
+	Version plugins.Version
+	// Installed is true when this publisher's plugin is installed, and
+	// Update when Version is newer than the installed copy's.
 	Installed bool
-	// Update is true when Version is newer than the installed plugin's.
-	Update bool
+	Update    bool
 }
 
 // PluginApprovalKind says what a pending plugin approval would add: a
@@ -134,6 +136,10 @@ type PluginsData struct {
 	// Browsed is whether a fetch has run, so an empty list reads as "none
 	// found" rather than "not looked for".
 	Browsed bool
+	// Loading is true while a fetch or an install runs off the UI thread,
+	// so the page can offer to stop it and the rest of the window stays
+	// live.
+	Loading bool
 	// Notice is the last failure the page reports outside a GitHub scan,
 	// or nil.
 	Notice *PluginNotice
@@ -259,16 +265,25 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		if install == nil || install.Entry.ID == "" || install.Version.Version == "" {
 			return Outcome{}, ErrInvalidChange
 		}
+		if s.pluginLoading {
+			// One piece of network work at a time: the page offers the
+			// one running a way to stop it.
+			return Outcome{}, nil
+		}
 		if change.PluginConfirmed {
 			if !s.confirmsInstall(install) {
 				return Outcome{}, nil
 			}
-			return s.installPlugin(install)
+			return s.startInstall(install), nil
 		}
-		installed, updating := s.installedPlugin(install.Entry.ID)
+		installed, installedNow := s.installedPlugin(install.Entry.ID)
+		// An update replaces the copy its own publisher shipped; the same
+		// id from another source is an install, and its grant is compared
+		// all the same, as the host keeps one grant per id.
+		updating := installedNow && installed.Origin == install.Entry.Origin
 		added, storage := addedCapabilities(install.Version.Capabilities, installed.Granted)
 		if len(added) == 0 && !storage {
-			return s.installPlugin(install)
+			return s.startInstall(install), nil
 		}
 		entry := install.Entry
 		entry.Categories = append([]string(nil), entry.Categories...)
@@ -287,28 +302,41 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		s.pluginNotice = nil
 		return Outcome{Applied: true}, nil
 	case ChangePluginBrowse:
-		browseCtx, cancelBrowse := pluginContext()
-		entries, browseErr := s.Plugins.Browse(browseCtx)
-		cancelBrowse()
-		s.pluginBrowsed = true
-		if browseErr != nil {
-			s.pluginBrowse = nil
-			s.noticePlugin(PluginNoticeBrowse, locales.PluginsBrowseFailed(), browseErr)
-		} else {
-			s.pluginBrowse = entries
-			s.pluginNotice = nil
+		if s.pluginLoading {
+			return Outcome{}, nil
 		}
-		discoverCtx, cancelDiscover := pluginContext()
-		discovered, discoverErr := s.Plugins.Discover(discoverCtx)
-		cancelDiscover()
-		if discoverErr != nil {
-			s.pluginDiscovered = nil
-			s.noticeDiscover(discoverErr)
-			return Outcome{Applied: true}, nil
+		s.pluginNotice, s.pluginDiscoverNotice = nil, nil
+		ctx, run := s.beginPluginWork()
+		if s.Deliver == nil {
+			entries, browseErr, discovered, discoverErr := s.fetchPlugins(ctx)
+			s.endPluginWork()
+			return s.finishFetch(entries, browseErr, discovered, discoverErr), nil
 		}
-		s.pluginDiscovered = discovered
-		s.pluginDiscoverNotice = nil
+		go func() {
+			entries, browseErr, discovered, discoverErr := s.fetchPlugins(ctx)
+			s.Deliver(Change{
+				Kind: ChangePluginFetched,
+				PluginFetch: &PluginFetch{
+					Run: run, Entries: entries, BrowseErr: browseErr,
+					Discovered: discovered, DiscoverErr: discoverErr,
+				},
+			})
+		}()
 		return Outcome{Applied: true}, nil
+	case ChangePluginFetched:
+		fetch := change.PluginFetch
+		if fetch == nil || fetch.Run != s.pluginRun || !s.pluginLoading {
+			return Outcome{}, nil
+		}
+		s.endPluginWork()
+		return s.finishFetch(fetch.Entries, fetch.BrowseErr, fetch.Discovered, fetch.DiscoverErr), nil
+	case ChangePluginInstalled:
+		result := change.PluginInstalled
+		if result == nil || result.Run != s.pluginRun || !s.pluginLoading {
+			return Outcome{}, nil
+		}
+		s.endPluginWork()
+		return s.finishInstall(result.Err), nil
 	case ChangePluginLoad:
 		path := strings.TrimSpace(change.PluginPath)
 		if path == "" {
@@ -342,6 +370,10 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		s.pluginNotice = nil
 		return Outcome{Applied: true}, nil
 	case ChangePluginCancel:
+		if s.pluginLoading {
+			s.cancelPluginWork()
+			return Outcome{Applied: true}, nil
+		}
 		if s.pluginApproval == nil {
 			return Outcome{}, nil
 		}
@@ -383,18 +415,96 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 	return Outcome{}, ErrInvalidChange
 }
 
-// installPlugin installs a release the person has approved, or one that
-// asks nothing they were not granted.
-func (s *State) installPlugin(install *PluginInstall) (Outcome, error) {
+// beginPluginWork marks plugin work running and returns the context that
+// stops it with the run it belongs to, so its result can tell whether it
+// is still wanted.
+func (s *State) beginPluginWork() (context.Context, uint64) {
 	ctx, cancel := pluginContext()
-	defer cancel()
-	if _, err := s.Plugins.Install(ctx, install.Entry, install.Version); err != nil {
+	s.pluginRun++
+	s.pluginLoading = true
+	s.pluginCancel = cancel
+	return ctx, s.pluginRun
+}
+
+// endPluginWork clears the work in flight once its result has landed.
+func (s *State) endPluginWork() {
+	if s.pluginCancel != nil {
+		s.pluginCancel()
+	}
+	s.pluginLoading = false
+	s.pluginCancel = nil
+}
+
+// cancelPluginWork stops the work in flight. Its result, arriving after,
+// belongs to a run that is no longer current and changes nothing.
+func (s *State) cancelPluginWork() {
+	s.pluginRun++
+	s.endPluginWork()
+}
+
+// fetchPlugins reads the registry and the GitHub scan, as one fetch. It
+// runs off the UI thread and touches only the host.
+func (s *State) fetchPlugins(ctx context.Context) (entries []plugins.Entry, browseErr error, discovered []plugins.Entry, discoverErr error) {
+	entries, browseErr = s.Plugins.Browse(ctx)
+	discovered, discoverErr = s.Plugins.Discover(ctx)
+	return entries, browseErr, discovered, discoverErr
+}
+
+// finishFetch puts a fetch's result on the page, each source's failure
+// beside the source it came from.
+func (s *State) finishFetch(entries []plugins.Entry, browseErr error, discovered []plugins.Entry, discoverErr error) Outcome {
+	s.pluginBrowsed = true
+	if browseErr != nil {
+		s.pluginBrowse = nil
+		s.noticePlugin(PluginNoticeBrowse, locales.PluginsBrowseFailed(), browseErr)
+	} else {
+		s.pluginBrowse = entries
+	}
+	if discoverErr != nil {
+		s.pluginDiscovered = nil
+		s.noticeDiscover(discoverErr)
+	} else {
+		s.pluginDiscovered = discovered
+		s.pluginDiscoverNotice = nil
+	}
+	return Outcome{Applied: true}
+}
+
+// startInstall installs a release the person has approved, or one that
+// asks nothing they were not granted, off the UI thread where the host
+// delivers results.
+func (s *State) startInstall(install *PluginInstall) Outcome {
+	ctx, run := s.beginPluginWork()
+	if s.Deliver == nil {
+		err := s.installNow(ctx, install)
+		s.endPluginWork()
+		return s.finishInstall(err)
+	}
+	go func() {
+		err := s.installNow(ctx, install)
+		s.Deliver(Change{
+			Kind:            ChangePluginInstalled,
+			PluginInstalled: &PluginInstallResult{Run: run, Install: *install, Err: err},
+		})
+	}()
+	return Outcome{Applied: true}
+}
+
+func (s *State) installNow(ctx context.Context, install *PluginInstall) error {
+	_, err := s.Plugins.Install(ctx, install.Entry, install.Version)
+	return err
+}
+
+// finishInstall puts a finished install on the page: its failure as the
+// page's notice, or the plugin installed and its approval spent.
+func (s *State) finishInstall(err error) Outcome {
+	if err != nil {
 		s.noticePlugin(PluginNoticeInstall, locales.PluginsInstallFailed(), err)
-		return Outcome{Applied: true}, nil
+		return Outcome{Applied: true}
 	}
 	s.pluginNotice = nil
 	s.pluginApproval = nil
-	return Outcome{Applied: true, PolicyChanged: true}, nil
+	return Outcome{Applied: true, PolicyChanged: true}
 }
 
 // loadPlugin installs a folder the person has approved, or one that asks
@@ -409,12 +519,34 @@ func (s *State) loadPlugin(path string) (Outcome, error) {
 	return Outcome{Applied: true, PolicyChanged: true}, nil
 }
 
-// confirmsInstall reports whether install is the approval the page shows,
-// so a stale confirmation changes nothing.
+// confirmsInstall reports whether install is the approval the page shows.
+// The confirmation is bound to what the page showed: the publisher source,
+// the release, its package digest and the capabilities it asks, so an
+// approval that changed under it, or a confirmation carried to another
+// release, changes nothing.
 func (s State) confirmsInstall(install *PluginInstall) bool {
 	approval := s.pluginApproval
-	return approval != nil && approval.Kind == PluginApprovalInstall &&
-		approval.ID == install.Entry.ID && approval.Release.Version == install.Version.Version
+	if approval == nil || approval.Kind != PluginApprovalInstall {
+		return false
+	}
+	return approval.ID == install.Entry.ID &&
+		approval.Entry.Origin == install.Entry.Origin &&
+		approval.Release.Version == install.Version.Version &&
+		approval.Release.SHA256 == install.Version.SHA256 &&
+		sameCapabilities(approval.Release.Capabilities, install.Version.Capabilities)
+}
+
+// sameCapabilities reports whether two releases ask the same capabilities,
+// in whatever order they name the hosts.
+func sameCapabilities(left, right plugins.Capabilities) bool {
+	if left.Storage != right.Storage {
+		return false
+	}
+	a := append([]string(nil), left.Network...)
+	b := append([]string(nil), right.Network...)
+	sort.Strings(a)
+	sort.Strings(b)
+	return slices.Equal(a, b)
 }
 
 // confirmsLoad reports whether path is the approval the page shows.
@@ -516,12 +648,12 @@ func (s State) pluginsData() PluginsData {
 		}
 		return left.ID < right.ID
 	})
-	versions := make(map[string]string, len(installed))
+	installedBySource := make(map[pluginKey]plugins.Installed, len(installed))
 	for _, item := range installed {
-		versions[item.Manifest.ID] = item.Manifest.Version
+		installedBySource[pluginKey{origin: item.Origin, id: item.Manifest.ID}] = item
 	}
-	browse := pluginListings(s.pluginBrowse, plugins.SourceRegistry, versions)
-	discovered := pluginListings(s.pluginDiscovered, plugins.SourceGitHub, versions)
+	browse := pluginListings(s.pluginBrowse, plugins.SourceRegistry, installedBySource)
+	discovered := pluginListings(s.pluginDiscovered, plugins.SourceGitHub, installedBySource)
 	var pending *PluginApproval
 	if s.pluginApproval != nil {
 		approval := *s.pluginApproval
@@ -551,6 +683,7 @@ func (s State) pluginsData() PluginsData {
 		Detail:         detail,
 		DetailAccess:   s.pluginAccess && detail != nil,
 		Browsed:        s.pluginBrowsed,
+		Loading:        s.pluginLoading,
 		Notice:         s.pluginNotice,
 	}
 }
@@ -661,30 +794,54 @@ func serviceDecls(plugin jsplugin.Plugin) (decls []jsplugin.ServiceDecl, err err
 	return jsplugin.ServiceDecls(plugin)
 }
 
+// pluginKey names one publisher's plugin: a registry or repository and the
+// id it publishes there. The same id from another source is another plugin,
+// so listings and installs are keyed by both.
+type pluginKey struct {
+	origin string
+	id     string
+}
+
 // pluginListings pairs entries with the release this build can install,
 // sorts them by name, and names the source of any entry that came without
-// one, so the page can tell curated from discovered.
-func pluginListings(entries []plugins.Entry, source string, versions map[string]string) []PluginListing {
+// one, so the page can tell curated from discovered. Entries are keyed by
+// publisher and id, as the catalog is: two sources may publish the same id,
+// and each is listed as itself. An update is offered only from the
+// publisher the installed copy came from, so another registry or
+// repository shipping the same id is not that plugin's next release.
+func pluginListings(entries []plugins.Entry, source string, installed map[pluginKey]plugins.Installed) []PluginListing {
 	listings := make([]PluginListing, 0, len(entries))
+	seen := make(map[pluginKey]bool, len(entries))
 	for _, entry := range entries {
 		version, ok := latestCompatible(entry)
 		if !ok {
 			continue
 		}
+		key := pluginKey{origin: entry.Origin, id: entry.ID}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		if entry.Source == "" {
 			entry.Source = source
 		}
-		current, installedNow := versions[entry.ID]
+		current, installedNow := installed[key]
 		listing := PluginListing{Entry: entry, Version: version, Installed: installedNow}
 		listing.Update = installedNow && !version.Yanked &&
-			version.Version != current && compareVersions(version.Version, current) > 0
+			version.Version != current.Manifest.Version &&
+			compareVersions(version.Version, current.Manifest.Version) > 0 &&
+			current.Origin == entry.Origin
 		listings = append(listings, listing)
 	}
 	sort.SliceStable(listings, func(i, j int) bool {
-		if listings[i].Entry.Name != listings[j].Entry.Name {
-			return listings[i].Entry.Name < listings[j].Entry.Name
+		left, right := listings[i].Entry, listings[j].Entry
+		if left.Name != right.Name {
+			return left.Name < right.Name
 		}
-		return listings[i].Entry.ID < listings[j].Entry.ID
+		if left.ID != right.ID {
+			return left.ID < right.ID
+		}
+		return left.Origin < right.Origin
 	})
 	return listings
 }
