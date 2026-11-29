@@ -508,6 +508,9 @@ func (a *AppState) refreshSettingsData() {
 			return
 		}
 		if outcome.PolicyChanged {
+			if isPluginChange(change.Kind) {
+				a.syncPlugins()
+			}
 			a.applyPolicy()
 		}
 		if outcome.KeymapChanged {

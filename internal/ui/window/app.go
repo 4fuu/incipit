@@ -165,12 +165,14 @@ func openApp(root, userData string) (*AppState, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening the notebook in %s: %w", root, err)
 	}
+	pluginService := openPluginService(userData)
 	app, err := OpenAppState(store)
 	if err != nil {
 		_ = store.Close()
 		return nil, err
 	}
 	app.userDataDir = userData
+	app.Product.Plugins = pluginService
 	if dir, err := fonts.Dir(userData); err == nil {
 		app.useFonts(openFonts(dir))
 	} else {
