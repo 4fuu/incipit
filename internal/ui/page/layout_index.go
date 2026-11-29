@@ -2,7 +2,6 @@ package page
 
 import (
 	"math"
-	"strings"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/present"
@@ -147,22 +146,27 @@ func (sl *surfaceLayout) caretRect(u int) ui.Rect {
 	return sl.layout.CaretAt(ui.TextCaretPosition{Index: u})
 }
 
-// lineBounds is where a line's text starts and ends: a line a newline
-// ends stops before it; a wrapped line's end is the next line's start,
-// which the caret takes at this line's end.
-func (sl *surfaceLayout) lineBounds(line ui.TextLine) (start, end int) {
-	start, end = line.Start, line.End
-	if end > start && end <= len(sl.text) && strings.HasSuffix(sl.text[:byteIndex(sl.text, end)], "\n") {
-		end--
+// onLine is u kept on line i: a wrapped line's end is the next line's
+// start, where the caret stands on the next, so there it stops before the
+// line's last character.
+func (sl *surfaceLayout) onLine(u, i int) int {
+	lines := sl.layout.Lines()
+	if i < 0 || i+1 >= len(lines) {
+		return u
 	}
-	return start, end
+	if l := lines[i]; u == l.End && l.End > l.Start && lines[i+1].Start == l.End {
+		return u - 1
+	}
+	return u
 }
 
-// lineOf is the line of the layout holding u.
+// lineOf is the line of the layout holding u. A line holds its end where
+// a newline ends it, the newline standing past its End; a wrapped line's
+// end is the next line's start, and the caret there stands on the next.
 func (sl *surfaceLayout) lineOf(u int) (ui.TextLine, int, int) {
 	lines := sl.layout.Lines()
 	for i, l := range lines {
-		if u < l.End || i == len(lines)-1 {
+		if u < l.End || i == len(lines)-1 || u == l.End && lines[i+1].Start > l.End {
 			return l, i, len(lines)
 		}
 	}

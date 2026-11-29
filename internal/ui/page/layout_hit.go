@@ -408,7 +408,14 @@ func (pl *pageLayout) hitSurface(u *unitLayout, s *surfaceLayout, x, y float32) 
 	if c, _, ok := s.boxAt(x-ox, ly); ok {
 		return c
 	}
-	if st := s.nearest(s.layout.IndexAt(ui.Point{X: x - ox, Y: ly})); st != nil {
+	idx := s.layout.IndexAt(ui.Point{X: x - ox, Y: ly})
+	for i, l := range s.layout.Lines() {
+		if ly >= l.Rect.Y && ly < l.Rect.Y+l.Rect.H {
+			idx = s.onLine(idx, i)
+			break
+		}
+	}
+	if st := s.nearest(idx); st != nil {
 		return st.caret()
 	}
 	return doc.Caret{}

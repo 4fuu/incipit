@@ -381,11 +381,10 @@ func (ed *Editor) lineEdge(in vocab.VisualMove, head doc.Caret) (vocab.VisualMov
 	if !ok || pc.surface == nil {
 		return in, false
 	}
-	line, _, _ := pc.surface.lineOf(pc.stop.u)
-	start, end := pc.surface.lineBounds(line)
-	u := start
+	line, i, _ := pc.surface.lineOf(pc.stop.u)
+	u := line.Start
 	if in.Dir == vocab.LineEnd {
-		u = end
+		u = pc.surface.onLine(line.End, i)
 	}
 	st := pc.surface.nearest(u)
 	if st == nil {
@@ -418,14 +417,14 @@ func (ed *Editor) lineSpan(in vocab.SelectLine) (vocab.SelectLine, bool) {
 		from, to = min(from, anchor.stop.u), max(from, anchor.stop.u)
 	}
 	first, _, _ := sl.lineOf(from)
-	start, end := sl.lineBounds(first)
+	start, end := first.Start, first.End
 	if from < to {
 		// A range takes the whole of its lines, and whole lines the one
 		// after them too.
 		last, j, _ := sl.lineOf(to - 1)
-		_, end = sl.lineBounds(last)
+		end = last.End
 		if start == from && end == to && j+1 < len(lines) {
-			_, end = sl.lineBounds(lines[j+1])
+			end = lines[j+1].End
 		}
 	}
 	s, e := sl.nearest(start), sl.nearest(end)

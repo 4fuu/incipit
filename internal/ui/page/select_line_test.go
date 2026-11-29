@@ -35,8 +35,7 @@ func TestSelectLineTakesTheLineThenTheNext(t *testing.T) {
 		return f.Pos.Offset, to.Pos.Offset
 	}
 	want := func(n int) (int, int) {
-		start, _ := sl.lineBounds(lines[0])
-		_, end := sl.lineBounds(lines[n-1])
+		start, end := lines[0].Start, lines[n-1].End
 		return sl.nearest(start).caret().Pos.Offset, sl.nearest(end).caret().Pos.Offset
 	}
 	for n := 1; n <= 2; n++ {
