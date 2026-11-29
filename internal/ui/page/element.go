@@ -385,6 +385,13 @@ func (el *Element) View(c *ui.Context) {
 						}
 						el.viewport = r
 						el.paint(p, r, focused)
+						if el.tools.shown && el.viewMoving {
+							// The selection's tools are placed as the view
+							// is built: while the page moves under them, a
+							// frame that only paints would leave them where
+							// it stood.
+							services.Invalidate()
+						}
 					})
 			}).DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if build != el.builds || ed.closed {

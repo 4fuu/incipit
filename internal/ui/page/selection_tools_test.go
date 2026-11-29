@@ -8,6 +8,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/caelyreth/incipit/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -215,5 +216,51 @@ func TestTheToolsClimbTheSelection(t *testing.T) {
 	}
 	if _, ok := tt.Find("Strong"); !ok {
 		t.Fatal("The tools did not follow the selection up.")
+	}
+}
+
+// The selection's tools move with the text as the page glides under them,
+// frame by frame, not only when the view is next built for another reason;
+// once the page rests, nothing asks for frames.
+func TestSelectionToolsMoveWithAGlidingPage(t *testing.T) {
+	el := newElement(t)
+	el.Typewriter = true
+	tt := ui.NewTester(el.View, 900, 600)
+	for range 40 {
+		tt.Type("a line of words")
+		tt.Key(0, ui.KeyEnter)
+	}
+	for range 20 {
+		tt.Key(0, ui.KeyUp)
+	}
+	tt.Advance(2 * time.Second)
+	tt.Key(ui.Shift, ui.KeyDown)
+	tt.Advance(2 * time.Second)
+	// Where the tools stand on the page: their place in the view, less
+	// how far the page has scrolled.
+	onPage := func() float32 {
+		t.Helper()
+		bar, ok := tt.Find(locales.SelectionTools())
+		if !ok {
+			t.Fatal("no selection tools shown")
+		}
+		return bar.Y + el.offset()
+	}
+	rest := el.offset()
+	tt.Key(ui.Shift, ui.KeyDown)
+	tt.Advance(16 * time.Millisecond)
+	at := onPage()
+	for i := range 40 {
+		tt.Advance(16 * time.Millisecond)
+		if d := onPage() - at; d < -0.5 || d > 0.5 {
+			t.Fatalf("frame %d: the tools moved %v on the page as it glides under them", i, d)
+		}
+	}
+	if el.offset()-rest < 30 {
+		t.Fatalf("the page moved %v, not a line", el.offset()-rest)
+	}
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("the page at rest still asks for frames")
 	}
 }

@@ -11,7 +11,8 @@ import (
 // selectionToolsView lays the tools over what they stand for: centred
 // over it, above it where the page's view has room, else below, kept in
 // the view's width. A track the page's height moves with the page's
-// scroll at once, so the tools stay with the text as it scrolls.
+// scroll at once, so the tools stay with the text as it scrolls: built
+// each frame the page moves under them, at the frame's offset.
 //
 // They show where they stand from their first frame: laid out unseen
 // once, they are placed by their measured size and rise in there, from
@@ -25,6 +26,9 @@ func (el *Element) selectionToolsView(c *ui.Context, pl *pageLayout, focused boo
 		t.open, t.settle = "", components.ToolSettle{}
 		return
 	}
+	// The page stands where this frame's paint will step it, at the
+	// frame's time, so the track moves with the text as it glides.
+	el.stepViewport(c.Now(), el.animate)
 	semantic := el.Theme
 	scale := components.UIFontSize(c)
 	gap := theme.Space06.DIPs(scale)
