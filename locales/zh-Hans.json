@@ -61,7 +61,7 @@
   "pluginsEnableDescription": "使用安装在这台电脑上的插件。",
   "pluginsRiskTitle": "启用插件？",
   "pluginsRiskBody": "插件由其他人开发。它们在 Incipit 内运行；获得许可后，可以访问网络或读取此笔记本。请只启用你信任的插件。",
-  "pluginsRiskConfirm": "启用插件",
+  "pluginsRiskConfirm": "仍要启用",
   "pluginsUnavailable": "此构建不支持插件。",
   "pluginsUnavailableDescription": "此构建未包含插件宿主。",
   "pluginsOpenNamed": "打开 {name} 的设置",

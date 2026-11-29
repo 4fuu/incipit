@@ -61,7 +61,7 @@
   "pluginsEnableDescription": "このコンピュータにインストールされたプラグインを使います。",
   "pluginsRiskTitle": "プラグインを有効にしますか？",
   "pluginsRiskBody": "プラグインは他の人が作ったプログラムです。Incipit 内で動作し、許可された場合はネットワークにアクセスしたり、このノートブックを読んだりできます。信頼できるプラグインだけを有効にしてください。",
-  "pluginsRiskConfirm": "プラグインを有効にする",
+  "pluginsRiskConfirm": "それでも有効にする",
   "pluginsUnavailable": "Plugins are unavailable in this build.",
   "pluginsUnavailableDescription": "This build was made without the plugin host.",
   "pluginsOpenNamed": "Open {name} settings",

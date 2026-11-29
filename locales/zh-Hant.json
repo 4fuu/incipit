@@ -61,7 +61,7 @@
   "pluginsEnableDescription": "使用安裝在這台電腦上的外掛。",
   "pluginsRiskTitle": "啟用外掛？",
   "pluginsRiskBody": "外掛由其他人開發。它們在 Incipit 內執行；獲得許可時，可以存取網路或讀取此筆記本。請只啟用你信任的外掛。",
-  "pluginsRiskConfirm": "啟用外掛",
+  "pluginsRiskConfirm": "仍要啟用",
   "pluginsUnavailable": "Plugins are unavailable in this build.",
   "pluginsUnavailableDescription": "This build was made without the plugin host.",
   "pluginsOpenNamed": "Open {name} settings",

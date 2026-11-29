@@ -226,7 +226,7 @@
   "@pluginsRiskBody": {
     "description": "What turning plugins on allows, before the first enable."
   },
-  "pluginsRiskConfirm": "Turn on plugins",
+  "pluginsRiskConfirm": "Turn on anyway",
   "@pluginsRiskConfirm": {
     "description": "The action that accepts the plugin risk and turns the host on."
   },

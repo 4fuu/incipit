@@ -875,13 +875,13 @@ func (msgs Messages) PluginsRiskBody() string {
 	return Catalog.Format(msgs.locale, "pluginsRiskBody", nil)
 }
 
-// PluginsRiskConfirm says "Turn on plugins"
+// PluginsRiskConfirm says "Turn on anyway"
 // in the language the app shows.
 //
 // The action that accepts the plugin risk and turns the host on.
 func PluginsRiskConfirm() string { return In(i18n.Locale()).PluginsRiskConfirm() }
 
-// PluginsRiskConfirm says "Turn on plugins"
+// PluginsRiskConfirm says "Turn on anyway"
 // in the language of msgs.
 //
 // The action that accepts the plugin risk and turns the host on.
