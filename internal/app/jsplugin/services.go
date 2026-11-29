@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,7 +102,7 @@ func newServiceRuntime(p Plugin, network []string, storage map[string]any, clien
 			r.api = api
 		}
 		for name, v := range storage {
-			if err := rt.SetGlobal(name, v); err != nil {
+			if err := rt.SetGlobal(name, storageValue(rt, v)); err != nil {
 				return fmt.Errorf("storage global %s: %w", name, err)
 			}
 		}
@@ -346,4 +347,49 @@ func ServiceDecls(p Plugin) ([]ServiceDecl, error) {
 func DecodeOps(pluginID string, r doc.Reader, ops []Op) ([]doc.Op, error) {
 	b := newBridge(Plugin{ID: pluginID})
 	return b.opsOf(r, ops)
+}
+
+// Handle returns the plugin's stable handle for a document id, seeding
+// the shared id space. The host uses it to put node handles into a
+// plugin's storage snapshot, so a service can author node-addressed ops
+// that DecodeOps translates back through the same space.
+func Handle(pluginID string, id uint64) uint64 {
+	return idspaceFor(pluginID).handle(doc.ID(id))
+}
+
+// storageValue adapts a host storage global for moejs: maps recurse, and
+// a Go func leaf becomes a callable NativeFunc (a raw func is not
+// callable in the VM). Arguments and results cross as JSON-ready values.
+func storageValue(rt *moejs.Runtime, v any) any {
+	if m, ok := v.(map[string]any); ok {
+		out := make(map[string]any, len(m))
+		for k, val := range m {
+			out[k] = storageValue(rt, val)
+		}
+		return out
+	}
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Func {
+		return v
+	}
+	fn := rv
+	return moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+		in := make([]reflect.Value, fn.Type().NumIn())
+		for i := range in {
+			a := r.ToGo(moejs.Arg(args, i))
+			if a == nil {
+				in[i] = reflect.Zero(fn.Type().In(i))
+			} else {
+				in[i] = reflect.ValueOf(a)
+			}
+		}
+		out := fn.Call(in)
+		if len(out) == 2 && !out[1].IsNil() {
+			return moejs.Undefined(), out[1].Interface().(error)
+		}
+		if len(out) == 0 {
+			return moejs.Undefined(), nil
+		}
+		return r.FromGo(out[0].Interface())
+	})
 }

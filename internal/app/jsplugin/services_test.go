@@ -467,3 +467,42 @@ func TestServiceRuntimePlusCoversAnyDepth(t *testing.T) {
 		t.Fatalf("the server saw %d requests, want 2", n)
 	}
 }
+
+func TestServiceStorageSnapshotIsCallable(t *testing.T) {
+	src := `export async function read() {
+		const sheets = storage.snapshot();
+		return { count: sheets.length, first: sheets[0] && sheets[0].title };
+	}`
+	r, err := newServiceRuntime(Plugin{ID: "store", Source: src}, nil,
+		map[string]any{"storage": map[string]any{
+			"snapshot": func() any {
+				return []map[string]any{{"id": 1, "title": "Notes"}}
+			},
+		}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	out, err := r.Call(context.Background(), "read", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fetchResult(t, out)
+	if got["count"] != int64(1) || got["first"] != "Notes" {
+		t.Fatalf("storage.snapshot returned %+v", got)
+	}
+}
+
+func TestHandleSeedsThePluginIdSpace(t *testing.T) {
+	h := Handle("handle-plugin", 9001)
+	if h == 0 || h == 9001 {
+		t.Fatalf("handle = %d, want a small seeded value", h)
+	}
+	if again := Handle("handle-plugin", 9001); again != h {
+		t.Fatalf("handle not stable: %d then %d", h, again)
+	}
+	ops, err := DecodeOps("handle-plugin", nil, []Op{{Op: "remove", IDs: []uint64{h}}})
+	if err != nil || len(ops) != 1 {
+		t.Fatalf("DecodeOps via seeded handle: %v %v", ops, err)
+	}
+}
