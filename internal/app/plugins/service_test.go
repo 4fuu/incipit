@@ -600,3 +600,52 @@ func TestBrowseMergesSourcesAroundDeadSource(t *testing.T) {
 		t.Fatalf("installed entry = %q, %v", data, err)
 	}
 }
+
+func TestInstallRejectsOversizedBundle(t *testing.T) {
+	old := maxBundleBytes
+	maxBundleBytes = 64
+	t.Cleanup(func() { maxBundleBytes = old })
+
+	key := newTestKey(t)
+	manifest := testManifest("demo")
+	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
+	var index Index
+	srv := signedServer(t, key.private, &index, bundle)
+	index = Index{V: 1, Entries: []Entry{{ID: "demo", Versions: []Version{{
+		Version: "1.0.0", API: jsplugin.API, URL: srv.URL + "/plugin.zip", SHA256: sha256Hex(bundle),
+	}}}}}
+	service, _ := newTestService(t, Config{Enabled: true, Sources: []string{srv.URL + "/index.json"}, PublicKey: key.public})
+	entries, err := service.Browse(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := findEntry(t, entries, "demo")
+	_, err = service.Install(context.Background(), entry, entry.Versions[0])
+	wantError(t, err, "larger than")
+}
+
+func TestInstallRejectsExtractionBomb(t *testing.T) {
+	old := maxExtractBytes
+	maxExtractBytes = 128
+	t.Cleanup(func() { maxExtractBytes = old })
+
+	key := newTestKey(t)
+	manifest := testManifest("demo")
+	bundle := testBundle(t, manifest, map[string]string{
+		"index.js": "export default {}",
+		"bomb.txt": strings.Repeat("a", 4096),
+	})
+	var index Index
+	srv := signedServer(t, key.private, &index, bundle)
+	index = Index{V: 1, Entries: []Entry{{ID: "demo", Versions: []Version{{
+		Version: "1.0.0", API: jsplugin.API, URL: srv.URL + "/plugin.zip", SHA256: sha256Hex(bundle),
+	}}}}}
+	service, _ := newTestService(t, Config{Enabled: true, Sources: []string{srv.URL + "/index.json"}, PublicKey: key.public})
+	entries, err := service.Browse(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := findEntry(t, entries, "demo")
+	_, err = service.Install(context.Background(), entry, entry.Versions[0])
+	wantError(t, err, "extracts to more than")
+}

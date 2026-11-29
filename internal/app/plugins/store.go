@@ -204,6 +204,7 @@ func extractZip(src, dst string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
 	}
+	var total int64
 	for _, file := range archive.File {
 		target, err := containedPath(dst, file.Name)
 		if err != nil {
@@ -224,29 +225,34 @@ func extractZip(src, dst string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		if err := extractFile(file, target); err != nil {
+		n, err := extractFile(file, target, maxExtractBytes-total)
+		if err != nil {
 			return err
+		}
+		total += n
+		if total > maxExtractBytes {
+			return fmt.Errorf("bundle extracts to more than %d bytes", maxExtractBytes)
 		}
 	}
 	return nil
 }
 
-func extractFile(file *zip.File, target string) error {
+func extractFile(file *zip.File, target string, budget int64) (int64, error) {
 	src, err := file.Open()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer src.Close()
 	out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	_, copyErr := io.Copy(out, src)
+	n, copyErr := io.Copy(out, io.LimitReader(src, budget+1))
 	closeErr := out.Close()
 	if copyErr != nil {
-		return copyErr
+		return n, copyErr
 	}
-	return closeErr
+	return n, closeErr
 }
 
 func copyTree(src, dst string) error {

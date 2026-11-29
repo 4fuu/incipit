@@ -24,6 +24,14 @@ const (
 	maxIndexBytes = 8 << 20
 )
 
+// Bundle and extraction budgets bound what one install writes to disk,
+// so a hostile download or a zip bomb cannot fill it. Variables so tests
+// can shrink them.
+var (
+	maxBundleBytes  int64 = 64 << 20
+	maxExtractBytes int64 = 256 << 20
+)
+
 var errSourcesNeedKey = errors.New("plugins: registry sources need a key: configure a public key")
 
 func newHTTPClient() *http.Client {
@@ -201,13 +209,16 @@ func download(ctx context.Context, client *http.Client, source, checksum, target
 		return err
 	}
 	hash := sha256.New()
-	_, copyErr := io.Copy(io.MultiWriter(out, hash), resp.Body)
+	n, copyErr := io.Copy(io.MultiWriter(out, hash), io.LimitReader(resp.Body, maxBundleBytes+1))
 	closeErr := out.Close()
 	if copyErr != nil {
 		return copyErr
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if n > maxBundleBytes {
+		return fmt.Errorf("bundle is larger than %d bytes", maxBundleBytes)
 	}
 	if !bytes.Equal(hash.Sum(nil), want) {
 		return fmt.Errorf("sha256 mismatch: got %x, want %x", hash.Sum(nil), want)
