@@ -209,12 +209,12 @@
     "description": "A category of Settings: plugins that add editing behavior."
   },
   "categoryPluginsDescription": "Extend Incipit with plugins.",
-  "pluginsKeywords": "Plugins Extensions Add-ons Install Remove Enable Browse Sources Developer Folder",
-  "pluginsSection": "Plugin support",
+  "pluginsKeywords": "Plugins Extensions Add-ons Install Remove Enable Browse Marketplace Stars Sort Installed Sources Developer Folder",
+  "pluginsSection": "Plugin marketplace",
   "@pluginsSection": {
-    "description": "The Plugins section: the master switch for the plugin host."
+    "description": "The Plugins section: the unified marketplace and installed plugins."
   },
-  "pluginsSectionDescription": "Plugins add editing behavior to Incipit.",
+  "pluginsSectionDescription": "Browse the marketplace and manage installed plugins.",
   "pluginsEnable": "Enable plugins",
   "@pluginsEnable": {
     "description": "A setting: whether the plugin host runs the plugins installed."
@@ -241,6 +241,106 @@
   "pluginsPanelDescription": "This plugin's settings and access.",
   "@pluginsPanelDescription": {
     "description": "The description of one plugin's panel."
+  },
+  "pluginsSearchPlaceholder": "Search plugins",
+  "@pluginsSearchPlaceholder": {
+    "description": "The marketplace search field's placeholder."
+  },
+  "pluginsResultCount": "{count, plural, one {# plugin} other {# plugins}}",
+  "@pluginsResultCount": {
+    "description": "How many plugins the marketplace search and filter show."
+  },
+  "pluginsEmptyTitle": "No plugins match",
+  "@pluginsEmptyTitle": {
+    "description": "The marketplace's empty state when search or the installed filter hides every plugin."
+  },
+  "pluginsEmptyDescription": "Try another search, or turn off Installed only.",
+  "@pluginsEmptyDescription": {
+    "description": "The marketplace's empty state advice."
+  },
+  "pluginsStars": "{count, plural, one {# star} other {# stars}}",
+  "@pluginsStars": {
+    "description": "A plugin's GitHub star count, in place of download counts."
+  },
+  "pluginsUpdated": "Updated {time}",
+  "@pluginsUpdated": {
+    "description": "When a plugin's repository last changed, as Updated 3 days ago."
+  },
+  "pluginsLastUpdated": "Last updated {time}",
+  "@pluginsLastUpdated": {
+    "description": "A plugin detail's link to its repository's last update."
+  },
+  "pluginsSort": "Sort",
+  "@pluginsSort": {
+    "description": "The marketplace's sort menu."
+  },
+  "pluginsSortMostStars": "Most stars",
+  "@pluginsSortMostStars": {
+    "description": "A marketplace sort: the most-starred plugins first."
+  },
+  "pluginsSortRecentlyUpdated": "Recently updated",
+  "@pluginsSortRecentlyUpdated": {
+    "description": "A marketplace sort: the most recently updated plugins first."
+  },
+  "pluginsSortRecentlyReleased": "Recently released",
+  "@pluginsSortRecentlyReleased": {
+    "description": "A marketplace sort: the newest releases first."
+  },
+  "pluginsSortAlphabetical": "Alphabetical",
+  "@pluginsSortAlphabetical": {
+    "description": "A marketplace sort: by name."
+  },
+  "pluginsInstalledOnly": "Installed only",
+  "@pluginsInstalledOnly": {
+    "description": "The marketplace filter that hides plugins that are not installed."
+  },
+  "pluginsFetching": "Fetching…",
+  "@pluginsFetching": {
+    "description": "The marketplace's label while a fetch runs."
+  },
+  "pluginsReadme": "README",
+  "@pluginsReadme": {
+    "description": "The heading over a plugin's README."
+  },
+  "pluginsReadmeEmpty": "No README available for this plugin.",
+  "@pluginsReadmeEmpty": {
+    "description": "The fallback when a plugin's repository has no README."
+  },
+  "pluginsDonate": "Donate",
+  "@pluginsDonate": {
+    "description": "The link to a plugin author's funding page."
+  },
+  "pluginsBy": "by {author}",
+  "@pluginsBy": {
+    "description": "A plugin's author, as by Ada."
+  },
+  "pluginsUninstall": "Uninstall",
+  "@pluginsUninstall": {
+    "description": "The action that removes an installed plugin."
+  },
+  "pluginsEnableAction": "Enable",
+  "@pluginsEnableAction": {
+    "description": "The action that turns an installed plugin on."
+  },
+  "pluginsDisableAction": "Disable",
+  "@pluginsDisableAction": {
+    "description": "The action that turns an installed plugin off."
+  },
+  "pluginsInstalledVersion": "Installed v{version}",
+  "@pluginsInstalledVersion": {
+    "description": "The version installed beside the release a plugin offers."
+  },
+  "pluginsShowMore": "{count, plural, one {Show # more} other {Show # more}}",
+  "@pluginsShowMore": {
+    "description": "The marketplace's action that renders the next batch of plugins."
+  },
+  "pluginsLoadFromFolder": "Load from folder",
+  "@pluginsLoadFromFolder": {
+    "description": "The marketplace action that opens the developer folder loader."
+  },
+  "pluginsDetailDescription": "About this plugin, its README, and its access.",
+  "@pluginsDetailDescription": {
+    "description": "The description of one plugin's full page."
   },
   "pluginsEnabled": "Enabled",
   "@pluginsEnabled": {

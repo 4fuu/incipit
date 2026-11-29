@@ -57,10 +57,22 @@ type State struct {
 	// pluginApproval is the install or developer load waiting for the
 	// person to approve the capabilities it asks.
 	pluginApproval *PluginApproval
-	// pluginSelected is the installed plugin whose panel the page shows.
+	// pluginSelected is the listing whose full page the page shows.
 	pluginSelected string
-	// pluginAccess shows the selected plugin's access subpage.
-	pluginAccess bool
+	// pluginSubpage is the level open below the list or the detail.
+	pluginSubpage PluginSubpage
+	// pluginSort and pluginInstalledOnly order and narrow the unified
+	// list, and are kept between launches.
+	pluginSort          PluginSort
+	pluginInstalledOnly bool
+	// pluginReadme is the selected plugin's README, pluginReadmeFailed
+	// whether its fetch failed, and pluginReadmeKey the selection it
+	// belongs to; pluginReadmeRun makes a fetch for a selection since
+	// replaced stale.
+	pluginReadme       string
+	pluginReadmeFailed bool
+	pluginReadmeKey    string
+	pluginReadmeRun    uint64
 	// pluginDecls caches the installed versions whose services keep running
 	// while the window is hidden, so a panel does not rebuild them each
 	// frame.
@@ -85,6 +97,7 @@ func DefaultState() State {
 		Program:      prog,
 		pluginDecls:  newPluginDeclCache(),
 		pluginNotice: notice,
+		pluginSort:   PluginSortStars,
 	}
 }
 
@@ -130,8 +143,11 @@ func (s *State) Apply(change Change) (Outcome, error) {
 		return s.applyPolicy(change)
 	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
 		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
-		ChangePluginFetched, ChangePluginInstalled,
-		ChangePluginOpen, ChangePluginClose, ChangePluginAccessOpen, ChangePluginAccessClose:
+		ChangePluginFetched, ChangePluginInstalled, ChangePluginReadme,
+		ChangePluginOpen, ChangePluginClose, ChangePluginAccessOpen, ChangePluginAccessClose,
+		ChangePluginOptionsOpen, ChangePluginOptionsClose,
+		ChangePluginDeveloperOpen, ChangePluginDeveloperClose,
+		ChangePluginSort, ChangePluginInstalledOnly:
 		return s.applyPlugins(change)
 	default:
 		return Outcome{}, ErrInvalidChange
