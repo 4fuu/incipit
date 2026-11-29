@@ -53,6 +53,9 @@ type Installed struct {
 	// Granted are the capabilities the user approved at install; the
 	// service runtime enforces these, not the manifest's asks.
 	Granted Capabilities
+	// Origin is the publisher source this installation came from; an
+	// update must match it. Empty for a local developer load.
+	Origin string
 }
 
 // Entry is one plugin in a registry index.
@@ -68,6 +71,10 @@ type Entry struct {
 	// Source names where the entry came from: SourceRegistry for the
 	// curated index, SourceGitHub for topic discovery (unreviewed).
 	Source string `json:"source,omitempty"`
+	// Origin identifies the publisher source: the registry URL for a
+	// curated entry, the repository for a discovered one. An update is
+	// accepted only from the same origin.
+	Origin string `json:"origin,omitempty"`
 }
 
 // Entry sources, from most to least reviewed.
