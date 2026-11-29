@@ -25,6 +25,8 @@ type fakePluginHost struct {
 	entries     []plugins.Entry
 	discovered  []plugins.Entry
 	preview     plugins.Manifest
+	readme      string
+	readmeErr   error
 	previewErr  error
 	browseErr   error
 	discoverErr error
@@ -168,7 +170,10 @@ func (f *fakePluginHost) Browse(ctx context.Context) ([]plugins.Entry, error) {
 	return f.entries, nil
 }
 
-func (f *fakePluginHost) FetchREADME(context.Context, string) (string, error) { return "", nil }
+func (f *fakePluginHost) FetchREADME(context.Context, string) (string, error) {
+	f.calls = append(f.calls, "readme")
+	return f.readme, f.readmeErr
+}
 
 func (f *fakePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
 	f.calls = append(f.calls, "discover")
@@ -188,6 +193,27 @@ func pluginHostState(host *fakePluginHost) State {
 	state := DefaultState()
 	state.Plugins = host
 	return state
+}
+
+// installedListings are the listings of plugins on disk, in page order.
+func installedListings(data PluginsData) []PluginListing {
+	var out []PluginListing
+	for _, listing := range data.Listings {
+		if listing.Installed {
+			out = append(out, listing)
+		}
+	}
+	return out
+}
+
+// listingOf is the listing with id, whatever its publisher.
+func listingOf(data PluginsData, id string) (PluginListing, bool) {
+	for _, listing := range data.Listings {
+		if listing.Entry.ID == id {
+			return listing, true
+		}
+	}
+	return PluginListing{}, false
 }
 
 func TestPluginsMasterSwitchPersists(t *testing.T) {
@@ -219,59 +245,120 @@ func TestPluginsMasterSwitchPersists(t *testing.T) {
 	}
 }
 
-func TestPluginsInstalledEnableRemoveAndInstall(t *testing.T) {
-	host := &fakePluginHost{installed: []plugins.Installed{
-		{Manifest: plugins.Manifest{ID: "b", Name: "Beta", Version: "2.0.0", Author: "Bea"}, Verified: true},
-		{Manifest: plugins.Manifest{ID: "a", Name: "Alpha", Version: "1.0.0", Author: "Ada"}, Enabled: true},
-	}}
+// The page is one list: installed plugins and market entries together,
+// with the installed version beside the release offered.
+func TestPluginsUnifiedListingMergesInstalledAndMarket(t *testing.T) {
+	host := &fakePluginHost{
+		installed: []plugins.Installed{
+			{
+				Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.0.0", Author: "Ada"},
+				Enabled:  true, Verified: true, Origin: "https://plugins.example/index.json",
+			},
+			{Manifest: plugins.Manifest{ID: "local", Name: "Local", Version: "0.1.0"}, Verified: false},
+		},
+		entries: []plugins.Entry{
+			{
+				ID: "focus", Name: "Focus", Author: "Ada", Origin: "https://plugins.example/index.json",
+				Stars: 1200, UpdatedAt: "2026-11-20T10:00:00Z",
+				Versions: []plugins.Version{
+					{Version: "1.0.0", API: jsplugin.API},
+					{Version: "2.0.0", API: jsplugin.API},
+				},
+			},
+			{
+				ID: "canvas", Name: "Canvas", Author: "Nia", Origin: "https://plugins.example/index.json",
+				Stars: 40, UpdatedAt: "2026-11-01T10:00:00Z",
+				Versions: []plugins.Version{{Version: "0.3.0", API: jsplugin.API}},
+			},
+		},
+	}
 	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
 	data := state.Data().Plugins
-	if !data.Available || len(data.Installed) != 2 || data.Installed[0].Manifest.Name != "Alpha" {
-		t.Fatalf("installed = %#v", data.Installed)
+	if len(data.Listings) != 3 || data.Installed != 2 {
+		t.Fatalf("listings = %#v", data.Listings)
 	}
-	if !data.Installed[1].Verified || data.Installed[0].Verified {
-		t.Fatalf("badges = %#v", data.Installed)
+	focus, ok := listingOf(data, "focus")
+	if !ok || !focus.Installed || !focus.Update || focus.InstalledVersion != "1.0.0" ||
+		focus.Version.Version != "2.0.0" || focus.Entry.Stars != 1200 {
+		t.Fatalf("focus = %#v", focus)
 	}
-
-	if _, err := state.Apply(SetPluginEnabled("a", false)); err != nil {
-		t.Fatal(err)
+	canvas, ok := listingOf(data, "canvas")
+	if !ok || canvas.Installed || canvas.Update || canvas.Version.Version != "0.3.0" {
+		t.Fatalf("canvas = %#v", canvas)
 	}
-	if !slices.Contains(host.calls, "enabled:a") || host.installed[1].Enabled {
-		t.Fatalf("calls = %v, installed = %#v", host.calls, host.installed)
+	local, ok := listingOf(data, "local")
+	if !ok || !local.Installed || local.InstalledVersion != "0.1.0" || local.Version.Version != "" {
+		t.Fatalf("local = %#v", local)
 	}
-
-	if _, err := state.Apply(RemovePlugin("a")); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(host.calls, "remove:a") || len(state.Data().Plugins.Installed) != 1 {
-		t.Fatalf("calls = %v, installed = %#v", host.calls, state.Data().Plugins.Installed)
-	}
-
-	entry := plugins.Entry{ID: "c", Name: "Gamma", Author: "Gia"}
-	version := plugins.Version{Version: "3.0.0", API: jsplugin.API}
-	outcome, err := state.Apply(InstallPlugin(entry, version))
-	if err != nil || !outcome.PolicyChanged {
-		t.Fatalf("install = %#v, %v", outcome, err)
-	}
-	if !slices.Contains(host.calls, "install:c@3.0.0") {
-		t.Fatalf("calls = %v", host.calls)
-	}
-	installed := state.Data().Plugins.Installed
-	if len(installed) != 2 || !installed[1].Verified || installed[1].Manifest.Version != "3.0.0" {
-		t.Fatalf("installed = %#v", installed)
+	if len(installedListings(data)) != 2 {
+		t.Fatalf("installed listings = %#v", installedListings(data))
 	}
 }
 
-func TestPluginsBrowseChoosesLatestCompatibleRelease(t *testing.T) {
+// Search folds name, author and description, matching words as written or
+// as a subsequence, and installed-only hides the rest.
+func TestPluginsSearchSortAndInstalledOnly(t *testing.T) {
+	listings := []PluginListing{
+		{Entry: plugins.Entry{ID: "focus", Name: "Focus Mode", Author: "Ada", Description: "Dims everything but the paragraph.", Stars: 5, UpdatedAt: "2026-11-20T10:00:00Z"}, Version: plugins.Version{Version: "1.5.0"}, Installed: true, InstalledVersion: "1.0.0"},
+		{Entry: plugins.Entry{ID: "canvas", Name: "Canvas Bridge", Author: "Nia", Description: "Draws a canvas beside the page.", Stars: 50, UpdatedAt: "2026-11-10T10:00:00Z"}, Version: plugins.Version{Version: "2.0.0"}},
+		{Entry: plugins.Entry{ID: "outline", Name: "Outline", Author: "Lin", Description: "A sidebar outline.", Stars: 500, UpdatedAt: "2026-11-01T10:00:00Z"}, Version: plugins.Version{Version: "0.2.0"}},
+	}
+	got := FilterPluginListings(listings, "ada", false)
+	if len(got) != 1 || got[0].Entry.ID != "focus" {
+		t.Fatalf("author search = %#v", got)
+	}
+	got = FilterPluginListings(listings, "dms", false)
+	if len(got) != 1 || got[0].Entry.ID != "focus" {
+		t.Fatalf("fuzzy search = %#v", got)
+	}
+	got = FilterPluginListings(listings, "canvas nia", false)
+	if len(got) != 1 || got[0].Entry.ID != "canvas" {
+		t.Fatalf("two-word search = %#v", got)
+	}
+	if got := FilterPluginListings(listings, "", true); len(got) != 1 || got[0].Entry.ID != "focus" {
+		t.Fatalf("installed only = %#v", got)
+	}
+	if got := FilterPluginListings(listings, "nothing", false); len(got) != 0 {
+		t.Fatalf("empty search = %#v", got)
+	}
+
+	sortPluginListings(listings, PluginSortStars)
+	if listings[0].Entry.ID != "outline" || listings[2].Entry.ID != "focus" {
+		t.Fatalf("stars order = %#v", listings)
+	}
+	sortPluginListings(listings, PluginSortUpdated)
+	if listings[0].Entry.ID != "focus" || listings[2].Entry.ID != "outline" {
+		t.Fatalf("updated order = %#v", listings)
+	}
+	sortPluginListings(listings, PluginSortReleased)
+	if listings[0].Entry.ID != "canvas" || listings[2].Entry.ID != "outline" {
+		t.Fatalf("released order = %#v", listings)
+	}
+	sortPluginListings(listings, PluginSortName)
+	if listings[0].Entry.ID != "canvas" || listings[2].Entry.ID != "outline" {
+		t.Fatalf("name order = %#v", listings)
+	}
+}
+
+// A release is offered only when its API matches and its MinApp is met.
+func TestPluginsBrowseChoosesCompatibleRelease(t *testing.T) {
+	previous := currentAppVersion
+	currentAppVersion = func() string { return "1.5.0" }
+	t.Cleanup(func() { currentAppVersion = previous })
+
 	host := &fakePluginHost{
 		installed: []plugins.Installed{{Manifest: plugins.Manifest{ID: "alpha", Name: "Alpha", Version: "1.0.0"}}},
 		entries: []plugins.Entry{
 			{
-				ID: "alpha", Name: "Alpha", Author: "Ada",
+				ID: "alpha", Name: "Alpha",
 				Versions: []plugins.Version{
 					{Version: "1.0.0", API: jsplugin.API},
 					{Version: "2.0.0", API: jsplugin.API, Yanked: true},
-					{Version: "1.5.0", API: jsplugin.API},
+					{Version: "1.5.0", API: jsplugin.API, MinApp: "1.5.0"},
+					{Version: "1.6.0", API: jsplugin.API, MinApp: "2.0.0"},
 					{Version: "3.0.0", API: jsplugin.API + 1},
 				},
 			},
@@ -286,26 +373,36 @@ func TestPluginsBrowseChoosesLatestCompatibleRelease(t *testing.T) {
 					{Version: "0.9.0", API: jsplugin.API, Yanked: true},
 				},
 			},
+			{
+				ID: "future", Name: "Future",
+				Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API, MinApp: "9.0.0"}},
+			},
 		},
 	}
 	state := pluginHostState(host)
-	if data := state.Data().Plugins; data.Browsed || len(data.Browse) != 0 {
-		t.Fatalf("page browsed before a fetch: %#v", data)
+	if data := state.Data().Plugins; data.Browsed || len(data.Listings) != 1 {
+		t.Fatalf("page before a fetch = %#v", data)
 	}
 	if _, err := state.Apply(BrowsePlugins()); err != nil {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if !data.Browsed || len(data.Browse) != 2 {
+	if !data.Browsed || len(data.Listings) != 2 {
 		t.Fatalf("browse = %#v", data)
 	}
-	if data.Browse[0].Entry.ID != "alpha" || data.Browse[0].Version.Version != "1.5.0" ||
-		!data.Browse[0].Installed || data.Browse[0].Version.Yanked {
-		t.Fatalf("alpha = %#v", data.Browse[0])
+	alpha, _ := listingOf(data, "alpha")
+	if alpha.Version.Version != "1.5.0" || !alpha.Installed || !alpha.Update || alpha.Version.Yanked {
+		t.Fatalf("alpha = %#v", alpha)
 	}
-	if data.Browse[1].Entry.ID != "gamma" || !data.Browse[1].Version.Yanked ||
-		data.Browse[1].Version.Version != "1.0.0" {
-		t.Fatalf("gamma = %#v", data.Browse[1])
+	gamma, _ := listingOf(data, "gamma")
+	if !gamma.Version.Yanked || gamma.Version.Version != "1.0.0" {
+		t.Fatalf("gamma = %#v", gamma)
+	}
+	if _, ok := listingOf(data, "beta"); ok {
+		t.Fatal("a release for another API was offered")
+	}
+	if _, ok := listingOf(data, "future"); ok {
+		t.Fatal("a release needing a newer app was offered")
 	}
 }
 
@@ -316,7 +413,7 @@ func TestPluginsBrowseEmptyAndFailuresBecomeNotices(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if !data.Browsed || len(data.Browse) != 0 || data.Notice != nil {
+	if !data.Browsed || len(data.Listings) != 0 || data.Notice != nil {
 		t.Fatalf("empty browse = %#v", data)
 	}
 
@@ -366,6 +463,49 @@ func TestPluginsBrowseEmptyAndFailuresBecomeNotices(t *testing.T) {
 	}
 }
 
+func TestPluginsEnableRemoveAndInstall(t *testing.T) {
+	host := &fakePluginHost{installed: []plugins.Installed{
+		{Manifest: plugins.Manifest{ID: "b", Name: "Beta", Version: "2.0.0", Author: "Bea"}, Verified: true},
+		{Manifest: plugins.Manifest{ID: "a", Name: "Alpha", Version: "1.0.0", Author: "Ada"}, Enabled: true},
+	}}
+	state := pluginHostState(host)
+	data := state.Data().Plugins
+	if !data.Available || data.Installed != 2 || len(data.Listings) != 2 || data.Listings[0].Entry.ID != "a" {
+		t.Fatalf("listings = %#v", data.Listings)
+	}
+	if !data.Listings[1].Installed {
+		t.Fatalf("badges = %#v", data.Listings)
+	}
+
+	if _, err := state.Apply(SetPluginEnabled("a", false)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(host.calls, "enabled:a") || host.installed[1].Enabled {
+		t.Fatalf("calls = %v, installed = %#v", host.calls, host.installed)
+	}
+
+	if _, err := state.Apply(RemovePlugin("a")); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(host.calls, "remove:a") || state.Data().Plugins.Installed != 1 {
+		t.Fatalf("calls = %v, installed = %#v", host.calls, state.Data().Plugins.Listings)
+	}
+
+	entry := plugins.Entry{ID: "c", Name: "Gamma", Author: "Gia"}
+	version := plugins.Version{Version: "3.0.0", API: jsplugin.API}
+	outcome, err := state.Apply(InstallPlugin(entry, version))
+	if err != nil || !outcome.PolicyChanged {
+		t.Fatalf("install = %#v, %v", outcome, err)
+	}
+	if !slices.Contains(host.calls, "install:c@3.0.0") {
+		t.Fatalf("calls = %v", host.calls)
+	}
+	installed := installedListings(state.Data().Plugins)
+	if len(installed) != 2 || !installed[1].Installed || installed[1].InstalledVersion != "3.0.0" {
+		t.Fatalf("installed = %#v", installed)
+	}
+}
+
 func TestPluginsDeveloperLoad(t *testing.T) {
 	host := &fakePluginHost{}
 	state := pluginHostState(host)
@@ -375,8 +515,8 @@ func TestPluginsDeveloperLoad(t *testing.T) {
 	if !slices.Contains(host.calls, "load:/tmp/plugin") {
 		t.Fatalf("calls = %v", host.calls)
 	}
-	installed := state.Data().Plugins.Installed
-	if len(installed) != 1 || installed[0].Manifest.ID != "loaded" || installed[0].Verified {
+	installed := installedListings(state.Data().Plugins)
+	if len(installed) != 1 || installed[0].Entry.ID != "loaded" || installed[0].Version.Version != "" {
 		t.Fatalf("installed = %#v", installed)
 	}
 	if _, err := state.Apply(LoadPluginDir("   ")); !errors.Is(err, ErrInvalidChange) {
@@ -576,45 +716,185 @@ func TestPluginsHostSurvivesDecode(t *testing.T) {
 	}
 }
 
-func TestPluginsBrowseMarksNewerInstalledRelease(t *testing.T) {
+// The marketplace's order and installed-only filter are kept between
+// launches.
+func TestPluginsSortAndInstalledOnlyPersist(t *testing.T) {
+	state := pluginHostState(&fakePluginHost{})
+	if _, err := state.Apply(SetPluginSort(PluginSortName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Apply(SetPluginInstalledOnly(true)); err != nil {
+		t.Fatal(err)
+	}
+	data, err := state.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored State
+	if err := restored.Decode(data); err != nil {
+		t.Fatal(err)
+	}
+	restored.Plugins = &fakePluginHost{}
+	if restored.pluginSort != PluginSortName || !restored.pluginInstalledOnly {
+		t.Fatalf("restored sort = %v, installed only = %v", restored.pluginSort, restored.pluginInstalledOnly)
+	}
+	if data := restored.Data().Plugins; data.Sort != PluginSortName || !data.InstalledOnly {
+		t.Fatalf("page sort = %#v", data)
+	}
+}
+
+// The detail page is built from the listing and the installed copy: its
+// stars, links, README, both versions, grant and options.
+func TestPluginsDetailData(t *testing.T) {
+	before := manifest.Plugins
+	manifest.Plugins = []*policy.Policy{focusTestPolicy()}
+	t.Cleanup(func() { manifest.Plugins = before })
+
 	host := &fakePluginHost{
-		installed: []plugins.Installed{
-			{Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.5.0"}},
-			{Manifest: plugins.Manifest{ID: "same", Name: "Same", Version: "2.0.0"}},
-		},
-		entries: []plugins.Entry{
-			{
-				ID: "focus", Name: "Focus",
-				Versions: []plugins.Version{
-					{Version: "1.5.0", API: jsplugin.API},
-					{Version: "1.6.0", API: jsplugin.API},
-					{Version: "2.0.0", API: jsplugin.API, Yanked: true},
-					{Version: "3.0.0", API: jsplugin.API + 1},
-				},
+		readme: "# Focus\n\nDims everything but the paragraph.",
+		installed: []plugins.Installed{{
+			Manifest: plugins.Manifest{
+				ID: "focus", Name: "Focus Mode", Version: "1.0.0", Author: "Ada",
+				License: "MIT", Homepage: "https://example.com/focus",
+				Description: "Dims everything but the paragraph being written.",
+				AuthorURL:   "https://ada.example", FundingURL: "https://fund.example/ada",
 			},
-			{
-				ID: "same", Name: "Same",
-				Versions: []plugins.Version{{Version: "2.0.0", API: jsplugin.API}},
+			Enabled:  true,
+			Verified: true,
+			Origin:   "https://plugins.example/index.json",
+			Granted:  plugins.Capabilities{Network: []string{"api.example.com"}, Storage: true},
+		}},
+		entries: []plugins.Entry{{
+			ID: "focus", Name: "Focus Mode", Author: "Ada", Origin: "https://plugins.example/index.json",
+			Repo: "https://github.com/ada/focus", Stars: 1200, UpdatedAt: "2026-11-20T10:00:00Z",
+			AuthorURL: "https://ada.example", FundingURL: "https://fund.example/ada",
+			Versions: []plugins.Version{
+				{Version: "1.0.0", API: jsplugin.API},
+				{Version: "1.5.0", API: jsplugin.API},
 			},
-		},
+		}},
 	}
 	state := pluginHostState(host)
-	if data := state.Data().Plugins; data.Browsed || len(data.Browse) != 0 {
-		t.Fatalf("browse before a fetch = %#v", data)
-	}
 	if _, err := state.Apply(BrowsePlugins()); err != nil {
 		t.Fatal(err)
 	}
-	browse := state.Data().Plugins.Browse
-	if len(browse) != 2 {
-		t.Fatalf("browse = %#v", browse)
+	listing, ok := listingOf(state.Data().Plugins, "focus")
+	if !ok {
+		t.Fatal("no focus listing")
 	}
-	focus, same := browse[0], browse[1]
-	if focus.Entry.ID != "focus" || !focus.Installed || !focus.Update || focus.Version.Version != "1.6.0" {
-		t.Fatalf("focus = %#v", focus)
+	if outcome, err := state.Apply(OpenPlugin(listing.Key())); err != nil || !outcome.Applied {
+		t.Fatalf("open = %#v, %v", outcome, err)
 	}
-	if same.Entry.ID != "same" || !same.Installed || same.Update {
-		t.Fatalf("same = %#v", same)
+	detail := state.Data().Plugins.Detail
+	if detail == nil {
+		t.Fatal("no detail")
+	}
+	if detail.Entry.ID != "focus" || detail.Entry.Name != "Focus Mode" || detail.Entry.Stars != 1200 ||
+		detail.Entry.UpdatedAt == "" || detail.Entry.AuthorURL != "https://ada.example" ||
+		detail.Entry.FundingURL != "https://fund.example/ada" || detail.Entry.Repo == "" {
+		t.Fatalf("detail entry = %#v", detail.Entry)
+	}
+	if detail.Release.Version != "1.5.0" || detail.InstalledVersion != "1.0.0" || !detail.Update ||
+		!detail.Installed || !detail.Enabled || !detail.Verified {
+		t.Fatalf("detail versions = %#v", detail)
+	}
+	if detail.Homepage != "https://example.com/focus" || detail.Entry.License != "MIT" {
+		t.Fatalf("detail manifest = %#v", detail)
+	}
+	if detail.README == "" || detail.ReadmeFailed {
+		t.Fatalf("README = %q, failed %v", detail.README, detail.ReadmeFailed)
+	}
+	if !slices.Contains(host.calls, "readme") {
+		t.Fatalf("README was not fetched: %v", host.calls)
+	}
+	if len(detail.Options) != 1 || detail.Options[0].Key != "js.focus.mode" || detail.Showcase == nil {
+		t.Fatalf("options = %#v", detail.Options)
+	}
+	if len(detail.Granted.Network) != 1 || !detail.Granted.Storage {
+		t.Fatalf("grant = %#v", detail.Granted)
+	}
+
+	if outcome, err := state.Apply(OpenPluginAccess()); err != nil || !outcome.Applied {
+		t.Fatalf("access = %#v, %v", outcome, err)
+	}
+	if state.Data().Plugins.Subpage != PluginSubpageAccess {
+		t.Fatalf("subpage = %v", state.Data().Plugins.Subpage)
+	}
+	if outcome, err := state.Apply(ClosePluginAccess()); err != nil || !outcome.Applied {
+		t.Fatalf("close access = %#v, %v", outcome, err)
+	}
+	if state.Data().Plugins.Subpage != PluginSubpageNone {
+		t.Fatalf("subpage = %v", state.Data().Plugins.Subpage)
+	}
+	if outcome, err := state.Apply(OpenPluginOptions()); err != nil || !outcome.Applied {
+		t.Fatalf("options = %#v, %v", outcome, err)
+	}
+	if state.Data().Plugins.Subpage != PluginSubpageOptions {
+		t.Fatalf("subpage = %v", state.Data().Plugins.Subpage)
+	}
+	if outcome, err := state.Apply(ClosePluginOptions()); err != nil || !outcome.Applied {
+		t.Fatalf("close options = %#v, %v", outcome, err)
+	}
+	if _, err := state.Apply(ClosePlugin()); err != nil {
+		t.Fatal(err)
+	}
+	if state.Data().Plugins.Detail != nil {
+		t.Fatal("the detail survives the close")
+	}
+	if _, err := state.Apply(OpenPluginDeveloper()); err != nil {
+		t.Fatal(err)
+	}
+	if state.Data().Plugins.Subpage != PluginSubpageDeveloper {
+		t.Fatalf("developer subpage = %v", state.Data().Plugins.Subpage)
+	}
+	if _, err := state.Apply(ClosePluginDeveloper()); err != nil {
+		t.Fatal(err)
+	}
+	if state.Data().Plugins.Subpage != PluginSubpageNone {
+		t.Fatalf("developer subpage = %v", state.Data().Plugins.Subpage)
+	}
+}
+
+// A README fetched off the UI thread lands on the detail page only while
+// that plugin is open.
+func TestPluginsReadmeFetchDelivers(t *testing.T) {
+	host := &fakePluginHost{
+		readme: "hello",
+		entries: []plugins.Entry{{
+			ID: "focus", Name: "Focus", Repo: "https://github.com/ada/focus",
+			Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
+		}},
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	delivered := make(chan Change, 1)
+	state.Deliver = func(change Change) { delivered <- change }
+	listing, _ := listingOf(state.Data().Plugins, "focus")
+	if _, err := state.Apply(OpenPlugin(listing.Key())); err != nil {
+		t.Fatal(err)
+	}
+	var result Change
+	select {
+	case result = <-delivered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the README fetch never reported back")
+	}
+	if result.Kind != ChangePluginReadme || result.PluginReadme == nil || result.PluginReadme.Text != "hello" {
+		t.Fatalf("result = %#v", result)
+	}
+	if _, err := state.Apply(result); err != nil {
+		t.Fatal(err)
+	}
+	if detail := state.Data().Plugins.Detail; detail == nil || detail.README != "hello" {
+		t.Fatalf("detail = %#v", detail)
+	}
+	if _, err := state.Apply(ClosePlugin()); err != nil {
+		t.Fatal(err)
+	}
+	if outcome, err := state.Apply(result); err != nil || outcome.Applied {
+		t.Fatalf("a stale README = %#v, %v", outcome, err)
 	}
 }
 
@@ -640,21 +920,19 @@ func TestPluginsBrowseDiscoversCommunityEntries(t *testing.T) {
 		t.Fatalf("calls = %v", host.calls)
 	}
 	data := state.Data().Plugins
-	if len(data.Browse) != 1 || len(data.Discovered) != 1 {
-		t.Fatalf("browse = %#v, discovered = %#v", data.Browse, data.Discovered)
+	if len(data.Listings) != 2 {
+		t.Fatalf("listings = %#v", data.Listings)
 	}
-	if data.Browse[0].Entry.Source != plugins.SourceRegistry {
-		t.Fatalf("curated source = %q", data.Browse[0].Entry.Source)
+	focus, _ := listingOf(data, "focus")
+	if focus.Entry.Source != plugins.SourceRegistry {
+		t.Fatalf("curated source = %q", focus.Entry.Source)
 	}
-	if data.Discovered[0].Entry.Source != plugins.SourceGitHub {
-		t.Fatalf("discovered source = %q", data.Discovered[0].Entry.Source)
-	}
-	if data.Discovered[0].Entry.Repo != "https://github.com/ada/canvas" {
-		t.Fatalf("discovered repo = %q", data.Discovered[0].Entry.Repo)
+	canvas, _ := listingOf(data, "canvas")
+	if canvas.Entry.Source != plugins.SourceGitHub || canvas.Entry.Repo != "https://github.com/ada/canvas" {
+		t.Fatalf("discovered = %#v", canvas)
 	}
 
-	listing := data.Discovered[0]
-	outcome, err := state.Apply(InstallPlugin(listing.Entry, listing.Version))
+	outcome, err := state.Apply(InstallPlugin(canvas.Entry, canvas.Version))
 	if err != nil || !outcome.Applied || outcome.PolicyChanged {
 		t.Fatalf("install = %#v, %v", outcome, err)
 	}
@@ -673,8 +951,8 @@ func TestPluginsBrowseDiscoversCommunityEntries(t *testing.T) {
 		host.installs[0].Source != plugins.SourceGitHub {
 		t.Fatalf("installs = %#v", host.installs)
 	}
-	if installed := state.Data().Plugins.Installed; len(installed) != 1 ||
-		installed[0].Manifest.ID != "canvas" {
+	if installed := installedListings(state.Data().Plugins); len(installed) != 1 ||
+		installed[0].Entry.ID != "canvas" {
 		t.Fatalf("installed = %#v", installed)
 	}
 }
@@ -692,8 +970,8 @@ func TestPluginsDiscoverFailureKeepsCuratedBrowse(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if len(data.Browse) != 1 || len(data.Discovered) != 0 {
-		t.Fatalf("browse = %#v, discovered = %#v", data.Browse, data.Discovered)
+	if len(data.Listings) != 1 || data.Listings[0].Entry.ID != "focus" {
+		t.Fatalf("listings = %#v", data.Listings)
 	}
 	if data.Notice != nil {
 		t.Fatalf("a discovery failure replaced the page notice: %#v", data.Notice)
@@ -719,8 +997,8 @@ func TestPluginsBrowseFailureStillDiscovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if len(data.Browse) != 0 || len(data.Discovered) != 1 {
-		t.Fatalf("browse = %#v, discovered = %#v", data.Browse, data.Discovered)
+	if len(data.Listings) != 1 || data.Listings[0].Entry.ID != "canvas" {
+		t.Fatalf("listings = %#v", data.Listings)
 	}
 	if data.Notice == nil || data.Notice.Kind != PluginNoticeBrowse {
 		t.Fatalf("notice = %#v", data.Notice)
@@ -774,7 +1052,7 @@ func TestPluginsUpdateNamesOnlyNewAsks(t *testing.T) {
 	if _, err := state.Apply(BrowsePlugins()); err != nil {
 		t.Fatal(err)
 	}
-	listing := state.Data().Plugins.Browse[0]
+	listing, _ := listingOf(state.Data().Plugins, "net")
 	if !listing.Update {
 		t.Fatalf("listing = %#v", listing)
 	}
@@ -847,7 +1125,7 @@ func TestPluginsUpdateWithoutNewAsksInstallsDirectly(t *testing.T) {
 	}
 }
 
-func TestPluginsPanelOpensClosesAndRemoves(t *testing.T) {
+func TestPluginsDetailOpensClosesAndRemoves(t *testing.T) {
 	host := &fakePluginHost{installed: []plugins.Installed{{
 		Manifest: plugins.Manifest{
 			ID: "focus", Name: "Focus Mode", Version: "1.2.0", Author: "Ada",
@@ -859,17 +1137,21 @@ func TestPluginsPanelOpensClosesAndRemoves(t *testing.T) {
 		Granted:  plugins.Capabilities{Network: []string{"api.example.com"}, Storage: true},
 	}}}
 	state := pluginHostState(host)
-	outcome, err := state.Apply(OpenPlugin("focus"))
+	listing, ok := listingOf(state.Data().Plugins, "focus")
+	if !ok {
+		t.Fatal("no focus listing")
+	}
+	outcome, err := state.Apply(OpenPlugin(listing.Key()))
 	if err != nil || !outcome.Applied {
 		t.Fatalf("open = %#v, %v", outcome, err)
 	}
 	detail := state.Data().Plugins.Detail
 	if detail == nil {
-		t.Fatal("no panel opened")
+		t.Fatal("no detail opened")
 	}
-	if detail.ID != "focus" || detail.Name != "Focus Mode" || detail.Version != "1.2.0" ||
-		detail.Author != "Ada" || detail.License != "MIT" ||
-		detail.Homepage != "https://example.com/focus" || detail.Description == "" ||
+	if detail.Entry.ID != "focus" || detail.Entry.Name != "Focus Mode" || detail.InstalledVersion != "1.2.0" ||
+		detail.Entry.Author != "Ada" || detail.Entry.License != "MIT" ||
+		detail.Homepage != "https://example.com/focus" || detail.Entry.Description == "" ||
 		!detail.Enabled || !slices.Equal(detail.Granted.Network, []string{"api.example.com"}) ||
 		!detail.Granted.Storage {
 		t.Fatalf("detail = %#v", detail)
@@ -878,30 +1160,30 @@ func TestPluginsPanelOpensClosesAndRemoves(t *testing.T) {
 		t.Fatalf("options without a policy = %#v", detail.Options)
 	}
 
-	if _, err := state.Apply(OpenPlugin("missing")); err != nil {
+	if _, err := state.Apply(OpenPlugin("missing\x00plugin")); err != nil {
 		t.Fatal(err)
 	}
 	if state.Data().Plugins.Detail == nil {
-		t.Fatal("opening an unknown plugin closed the panel")
+		t.Fatal("opening an unknown plugin closed the detail")
 	}
 	if _, err := state.Apply(ClosePlugin()); err != nil {
 		t.Fatal(err)
 	}
 	if state.Data().Plugins.Detail != nil {
-		t.Fatal("the panel survives the close")
+		t.Fatal("the detail survives the close")
 	}
 	if _, err := state.Apply(OpenPlugin("")); !errors.Is(err, ErrInvalidChange) {
 		t.Fatalf("empty open = %v", err)
 	}
 
-	if _, err := state.Apply(OpenPlugin("focus")); err != nil {
+	if _, err := state.Apply(OpenPlugin(listing.Key())); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := state.Apply(RemovePlugin("focus")); err != nil {
 		t.Fatal(err)
 	}
 	if state.Data().Plugins.Detail != nil {
-		t.Fatal("the panel survives the plugin's removal")
+		t.Fatal("the detail survives the plugin's removal")
 	}
 }
 
@@ -913,7 +1195,7 @@ func focusTestPolicy() *policy.Policy {
 	}, policy.Label("Focus"), policy.Description("Focus mode"))
 }
 
-func TestPluginsPanelOptionsRouteToSetOption(t *testing.T) {
+func TestPluginsDetailOptionsRouteToSetOption(t *testing.T) {
 	before := manifest.Plugins
 	manifest.Plugins = []*policy.Policy{focusTestPolicy()}
 	t.Cleanup(func() { manifest.Plugins = before })
@@ -923,7 +1205,8 @@ func TestPluginsPanelOptionsRouteToSetOption(t *testing.T) {
 		Enabled:  true,
 	}}}
 	state := pluginHostState(host)
-	if _, err := state.Apply(OpenPlugin("focus")); err != nil {
+	listing, _ := listingOf(state.Data().Plugins, "focus")
+	if _, err := state.Apply(OpenPlugin(listing.Key())); err != nil {
 		t.Fatal(err)
 	}
 	detail := state.Data().Plugins.Detail
@@ -946,11 +1229,11 @@ func TestPluginsPanelOptionsRouteToSetOption(t *testing.T) {
 	}
 	option = state.Data().Plugins.Detail.Options[0]
 	if option.Value != false {
-		t.Fatalf("panel option = %#v", option)
+		t.Fatalf("detail option = %#v", option)
 	}
 }
 
-func TestPluginsPanelDisclosesBackgroundServiceAndCachesIt(t *testing.T) {
+func TestPluginsDetailDisclosesBackgroundServiceAndCachesIt(t *testing.T) {
 	dir := t.TempDir()
 	source := `export function build(host) {
   host.service({ handler: "sync", everyMs: 1000, whileHidden: true });
@@ -966,7 +1249,8 @@ export async function sync() {}`
 		Dir: dir,
 	}}}
 	state := pluginHostState(host)
-	if _, err := state.Apply(OpenPlugin("sync")); err != nil {
+	listing, _ := listingOf(state.Data().Plugins, "sync")
+	if _, err := state.Apply(OpenPlugin(listing.Key())); err != nil {
 		t.Fatal(err)
 	}
 	if detail := state.Data().Plugins.Detail; detail == nil || !detail.RunsWhileHidden {
@@ -981,7 +1265,7 @@ export async function sync() {}`
 		t.Fatal(err)
 	}
 	if detail := state.Data().Plugins.Detail; detail == nil || !detail.RunsWhileHidden {
-		t.Fatalf("the panel rebuilt the service declarations: %#v", detail)
+		t.Fatalf("the detail rebuilt the service declarations: %#v", detail)
 	}
 	host.installed[0].Manifest.Version = "1.1.0"
 	if detail := state.Data().Plugins.Detail; detail == nil || detail.RunsWhileHidden {
@@ -1025,11 +1309,11 @@ func TestPluginsListingsKeyByOriginAndID(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if len(data.Browse) != 2 {
-		t.Fatalf("browse = %#v", data.Browse)
+	if len(data.Listings) != 3 {
+		t.Fatalf("listings = %#v", data.Listings)
 	}
-	byOrigin := make(map[string]PluginListing, len(data.Browse))
-	for _, listing := range data.Browse {
+	byOrigin := make(map[string]PluginListing, len(data.Listings))
+	for _, listing := range data.Listings {
 		byOrigin[listing.Entry.Origin] = listing
 	}
 	installed, ok := byOrigin[curated]
@@ -1040,10 +1324,7 @@ func TestPluginsListingsKeyByOriginAndID(t *testing.T) {
 	if !ok || sameID.Entry.ID != "focus" || sameID.Installed || sameID.Update {
 		t.Fatalf("another registry's same-id listing = %#v", sameID)
 	}
-	if len(data.Discovered) != 1 {
-		t.Fatalf("discovered = %#v", data.Discovered)
-	}
-	if sameID := data.Discovered[0]; sameID.Entry.ID != "focus" || sameID.Installed || sameID.Update {
+	if sameID := byOrigin[repo]; sameID.Entry.ID != "focus" || sameID.Installed || sameID.Update {
 		t.Fatalf("a discovered repository's same-id listing = %#v", sameID)
 	}
 }
@@ -1137,7 +1418,7 @@ func TestPluginsBrowseReturnsBeforeTheNetworkDoes(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the fetch never reached the host")
 	}
-	if data := state.Data().Plugins; !data.Loading || data.Browsed || len(data.Browse) != 0 {
+	if data := state.Data().Plugins; !data.Loading || data.Browsed || len(data.Listings) != 0 {
 		t.Fatalf("the page while the fetch runs = %#v", data)
 	}
 	if outcome, err := state.Apply(BrowsePlugins()); err != nil || outcome.Applied {
@@ -1161,7 +1442,7 @@ func TestPluginsBrowseReturnsBeforeTheNetworkDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if data.Loading || !data.Browsed || len(data.Browse) != 1 || data.Browse[0].Entry.ID != "focus" {
+	if data.Loading || !data.Browsed || len(data.Listings) != 1 || data.Listings[0].Entry.ID != "focus" {
 		t.Fatalf("the page after the fetch = %#v", data)
 	}
 }
@@ -1204,7 +1485,7 @@ func TestPluginsCancelDropsTheFetchInFlight(t *testing.T) {
 	if outcome, err := state.Apply(result); err != nil || outcome.Applied {
 		t.Fatalf("a cancelled fetch's result = %#v, %v", outcome, err)
 	}
-	if data := state.Data().Plugins; data.Browsed || len(data.Browse) != 0 || data.Notice != nil {
+	if data := state.Data().Plugins; data.Browsed || len(data.Listings) != 0 || data.Notice != nil {
 		t.Fatalf("a cancelled fetch reached the page: %#v", data)
 	}
 }
@@ -1231,7 +1512,7 @@ func TestPluginsInstallReturnsBeforeTheDownloadDoes(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the install never reached the host")
 	}
-	if data := state.Data().Plugins; !data.Loading || len(data.Installed) != 0 {
+	if data := state.Data().Plugins; !data.Loading || data.Installed != 0 {
 		t.Fatalf("the page while the install runs = %#v", data)
 	}
 
@@ -1249,7 +1530,7 @@ func TestPluginsInstallReturnsBeforeTheDownloadDoes(t *testing.T) {
 		t.Fatalf("the finished install = %#v, %v", outcome, err)
 	}
 	data := state.Data().Plugins
-	if data.Loading || len(data.Installed) != 1 || data.Installed[0].Manifest.ID != "focus" {
+	if data.Loading || data.Installed != 1 || data.Listings[0].Entry.ID != "focus" {
 		t.Fatalf("the page after the install = %#v", data)
 	}
 }

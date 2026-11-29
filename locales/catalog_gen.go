@@ -809,35 +809,35 @@ func (msgs Messages) CategoryPluginsDescription() string {
 	return Catalog.Format(msgs.locale, "categoryPluginsDescription", nil)
 }
 
-// PluginsKeywords says "Plugins Extensions Add-ons Install Remove Enable Browse Sources Developer Folder"
+// PluginsKeywords says "Plugins Extensions Add-ons Install Remove Enable Browse Marketplace Stars Sort Installed Sources Developer Folder"
 // in the language the app shows.
 func PluginsKeywords() string { return In(i18n.Locale()).PluginsKeywords() }
 
-// PluginsKeywords says "Plugins Extensions Add-ons Install Remove Enable Browse Sources Developer Folder"
+// PluginsKeywords says "Plugins Extensions Add-ons Install Remove Enable Browse Marketplace Stars Sort Installed Sources Developer Folder"
 // in the language of msgs.
 func (msgs Messages) PluginsKeywords() string {
 	return Catalog.Format(msgs.locale, "pluginsKeywords", nil)
 }
 
-// PluginsSection says "Plugin support"
+// PluginsSection says "Plugin marketplace"
 // in the language the app shows.
 //
-// The Plugins section: the master switch for the plugin host.
+// The Plugins section: the unified marketplace and installed plugins.
 func PluginsSection() string { return In(i18n.Locale()).PluginsSection() }
 
-// PluginsSection says "Plugin support"
+// PluginsSection says "Plugin marketplace"
 // in the language of msgs.
 //
-// The Plugins section: the master switch for the plugin host.
+// The Plugins section: the unified marketplace and installed plugins.
 func (msgs Messages) PluginsSection() string {
 	return Catalog.Format(msgs.locale, "pluginsSection", nil)
 }
 
-// PluginsSectionDescription says "Plugins add editing behavior to Incipit."
+// PluginsSectionDescription says "Browse the marketplace and manage installed plugins."
 // in the language the app shows.
 func PluginsSectionDescription() string { return In(i18n.Locale()).PluginsSectionDescription() }
 
-// PluginsSectionDescription says "Plugins add editing behavior to Incipit."
+// PluginsSectionDescription says "Browse the marketplace and manage installed plugins."
 // in the language of msgs.
 func (msgs Messages) PluginsSectionDescription() string {
 	return Catalog.Format(msgs.locale, "pluginsSectionDescription", nil)
@@ -955,6 +955,360 @@ func PluginsPanelDescription() string { return In(i18n.Locale()).PluginsPanelDes
 // The description of one plugin's panel.
 func (msgs Messages) PluginsPanelDescription() string {
 	return Catalog.Format(msgs.locale, "pluginsPanelDescription", nil)
+}
+
+// PluginsSearchPlaceholder says "Search plugins"
+// in the language the app shows.
+//
+// The marketplace search field's placeholder.
+func PluginsSearchPlaceholder() string { return In(i18n.Locale()).PluginsSearchPlaceholder() }
+
+// PluginsSearchPlaceholder says "Search plugins"
+// in the language of msgs.
+//
+// The marketplace search field's placeholder.
+func (msgs Messages) PluginsSearchPlaceholder() string {
+	return Catalog.Format(msgs.locale, "pluginsSearchPlaceholder", nil)
+}
+
+// PluginsResultCount says "{count, plural, one {# plugin} other {# plugins}}"
+// in the language the app shows.
+//
+// How many plugins the marketplace search and filter show.
+func PluginsResultCount(count int) string { return In(i18n.Locale()).PluginsResultCount(count) }
+
+// PluginsResultCount says "{count, plural, one {# plugin} other {# plugins}}"
+// in the language of msgs.
+//
+// How many plugins the marketplace search and filter show.
+func (msgs Messages) PluginsResultCount(count int) string {
+	return Catalog.Format(msgs.locale, "pluginsResultCount", map[string]any{"count": count})
+}
+
+// PluginsEmptyTitle says "No plugins match"
+// in the language the app shows.
+//
+// The marketplace's empty state when search or the installed filter hides
+// every plugin.
+func PluginsEmptyTitle() string { return In(i18n.Locale()).PluginsEmptyTitle() }
+
+// PluginsEmptyTitle says "No plugins match"
+// in the language of msgs.
+//
+// The marketplace's empty state when search or the installed filter hides
+// every plugin.
+func (msgs Messages) PluginsEmptyTitle() string {
+	return Catalog.Format(msgs.locale, "pluginsEmptyTitle", nil)
+}
+
+// PluginsEmptyDescription says "Try another search, or turn off Installed only."
+// in the language the app shows.
+//
+// The marketplace's empty state advice.
+func PluginsEmptyDescription() string { return In(i18n.Locale()).PluginsEmptyDescription() }
+
+// PluginsEmptyDescription says "Try another search, or turn off Installed only."
+// in the language of msgs.
+//
+// The marketplace's empty state advice.
+func (msgs Messages) PluginsEmptyDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsEmptyDescription", nil)
+}
+
+// PluginsStars says "{count, plural, one {# star} other {# stars}}"
+// in the language the app shows.
+//
+// A plugin's GitHub star count, in place of download counts.
+func PluginsStars(count int) string { return In(i18n.Locale()).PluginsStars(count) }
+
+// PluginsStars says "{count, plural, one {# star} other {# stars}}"
+// in the language of msgs.
+//
+// A plugin's GitHub star count, in place of download counts.
+func (msgs Messages) PluginsStars(count int) string {
+	return Catalog.Format(msgs.locale, "pluginsStars", map[string]any{"count": count})
+}
+
+// PluginsUpdated says "Updated {time}"
+// in the language the app shows.
+//
+// When a plugin's repository last changed, as Updated 3 days ago.
+func PluginsUpdated(time_ string) string { return In(i18n.Locale()).PluginsUpdated(time_) }
+
+// PluginsUpdated says "Updated {time}"
+// in the language of msgs.
+//
+// When a plugin's repository last changed, as Updated 3 days ago.
+func (msgs Messages) PluginsUpdated(time_ string) string {
+	return Catalog.Format(msgs.locale, "pluginsUpdated", map[string]any{"time": time_})
+}
+
+// PluginsLastUpdated says "Last updated {time}"
+// in the language the app shows.
+//
+// A plugin detail's link to its repository's last update.
+func PluginsLastUpdated(time_ string) string { return In(i18n.Locale()).PluginsLastUpdated(time_) }
+
+// PluginsLastUpdated says "Last updated {time}"
+// in the language of msgs.
+//
+// A plugin detail's link to its repository's last update.
+func (msgs Messages) PluginsLastUpdated(time_ string) string {
+	return Catalog.Format(msgs.locale, "pluginsLastUpdated", map[string]any{"time": time_})
+}
+
+// PluginsSort says "Sort"
+// in the language the app shows.
+//
+// The marketplace's sort menu.
+func PluginsSort() string { return In(i18n.Locale()).PluginsSort() }
+
+// PluginsSort says "Sort"
+// in the language of msgs.
+//
+// The marketplace's sort menu.
+func (msgs Messages) PluginsSort() string {
+	return Catalog.Format(msgs.locale, "pluginsSort", nil)
+}
+
+// PluginsSortMostStars says "Most stars"
+// in the language the app shows.
+//
+// A marketplace sort: the most-starred plugins first.
+func PluginsSortMostStars() string { return In(i18n.Locale()).PluginsSortMostStars() }
+
+// PluginsSortMostStars says "Most stars"
+// in the language of msgs.
+//
+// A marketplace sort: the most-starred plugins first.
+func (msgs Messages) PluginsSortMostStars() string {
+	return Catalog.Format(msgs.locale, "pluginsSortMostStars", nil)
+}
+
+// PluginsSortRecentlyUpdated says "Recently updated"
+// in the language the app shows.
+//
+// A marketplace sort: the most recently updated plugins first.
+func PluginsSortRecentlyUpdated() string { return In(i18n.Locale()).PluginsSortRecentlyUpdated() }
+
+// PluginsSortRecentlyUpdated says "Recently updated"
+// in the language of msgs.
+//
+// A marketplace sort: the most recently updated plugins first.
+func (msgs Messages) PluginsSortRecentlyUpdated() string {
+	return Catalog.Format(msgs.locale, "pluginsSortRecentlyUpdated", nil)
+}
+
+// PluginsSortRecentlyReleased says "Recently released"
+// in the language the app shows.
+//
+// A marketplace sort: the newest releases first.
+func PluginsSortRecentlyReleased() string { return In(i18n.Locale()).PluginsSortRecentlyReleased() }
+
+// PluginsSortRecentlyReleased says "Recently released"
+// in the language of msgs.
+//
+// A marketplace sort: the newest releases first.
+func (msgs Messages) PluginsSortRecentlyReleased() string {
+	return Catalog.Format(msgs.locale, "pluginsSortRecentlyReleased", nil)
+}
+
+// PluginsSortAlphabetical says "Alphabetical"
+// in the language the app shows.
+//
+// A marketplace sort: by name.
+func PluginsSortAlphabetical() string { return In(i18n.Locale()).PluginsSortAlphabetical() }
+
+// PluginsSortAlphabetical says "Alphabetical"
+// in the language of msgs.
+//
+// A marketplace sort: by name.
+func (msgs Messages) PluginsSortAlphabetical() string {
+	return Catalog.Format(msgs.locale, "pluginsSortAlphabetical", nil)
+}
+
+// PluginsInstalledOnly says "Installed only"
+// in the language the app shows.
+//
+// The marketplace filter that hides plugins that are not installed.
+func PluginsInstalledOnly() string { return In(i18n.Locale()).PluginsInstalledOnly() }
+
+// PluginsInstalledOnly says "Installed only"
+// in the language of msgs.
+//
+// The marketplace filter that hides plugins that are not installed.
+func (msgs Messages) PluginsInstalledOnly() string {
+	return Catalog.Format(msgs.locale, "pluginsInstalledOnly", nil)
+}
+
+// PluginsFetching says "Fetching…"
+// in the language the app shows.
+//
+// The marketplace's label while a fetch runs.
+func PluginsFetching() string { return In(i18n.Locale()).PluginsFetching() }
+
+// PluginsFetching says "Fetching…"
+// in the language of msgs.
+//
+// The marketplace's label while a fetch runs.
+func (msgs Messages) PluginsFetching() string {
+	return Catalog.Format(msgs.locale, "pluginsFetching", nil)
+}
+
+// PluginsReadme says "README"
+// in the language the app shows.
+//
+// The heading over a plugin's README.
+func PluginsReadme() string { return In(i18n.Locale()).PluginsReadme() }
+
+// PluginsReadme says "README"
+// in the language of msgs.
+//
+// The heading over a plugin's README.
+func (msgs Messages) PluginsReadme() string {
+	return Catalog.Format(msgs.locale, "pluginsReadme", nil)
+}
+
+// PluginsReadmeEmpty says "No README available for this plugin."
+// in the language the app shows.
+//
+// The fallback when a plugin's repository has no README.
+func PluginsReadmeEmpty() string { return In(i18n.Locale()).PluginsReadmeEmpty() }
+
+// PluginsReadmeEmpty says "No README available for this plugin."
+// in the language of msgs.
+//
+// The fallback when a plugin's repository has no README.
+func (msgs Messages) PluginsReadmeEmpty() string {
+	return Catalog.Format(msgs.locale, "pluginsReadmeEmpty", nil)
+}
+
+// PluginsDonate says "Donate"
+// in the language the app shows.
+//
+// The link to a plugin author's funding page.
+func PluginsDonate() string { return In(i18n.Locale()).PluginsDonate() }
+
+// PluginsDonate says "Donate"
+// in the language of msgs.
+//
+// The link to a plugin author's funding page.
+func (msgs Messages) PluginsDonate() string {
+	return Catalog.Format(msgs.locale, "pluginsDonate", nil)
+}
+
+// PluginsBy says "by {author}"
+// in the language the app shows.
+//
+// A plugin's author, as by Ada.
+func PluginsBy(author string) string { return In(i18n.Locale()).PluginsBy(author) }
+
+// PluginsBy says "by {author}"
+// in the language of msgs.
+//
+// A plugin's author, as by Ada.
+func (msgs Messages) PluginsBy(author string) string {
+	return Catalog.Format(msgs.locale, "pluginsBy", map[string]any{"author": author})
+}
+
+// PluginsUninstall says "Uninstall"
+// in the language the app shows.
+//
+// The action that removes an installed plugin.
+func PluginsUninstall() string { return In(i18n.Locale()).PluginsUninstall() }
+
+// PluginsUninstall says "Uninstall"
+// in the language of msgs.
+//
+// The action that removes an installed plugin.
+func (msgs Messages) PluginsUninstall() string {
+	return Catalog.Format(msgs.locale, "pluginsUninstall", nil)
+}
+
+// PluginsEnableAction says "Enable"
+// in the language the app shows.
+//
+// The action that turns an installed plugin on.
+func PluginsEnableAction() string { return In(i18n.Locale()).PluginsEnableAction() }
+
+// PluginsEnableAction says "Enable"
+// in the language of msgs.
+//
+// The action that turns an installed plugin on.
+func (msgs Messages) PluginsEnableAction() string {
+	return Catalog.Format(msgs.locale, "pluginsEnableAction", nil)
+}
+
+// PluginsDisableAction says "Disable"
+// in the language the app shows.
+//
+// The action that turns an installed plugin off.
+func PluginsDisableAction() string { return In(i18n.Locale()).PluginsDisableAction() }
+
+// PluginsDisableAction says "Disable"
+// in the language of msgs.
+//
+// The action that turns an installed plugin off.
+func (msgs Messages) PluginsDisableAction() string {
+	return Catalog.Format(msgs.locale, "pluginsDisableAction", nil)
+}
+
+// PluginsInstalledVersion says "Installed v{version}"
+// in the language the app shows.
+//
+// The version installed beside the release a plugin offers.
+func PluginsInstalledVersion(version string) string {
+	return In(i18n.Locale()).PluginsInstalledVersion(version)
+}
+
+// PluginsInstalledVersion says "Installed v{version}"
+// in the language of msgs.
+//
+// The version installed beside the release a plugin offers.
+func (msgs Messages) PluginsInstalledVersion(version string) string {
+	return Catalog.Format(msgs.locale, "pluginsInstalledVersion", map[string]any{"version": version})
+}
+
+// PluginsShowMore says "{count, plural, one {Show # more} other {Show # more}}"
+// in the language the app shows.
+//
+// The marketplace's action that renders the next batch of plugins.
+func PluginsShowMore(count int) string { return In(i18n.Locale()).PluginsShowMore(count) }
+
+// PluginsShowMore says "{count, plural, one {Show # more} other {Show # more}}"
+// in the language of msgs.
+//
+// The marketplace's action that renders the next batch of plugins.
+func (msgs Messages) PluginsShowMore(count int) string {
+	return Catalog.Format(msgs.locale, "pluginsShowMore", map[string]any{"count": count})
+}
+
+// PluginsLoadFromFolder says "Load from folder"
+// in the language the app shows.
+//
+// The marketplace action that opens the developer folder loader.
+func PluginsLoadFromFolder() string { return In(i18n.Locale()).PluginsLoadFromFolder() }
+
+// PluginsLoadFromFolder says "Load from folder"
+// in the language of msgs.
+//
+// The marketplace action that opens the developer folder loader.
+func (msgs Messages) PluginsLoadFromFolder() string {
+	return Catalog.Format(msgs.locale, "pluginsLoadFromFolder", nil)
+}
+
+// PluginsDetailDescription says "About this plugin, its README, and its access."
+// in the language the app shows.
+//
+// The description of one plugin's full page.
+func PluginsDetailDescription() string { return In(i18n.Locale()).PluginsDetailDescription() }
+
+// PluginsDetailDescription says "About this plugin, its README, and its access."
+// in the language of msgs.
+//
+// The description of one plugin's full page.
+func (msgs Messages) PluginsDetailDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsDetailDescription", nil)
 }
 
 // PluginsEnabled says "Enabled"

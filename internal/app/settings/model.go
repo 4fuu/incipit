@@ -167,6 +167,21 @@ const (
 	// ChangePluginInstalled carries a finished install back the same way.
 	ChangePluginFetched
 	ChangePluginInstalled
+	// ChangePluginReadme carries a detail page's README back from the
+	// work that fetched it.
+	ChangePluginReadme
+	// ChangePluginSort orders the unified plugin list, and
+	// ChangePluginInstalledOnly narrows it to installed plugins.
+	ChangePluginSort
+	ChangePluginInstalledOnly
+	// ChangePluginOptionsOpen shows the selected plugin's options
+	// subpage, and ChangePluginOptionsClose returns to its detail page.
+	ChangePluginOptionsOpen
+	ChangePluginOptionsClose
+	// ChangePluginDeveloperOpen shows the folder-load subpage, and
+	// ChangePluginDeveloperClose returns to the plugin list.
+	ChangePluginDeveloperOpen
+	ChangePluginDeveloperClose
 )
 
 // Change is a complete settings mutation. Only fields selected by Kind are read.
@@ -194,6 +209,21 @@ type Change struct {
 	// off the UI thread reports back through State.Deliver.
 	PluginFetch     *PluginFetch
 	PluginInstalled *PluginInstallResult
+	// PluginReadme is a detail page's fetched README, and PluginSort and
+	// PluginInstalledOnly are the unified list's order and filter.
+	PluginReadme        *PluginReadme
+	PluginSort          PluginSort
+	PluginInstalledOnly bool
+}
+
+// PluginReadme is a README fetched for the selected plugin. Run is the
+// selection it was fetched for, so a result that arrives after another
+// plugin was opened is dropped.
+type PluginReadme struct {
+	Run  uint64
+	Key  string
+	Text string
+	Err  error
 }
 
 // PluginFetch is a browse-and-discover fetch's result: the entries each

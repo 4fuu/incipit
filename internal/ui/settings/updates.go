@@ -516,32 +516,32 @@ func (s *State) updateNotesRow(
 						Padding(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), inset).
 						Gap(theme.Space06.DIPs(scale))
 					panel.Children(func() {
-						renderReleaseNotes(c, semantic, rel.LocalizedNotes(i18n.Locale()), scale)
+						renderMarkdown(c, semantic, rel.LocalizedNotes(i18n.Locale()), scale)
 					})
 				})
 		})
 	})
 }
 
-// renderReleaseNotes sets a release's notes, Markdown, as read by the
-// notebook's own parser: its headings, lists and paragraphs each a line of
-// rich text, their strong, emphasized, struck and code runs styled as the
-// notes spell them; a block of another kind as the text it holds.
-func renderReleaseNotes(c *ui.Context, semantic theme.Theme, raw string, scale float32) {
+// renderMarkdown sets Markdown, as read by the notebook's own parser: its
+// headings, lists and paragraphs each a line of rich text, their strong,
+// emphasized, struck and code runs styled as the text spells them; a block
+// of another kind as the text it holds.
+func renderMarkdown(c *ui.Context, semantic theme.Theme, raw string, scale float32) {
 	slice, _ := markdown.Parse(raw)
 	for _, n := range slice.Nodes {
-		releaseNotesBlock(c, semantic, n, scale)
+		markdownBlock(c, semantic, n, scale)
 	}
 }
 
-func releaseNotesBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale float32) {
+func markdownBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale float32) {
 	switch n.Kind() {
 	case profile.Heading:
 		size := theme.TextSmall
 		if profile.HeadingLevel(n) <= 1 {
 			size = theme.TextDefault
 		}
-		releaseNotesLine(c, semantic, n.Slot(0), size, semantic.Text.Heading, 600).WidthPercent(100).MinWidth(0)
+		markdownLine(c, semantic, n.Slot(0), size, semantic.Text.Heading, 600).WidthPercent(100).MinWidth(0)
 	case profile.List:
 		for i, item := range n.Slot(0).Children() {
 			marker := "•"
@@ -551,10 +551,10 @@ func releaseNotesBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale f
 			ui.Row(c).WidthPercent(100).MinWidth(0).Gap(theme.Space06.DIPs(scale)).AlignItems(ui.Start).Children(func() {
 				components.Label(c, marker, theme.TextSmall, semantic.Text.Muted).Shrink(0)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space06.DIPs(scale)).Children(func() {
-					releaseNotesLine(c, semantic, item.Slot(0), theme.TextSmall, semantic.Text.Default, 0).WidthPercent(100).MinWidth(0)
+					markdownLine(c, semantic, item.Slot(0), theme.TextSmall, semantic.Text.Default, 0).WidthPercent(100).MinWidth(0)
 					if item.NumSlots() > 1 {
 						for _, child := range item.Slot(1).Children() {
-							releaseNotesBlock(c, semantic, child, scale)
+							markdownBlock(c, semantic, child, scale)
 						}
 					}
 				})
@@ -562,20 +562,20 @@ func releaseNotesBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale f
 		}
 	default:
 		if slots := n.Slots(); len(slots) > 0 && slots[0].IsInline() {
-			releaseNotesLine(c, semantic, slots[0], theme.TextSmall, semantic.Text.Default, 0).WidthPercent(100).MinWidth(0)
+			markdownLine(c, semantic, slots[0], theme.TextSmall, semantic.Text.Default, 0).WidthPercent(100).MinWidth(0)
 			return
 		}
 		for _, slot := range n.Slots() {
 			for _, child := range slot.Children() {
-				releaseNotesBlock(c, semantic, child, scale)
+				markdownBlock(c, semantic, child, scale)
 			}
 		}
 	}
 }
 
-// releaseNotesLine sets an inline slot of the notes as rich text at size
+// markdownLine sets an inline slot as rich text at size
 // in ink, at weight where its runs are not strong (0 is the face's own).
-func releaseNotesLine(c *ui.Context, semantic theme.Theme, slot doc.Slot, size theme.TextSize, ink ui.Color, weight int) ui.Element {
+func markdownLine(c *ui.Context, semantic theme.Theme, slot doc.Slot, size theme.TextSize, ink ui.Color, weight int) ui.Element {
 	scale := components.UIFontSize(c)
 	var spans []ui.Span
 	slot.Content().Each(func(_ int, it doc.Item) bool {

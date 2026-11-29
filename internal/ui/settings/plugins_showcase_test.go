@@ -52,8 +52,9 @@ func aiPolicy() *policy.Policy {
 }
 
 // TestShowcaseChinesePlugins renders the real Plugins UI in Chinese with a
-// realistic scenario, for review. It only captures when INCIPIT_PLUGIN_SHOTS
-// is set.
+// realistic scenario, for review: the one marketplace card, a plugin's full
+// page, and its access and options subpages. It only captures when
+// INCIPIT_PLUGIN_SHOTS is set.
 func TestShowcaseChinesePlugins(t *testing.T) {
 	if os.Getenv("INCIPIT_PLUGIN_SHOTS") == "" {
 		t.Skip("set INCIPIT_PLUGIN_SHOTS to capture")
@@ -73,11 +74,16 @@ export async function predict(req) { return { text: "" }; }`)
 
 	host := &pagePluginHost{
 		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		readmes: map[string]string{
+			"https://github.com/yunbi/cloud-sync": "## 云同步\n\n把笔记**自动**同步到云端，支持多台设备。\n\n- 实时上传改动\n- 保留三十天的版本\n\n[查看文档](https://sync.example.com/docs)",
+			"https://github.com/zhineng/ai-write": "## AI 续写\n\n在光标处给出续写建议，按 Tab 接受。\n\n- 支持 GPT-4o、Claude 与本地模型\n- 可调整创造性",
+		},
 		installed: []plugins.Installed{
 			{
 				Manifest: plugins.Manifest{
 					ID: "cloud-sync", Name: "云同步", Version: "1.2.0", Author: "云笔团队",
 					License: "MIT", Homepage: "https://sync.example.com",
+					AuthorURL: "https://sync.example.com/team", FundingURL: "https://sync.example.com/donate",
 					Description: "把笔记本同步到你的云端，多设备保持一致。", Entry: "index.js",
 				},
 				Enabled: true, Verified: true, Dir: syncDir,
@@ -94,60 +100,81 @@ export async function predict(req) { return { text: "" }; }`)
 			},
 		},
 		entries: []plugins.Entry{
-			{ID: "cloud-sync", Name: "云同步", Author: "云笔团队", Versions: []plugins.Version{
-				{Version: "1.2.0", API: jsplugin.API, Capabilities: plugins.Capabilities{Network: []string{"+.sync.example.com"}, Storage: true}},
-				{Version: "1.3.0", API: jsplugin.API, Capabilities: plugins.Capabilities{Network: []string{"+.sync.example.com", "api.backup.example.com"}, Storage: true}},
-			}},
-			{ID: "ai-write", Name: "AI 续写", Author: "智能写作", Versions: []plugins.Version{
-				{Version: "0.9.0", API: jsplugin.API, Capabilities: plugins.Capabilities{Network: []string{"api.openai.com"}}},
-			}},
-			{ID: "word-count", Name: "字数统计", Author: "小工具", Repo: "https://github.com/tools/incipit-word-count",
+			{
+				ID: "cloud-sync", Name: "云同步", Author: "云笔团队", Repo: "https://github.com/yunbi/cloud-sync",
+				Stars: 2840, UpdatedAt: "2026-11-26T10:00:00Z",
+				AuthorURL: "https://sync.example.com/team", FundingURL: "https://sync.example.com/donate",
+				Description: "把笔记本同步到你的云端，多设备保持一致。",
+				Versions: []plugins.Version{
+					{Version: "1.2.0", API: jsplugin.API, Capabilities: plugins.Capabilities{Network: []string{"+.sync.example.com"}, Storage: true}},
+					{Version: "1.3.0", API: jsplugin.API, Capabilities: plugins.Capabilities{Network: []string{"+.sync.example.com", "api.backup.example.com"}, Storage: true}},
+				},
+			},
+			{
+				ID: "ai-write", Name: "AI 续写", Author: "智能写作", Repo: "https://github.com/zhineng/ai-write",
+				Stars: 960, UpdatedAt: "2026-11-18T10:00:00Z",
+				Description: "在光标处给出续写建议，支持多种模型。",
+				Versions: []plugins.Version{
+					{Version: "0.9.0", API: jsplugin.API, Capabilities: plugins.Capabilities{Network: []string{"api.openai.com"}}},
+				},
+			},
+			{
+				ID: "word-count", Name: "字数统计", Author: "小工具", Repo: "https://github.com/tools/incipit-word-count",
+				Stars: 320, UpdatedAt: "2026-11-12T10:00:00Z",
 				Description: "实时统计字数与阅读时长。", Versions: []plugins.Version{
 					{Version: "1.0.0", API: jsplugin.API},
-				}},
+				},
+			},
 		},
 		discovered: []plugins.Entry{
 			{
 				ID: "outline", Name: "大纲导航", Author: "社区作者", Source: plugins.SourceGitHub,
-				Repo:        "https://github.com/example/incipit-outline",
+				Repo: "https://github.com/example/incipit-outline", Stars: 88, UpdatedAt: "2026-11-08T10:00:00Z",
 				Description: "在侧栏生成当前笔记的大纲，点击跳转到对应段落。",
 				Versions:    []plugins.Version{{Version: "0.2.0", API: jsplugin.API}},
 			},
 			{
 				ID: "daily-note", Name: "每日笔记", Author: "Lin", Source: plugins.SourceGitHub,
-				Repo:        "https://github.com/lin/incipit-daily",
+				Repo: "https://github.com/lin/incipit-daily", Stars: 45, UpdatedAt: "2026-10-30T10:00:00Z",
 				Description: "按日期自动创建并整理每日笔记。",
 				Versions:    []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
 			},
 		},
 	}
 	_, state := pluginsPage(t, host)
-	tester := ui.NewTester(state.cards(appsettings.Plugins), 680, 2600)
+	tester := ui.NewTester(state.cardsWidth(920, appsettings.Plugins), 960, 2600)
 	tester.Frame()
 	if err := tester.Click(locales.PluginsRefresh()); err != nil {
 		t.Fatal(err)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
-	shootPlugins(t, tester, "zh-plugins-list")
+	shootPlugins(t, tester, "zh-plugins-unified")
 
-	if err := tester.Click(locales.PluginsOpenNamed("云同步")); err != nil {
+	if err := tester.Click("云同步"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
-	shootPlugins(t, tester, "zh-plugin-panel-sync")
+	shootPlugins(t, tester, "zh-plugin-detail-sync")
 
 	if access, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsAccess()); ok {
 		tester.ClickAt(access.Bounds.X+access.Bounds.W/2, access.Bounds.Y+access.Bounds.H/2)
 		tester.Advance(time.Second)
 		tester.Frame()
 		shootPlugins(t, tester, "zh-plugin-access")
-		if back, ok := tester.AccessByRole(ui.RoleButton, "云同步"); ok {
-			tester.ClickAt(back.Bounds.X+back.Bounds.W/2, back.Bounds.Y+back.Bounds.H/2)
-			tester.Advance(time.Second)
-			tester.Frame()
-		}
+		tester.Key(0, ui.KeyEscape)
+		tester.Advance(time.Second)
+		tester.Frame()
+	}
+	if options, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsOptions()); ok {
+		tester.ClickAt(options.Bounds.X+options.Bounds.W/2, options.Bounds.Y+options.Bounds.H/2)
+		tester.Advance(time.Second)
+		tester.Frame()
+		shootPlugins(t, tester, "zh-plugin-options")
+		tester.Key(0, ui.KeyEscape)
+		tester.Advance(time.Second)
+		tester.Frame()
 	}
 
 	if err := tester.Click(locales.PluginsBackToList()); err != nil {
@@ -155,22 +182,10 @@ export async function predict(req) { return { text: "" }; }`)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
-	if err := tester.Click(locales.PluginsOpenNamed("AI 续写")); err != nil {
+	if err := tester.Click("AI 续写"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
-	shootPlugins(t, tester, "zh-plugin-panel-ai")
-
-	if err := tester.Click(locales.PluginsBackToList()); err != nil {
-		t.Fatal(err)
-	}
-	tester.Advance(time.Second)
-	tester.Frame()
-	if err := tester.Click(locales.PluginsUpdate()); err != nil {
-		t.Fatal(err)
-	}
-	tester.Advance(time.Second)
-	tester.Frame()
-	shootPlugins(t, tester, "zh-plugin-update")
+	shootPlugins(t, tester, "zh-plugin-detail-ai")
 }
