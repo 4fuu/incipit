@@ -3,6 +3,16 @@ package jsplugin
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/MoeForge/moejs"
+	"github.com/MoeForge/moejs/eventloop"
+	"github.com/MoeForge/moejs/webapi"
 
 	"github.com/caelyreth/incipit/internal/editor/doc"
 )
@@ -20,37 +30,284 @@ import (
 // by returning {edits: [Op...]} in the wire protocol's op shapes; the
 // window applies them as vocab.Agent with Class OriginAgent.
 
+const (
+	serviceMemoryLimit = 32 << 20
+	serviceCallTimeout = 30 * time.Second
+)
+
 // ServiceRuntime is one plugin's service VM. One call runs at a time;
 // calls are safe from any goroutine.
-type ServiceRuntime struct{}
+type ServiceRuntime struct {
+	id string
+
+	// mu serializes calls: one call's task runs on the loop at a time.
+	mu sync.Mutex
+
+	loop    *eventloop.Loop
+	rt      *moejs.Runtime
+	mod     *moejs.Module
+	api     *webapi.API
+	await   moejs.Value
+	exports map[string]bool
+	closed  bool
+}
 
 // NewServiceRuntime loads the plugin's module into a service VM. network
 // is the granted host allowlist (empty: fetch is not installed); storage
 // holds the host globals to install when storage is granted (nil: none).
 func NewServiceRuntime(p Plugin, network []string, storage map[string]any) (*ServiceRuntime, error) {
-	return nil, errors.New("jsplugin: service runtime not implemented")
+	return newServiceRuntime(p, network, storage, nil)
+}
+
+// newServiceRuntime is NewServiceRuntime with the HTTP client fetch uses,
+// for a host that supplies its own, as tests do.
+func newServiceRuntime(p Plugin, network []string, storage map[string]any, client *http.Client) (*ServiceRuntime, error) {
+	if p.ID == "" {
+		return nil, errors.New("jsplugin: plugin has no id")
+	}
+	mod, err := moejs.Compile(p.ID+".js", p.Source)
+	if err != nil {
+		return nil, fmt.Errorf("jsplugin: %s: %w", p.ID, err)
+	}
+	r := &ServiceRuntime{
+		id:      p.ID,
+		rt:      moejs.NewRuntime(moejs.Options{MemoryLimit: serviceMemoryLimit}),
+		mod:     mod,
+		exports: map[string]bool{},
+	}
+	loop, err := eventloop.New(r.rt, eventloop.Options{
+		OnError: func(err error) {
+			log.Printf("jsplugin %s: service: %v", p.ID, err)
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("jsplugin: service %s: %w", p.ID, err)
+	}
+	r.loop = loop
+	await, err := moejs.CompileFunction("service-await.js", "p, ok, fail", "Promise.resolve(p).then(ok, fail);", moejs.FunctionOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("jsplugin: service %s: %w", p.ID, err)
+	}
+	err = loop.Run(func(rt *moejs.Runtime) error {
+		if len(network) > 0 {
+			if client == nil {
+				client = http.DefaultClient
+			}
+			api, err := webapi.Install(loop, webapi.Options{Client: client, Allow: serviceAllow(network)})
+			if err != nil {
+				return err
+			}
+			r.api = api
+		}
+		for name, v := range storage {
+			if err := rt.SetGlobal(name, v); err != nil {
+				return fmt.Errorf("storage global %s: %w", name, err)
+			}
+		}
+		fn, err := rt.RunScript(await)
+		if err != nil {
+			return err
+		}
+		r.await = fn
+		if err := rt.Load(mod); err != nil {
+			return err
+		}
+		// A top-level timer would keep the run alive; the loop owns it
+		// from the next call on.
+		loop.StopNoWait()
+		return nil
+	})
+	if err != nil {
+		if r.api != nil {
+			r.api.Close()
+		}
+		loop.Terminate()
+		return nil, fmt.Errorf("jsplugin: service %s: %w", p.ID, err)
+	}
+	for _, name := range mod.Exports() {
+		r.exports[name] = true
+	}
+	return r, nil
+}
+
+// serviceAllow bounds service fetch to the granted hosts, over https.
+func serviceAllow(network []string) func(*http.Request) error {
+	hosts := webapi.AllowHosts(network...)
+	return func(req *http.Request) error {
+		if req.URL.Scheme != "https" {
+			return fmt.Errorf("jsplugin: service fetch allows https only, not %q", req.URL.Scheme)
+		}
+		return hosts(req)
+	}
 }
 
 // Has reports whether the module exports the named function.
-func (r *ServiceRuntime) Has(export string) bool { return false }
+func (r *ServiceRuntime) Has(export string) bool { return r.exports[export] }
+
+// startLoop starts the service loop if it is not running. It is called
+// with mu held, so no other call posts to the loop meanwhile.
+func (r *ServiceRuntime) startLoop() error {
+	if err := r.loop.Start(); err != nil && !errors.Is(err, eventloop.ErrRunning) {
+		return err
+	}
+	return nil
+}
 
 // Call runs an exported async function with a JSON-ready request and
 // returns its JSON-ready result. The context cancels the call.
 func (r *ServiceRuntime) Call(ctx context.Context, export string, req any) (any, error) {
-	return nil, errors.New("jsplugin: service runtime not implemented")
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return nil, errors.New("jsplugin: service runtime is closed")
+	}
+	if !r.exports[export] {
+		return nil, fmt.Errorf("jsplugin: service %s: no export %q", r.id, export)
+	}
+	hook, err := r.mod.Hook(export)
+	if err != nil {
+		return nil, fmt.Errorf("jsplugin: service %s: %s: %w", r.id, export, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, serviceCallTimeout)
+	defer cancel()
+	if r.api != nil {
+		r.api.SetContext(ctx)
+	}
+	r.rt.ClearInterrupt()
+	if err := r.startLoop(); err != nil {
+		return nil, fmt.Errorf("jsplugin: service %s: %w", export, err)
+	}
+
+	type outcome struct {
+		value any
+		err   error
+	}
+	out := make(chan outcome, 1)
+	var canceled atomic.Bool
+	defer canceled.Store(true)
+	settled := false
+	settle := func(v any, err error) {
+		if settled || canceled.Load() {
+			return
+		}
+		settled = true
+		out <- outcome{value: v, err: err}
+	}
+	posted := r.loop.RunOnLoop(func(rt *moejs.Runtime) {
+		if canceled.Load() {
+			return
+		}
+		rt.ResetAllocation()
+		arg := moejs.Undefined()
+		if req != nil {
+			v, err := rt.FromGo(req)
+			if err != nil {
+				settle(nil, fmt.Errorf("jsplugin: service %s: request: %w", export, err))
+				return
+			}
+			arg = v
+		}
+		ok := rt.Function("serviceSettle", 1, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			v, err := rt.ToGo(moejs.Arg(args, 0))
+			if err != nil {
+				settle(nil, fmt.Errorf("jsplugin: service %s: result: %w", export, err))
+			} else {
+				settle(v, nil)
+			}
+			return moejs.Undefined(), nil
+		})
+		fail := rt.Function("serviceFail", 1, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			settle(nil, serviceThrown(rt, export, moejs.Arg(args, 0)))
+			return moejs.Undefined(), nil
+		})
+		res, err := rt.Call(hook, arg)
+		if err != nil {
+			settle(nil, fmt.Errorf("jsplugin: service %s: %w", export, err))
+			return
+		}
+		if _, err := rt.CallFunction(r.await, moejs.Undefined(), res, ok, fail); err != nil {
+			settle(nil, fmt.Errorf("jsplugin: service %s: %w", export, err))
+		}
+	})
+	if !posted {
+		return nil, errors.New("jsplugin: service runtime is closed")
+	}
+
+	select {
+	case res := <-out:
+		if res.err != nil && ctx.Err() != nil {
+			return nil, fmt.Errorf("jsplugin: service %s: %w", export, ctx.Err())
+		}
+		return res.value, res.err
+	case <-ctx.Done():
+		canceled.Store(true)
+		r.loop.Interrupt(context.Cause(ctx))
+		r.loop.Stop()
+		r.rt.ClearInterrupt()
+		return nil, fmt.Errorf("jsplugin: service %s: %w", export, ctx.Err())
+	}
+}
+
+// serviceThrown turns a rejected promise's reason into an error.
+func serviceThrown(rt *moejs.Runtime, export string, v moejs.Value) error {
+	exc := &moejs.Exception{Value: v}
+	text := exc.Error()
+	if stack := rt.StackTrace(exc); stack != "" {
+		text = stack
+	}
+	if cause, err := rt.Get(v, "cause"); err == nil && !cause.IsUndefined() && !cause.IsNull() {
+		if c := (&moejs.Exception{Value: cause}).Error(); c != "" {
+			text += "; cause: " + c
+		}
+	}
+	return fmt.Errorf("jsplugin: service %s: %s", export, text)
 }
 
 // Close stops the loop and frees the VM.
-func (r *ServiceRuntime) Close() {}
+func (r *ServiceRuntime) Close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
+	r.closed = true
+	if r.api != nil {
+		r.api.Close()
+	}
+	r.loop.Terminate()
+	r.loop, r.rt, r.mod, r.api, r.await = nil, nil, nil, nil, moejs.Value{}
+}
 
 // ServiceDecls runs the module's build(host) once to collect its service
 // declarations, for the host's background scheduler.
 func ServiceDecls(p Plugin) ([]ServiceDecl, error) {
-	return nil, errors.New("jsplugin: service declarations not implemented")
+	if p.ID == "" {
+		return nil, errors.New("jsplugin: plugin has no id")
+	}
+	b := newBridge(p)
+	if err := b.collect(nil); err != nil {
+		return nil, fmt.Errorf("jsplugin: %s: %w", p.ID, err)
+	}
+	for i, d := range b.decls.Services {
+		if d.Handler == "" {
+			return nil, fmt.Errorf("jsplugin: %s: service %d: no handler", p.ID, i)
+		}
+		if d.EveryMS < 0 {
+			return nil, fmt.Errorf("jsplugin: %s: service %q: negative everyMs", p.ID, d.Handler)
+		}
+		if _, err := b.hook(d.Handler); err != nil {
+			return nil, fmt.Errorf("jsplugin: %s: service %q: %w", p.ID, d.Handler, err)
+		}
+	}
+	return b.decls.Services, nil
 }
 
 // DecodeOps converts wire ops to doc primitives in a plugin's id space,
 // for the host applying a service's result as an Agent intent.
 func DecodeOps(pluginID string, r doc.Reader, ops []Op) ([]doc.Op, error) {
-	return nil, errors.New("jsplugin: op decoding not implemented")
+	b := newBridge(Plugin{ID: pluginID})
+	return b.opsOf(r, ops)
 }

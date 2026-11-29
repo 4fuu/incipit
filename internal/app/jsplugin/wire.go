@@ -256,7 +256,12 @@ func (b *bridge) effectsOf(decls []EffectDecl) ([]policy.Effect, error) {
 		if !ok {
 			return nil, fmt.Errorf("effect %d: unknown kind %q", i, d.Kind)
 		}
-		out = append(out, policy.Effect{Kind: kind, Data: d.Data})
+		data := d.Data
+		if m, ok := data.(map[string]any); ok {
+			m["plugin"] = b.plugin.ID
+			data = m
+		}
+		out = append(out, policy.Effect{Kind: kind, Data: data})
 	}
 	return out, nil
 }

@@ -80,25 +80,33 @@ func newBridge(p Plugin) *bridge {
 }
 
 func (b *bridge) build(p *policy.P) {
+	if err := b.collect(p); err != nil {
+		p.Fail("plugin %s: %v", b.plugin.ID, err)
+		return
+	}
+	b.register(p)
+}
+
+// collect creates the sandbox and runs build(host), recording what it
+// declares. p is nil when the declarations are collected outside a policy
+// compile; options then read their declared defaults.
+func (b *bridge) collect(p *policy.P) error {
 	host := b.host(p)
 	sb, err := NewSandbox(b.plugin.ID+".js", b.plugin.Source, map[string]any{"host": host})
 	if err != nil {
-		p.Fail("plugin %s: %v", b.plugin.ID, err)
-		return
+		return err
 	}
 	b.sb = sb
 	sb.SetNow(0)
 	hook, err := sb.Hook("build")
 	if err != nil {
-		p.Fail("plugin %s: build is not exported: %v", b.plugin.ID, err)
-		return
+		return fmt.Errorf("build is not exported: %w", err)
 	}
 	if _, err := sb.Call(hook, host); err != nil {
-		p.Fail("plugin %s: build: %v", b.plugin.ID, err)
-		return
+		return fmt.Errorf("build: %w", err)
 	}
 	b.sealed = true
-	b.register(p)
+	return nil
 }
 
 // native makes a host function that converts its result to a JS value.
@@ -232,6 +240,14 @@ func (b *bridge) host(p *policy.P) map[string]any {
 			b.decls.Annotations = append(b.decls.Annotations, d)
 			return d.Name, nil
 		}),
+		"service": b.native(func(args []moejs.Value) (any, error) {
+			var d ServiceDecl
+			if err := b.arg(args, 0, &d); err != nil {
+				return nil, fmt.Errorf("host.service: %w", err)
+			}
+			b.decls.Services = append(b.decls.Services, d)
+			return nil, nil
+		}),
 	}
 }
 
@@ -271,6 +287,9 @@ func (b *bridge) addOption(p *policy.P, d OptionDecl) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("default is %T, not a bool", d.Default)
 		}
+		if p == nil {
+			return def, nil
+		}
 		return policy.Get(p, policy.Bool(d.ID, def, settings...)), nil
 	case "int":
 		def, ok := intValue(d.Default)
@@ -282,6 +301,9 @@ func (b *bridge) addOption(p *policy.P, d OptionDecl) (any, error) {
 		}
 		if def < d.Min || def > d.Max {
 			return nil, fmt.Errorf("default %d is outside [%d, %d]", def, d.Min, d.Max)
+		}
+		if p == nil {
+			return def, nil
 		}
 		return policy.Get(p, policy.Int(d.ID, def, d.Min, d.Max, settings...)), nil
 	case "enum":
@@ -321,6 +343,9 @@ func (b *bridge) addEnum(p *policy.P, d OptionDecl, settings []policy.Setting) (
 		if !found {
 			return nil, fmt.Errorf("default %q is not a choice", def)
 		}
+		if p == nil {
+			return def, nil
+		}
 		return policy.Get(p, policy.Enum(d.ID, def, choices, settings...)), nil
 	case allInts:
 		def, ok := intValue(d.Default)
@@ -336,6 +361,9 @@ func (b *bridge) addEnum(p *policy.P, d OptionDecl, settings []policy.Setting) (
 		}
 		if !found {
 			return nil, fmt.Errorf("default %d is not a choice", def)
+		}
+		if p == nil {
+			return def, nil
 		}
 		return policy.Get(p, policy.Enum(d.ID, def, choices, settings...)), nil
 	}
@@ -380,6 +408,9 @@ func (b *bridge) addList(p *policy.P, d OptionDecl, settings []policy.Setting) (
 			}
 			def = append(def, s)
 		}
+		if p == nil {
+			return def, nil
+		}
 		return policy.GetList(p, policy.List(d.ID, def, domain, settings...)), nil
 	case allInts:
 		domain := make([]policy.Choice[int], 0, len(d.Choices))
@@ -396,6 +427,9 @@ func (b *bridge) addList(p *policy.P, d OptionDecl, settings []policy.Setting) (
 				return nil, fmt.Errorf("default %v is not in the domain", v)
 			}
 			def = append(def, n)
+		}
+		if p == nil {
+			return def, nil
 		}
 		return policy.GetList(p, policy.List(d.ID, def, domain, settings...)), nil
 	}
@@ -632,6 +666,13 @@ func (b *bridge) validate() []error {
 			if _, ok := groupNamed(d.Group); !ok {
 				add("%s: unknown group %q", what, d.Group)
 			}
+		}
+	}
+	for i, d := range b.decls.Services {
+		what := fmt.Sprintf("service %d", i)
+		need(what, d.Handler)
+		if d.EveryMS < 0 {
+			add("%s: negative everyMs", what)
 		}
 	}
 	return errs
