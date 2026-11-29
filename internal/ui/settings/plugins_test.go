@@ -545,12 +545,11 @@ export async function sync() {}`
 	tester.Advance(time.Second)
 	tester.Frame()
 	for _, text := range []string{
-		"Focus Mode", locales.PluginsVersion("1.5.0"), locales.PluginsByAuthor("Ada", "1.5.0"),
-		locales.PluginsLicense("MIT"), locales.PluginsHomepage(homepage),
+		"Focus Mode", "by Ada · v1.5.0 · MIT", locales.PluginsHomepage(homepage),
 		"Dims everything but the paragraph being written.",
 		locales.PluginsGrantedNetwork("api.example.com"), locales.PluginsGrantedStorage(),
-		locales.PluginsRunsWhileHidden(), locales.PluginsEnabled(), locales.PluginsAbout(),
-		locales.PluginsAccess(), locales.PluginsBackToList(), "Mode", "Focus mode",
+		locales.PluginsRunsWhileHidden(), locales.PluginsAccess(), locales.PluginsOptions(),
+		locales.PluginsBackToList(), "Mode", "Focus mode",
 	} {
 		if !tester.HasText(text) {
 			t.Fatalf("missing panel text %q in %#v", text, tester.Texts())

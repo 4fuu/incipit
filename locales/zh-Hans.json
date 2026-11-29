@@ -84,6 +84,7 @@
   "pluginsVerified": "已验证",
   "pluginsDeveloper": "开发者",
   "pluginsAccess": "权限",
+  "pluginsOptions": "选项",
   "pluginsAccessNetwork": "此插件将能够访问：{hosts}",
   "pluginsAccessStorage": "此插件将能够读取此笔记本的内容。",
   "pluginsUpdateAccessNetwork": "此版本新增：将能够访问：{hosts}",

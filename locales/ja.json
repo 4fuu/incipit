@@ -84,6 +84,7 @@
   "pluginsVerified": "Verified",
   "pluginsDeveloper": "Developer",
   "pluginsAccess": "Access",
+  "pluginsOptions": "Options",
   "pluginsAccessNetwork": "This plugin will be able to reach: {hosts}",
   "pluginsAccessStorage": "This plugin will be able to read this notebook's contents.",
   "pluginsUpdateAccessNetwork": "New in this version: will be able to reach: {hosts}",

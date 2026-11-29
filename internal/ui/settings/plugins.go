@@ -257,92 +257,126 @@ func (s *State) pluginPanel(c *ui.Context, semantic theme.Theme, sec Section) {
 		name = detail.ID
 	}
 	notice := pluginNoticeOf(data.Notice, appsettings.PluginNoticeEnable, appsettings.PluginNoticeRemove)
-	ui.Row(c).WidthPercent(100).PaddingX(theme.Space04.DIPs(scale)).Children(func() {
+	inset := theme.Space04.DIPs(scale)
+	animate := s.motion(c)
+
+	ui.Row(c).WidthPercent(100).PaddingX(inset).Children(func() {
 		components.Button{
 			Key:     "plugin-back",
 			Label:   locales.PluginsBackToList(),
 			Style:   components.SubtleButton,
 			Size:    components.MediumButton,
-			Animate: s.motion(c),
-			Action: func() {
-				s.apply(appsettings.ClosePlugin())
-			},
+			Animate: animate,
+			Action:  func() { s.apply(appsettings.ClosePlugin()) },
 		}.View(c, semantic)
 	})
 	s.pluginNotice(c, semantic, notice)
-	s.section(c, semantic, sec, func() {
-		components.SettingRow{
-			Label:       locales.PluginsEnabled(),
-			Description: locales.PluginsEnabledDescription(),
-			Control: func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).Children(func() {
-					components.Switch{
-						Key:      "plugin-panel-enabled-" + detail.ID,
-						Label:    locales.PluginsEnableNamed(name),
-						Selected: detail.Enabled,
-						Disabled: !data.Enabled,
-						Animate:  s.motion(c),
-						Action: func(on bool) {
-							s.apply(appsettings.SetPluginEnabled(detail.ID, on))
-						},
-					}.View(c, semantic)
-					components.IconButton{
-						Key:     "plugin-panel-remove-" + detail.ID,
-						Label:   locales.PluginsRemoveNamed(name),
-						Tooltip: locales.PluginsRemove(),
-						Icon:    components.IconTrash.SVG(),
-						Style:   components.SubtleButton,
-						Size:    components.MediumButton,
-						Animate: s.motion(c),
-						Action: func() {
-							s.apply(appsettings.RemovePlugin(detail.ID))
-						},
-					}.View(c, semantic)
-				})
-			},
-		}.View(c, semantic)
-		components.SettingRow{
-			Label: locales.PluginsAbout(),
-			DescriptionText: func() {
-				s.pluginMeta(c, semantic, detail.Author, detail.Version)
-				if detail.License != "" {
-					components.Label(c, locales.PluginsLicense(detail.License), theme.TextSmall,
-						semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+
+	// The header sits outside any card: the plugin is the page's subject,
+	// its name a headline, the enable switch and remove beside it, and the
+	// metadata and description a step down. Sections follow as their own
+	// cards, so the panel reads as levels rather than one flat list.
+	ui.Column(c).WidthPercent(100).PaddingX(inset).Gap(theme.Space04.DIPs(scale)).Children(func() {
+		ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).
+			Gap(theme.Space16.DIPs(scale)).Children(func() {
+			ui.Text(c, name).Font(theme.UIFontFamily).
+				FontSize(theme.HeadlineXLarge.Size(scale)).
+				FixedLineHeight(theme.HeadlineXLarge.Size(scale) * theme.HeadlineLineHeight).
+				TextColor(semantic.Text.Heading).FontWeight(600).MinWidth(0)
+			ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).Shrink(0).Children(func() {
+				components.Switch{
+					Key:      "plugin-panel-enabled-" + detail.ID,
+					Label:    locales.PluginsEnableNamed(name),
+					Selected: detail.Enabled,
+					Disabled: !data.Enabled,
+					Animate:  animate,
+					Action:   func(on bool) { s.apply(appsettings.SetPluginEnabled(detail.ID, on)) },
+				}.View(c, semantic)
+				components.IconButton{
+					Key:     "plugin-panel-remove-" + detail.ID,
+					Label:   locales.PluginsRemoveNamed(name),
+					Tooltip: locales.PluginsRemove(),
+					Icon:    components.IconTrash.SVG(),
+					Style:   components.SubtleButton,
+					Size:    components.MediumButton,
+					Animate: animate,
+					Action:  func() { s.apply(appsettings.RemovePlugin(detail.ID)) },
+				}.View(c, semantic)
+			})
+		})
+		meta := locales.PluginsByAuthor(detail.Author, detail.Version)
+		if detail.License != "" {
+			meta += " · " + detail.License
+		}
+		components.Label(c, meta, theme.TextSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+		if detail.Homepage != "" {
+			s.pluginHomepage(c, semantic, detail.Homepage)
+		}
+		if detail.Description != "" {
+			components.Label(c, detail.Description, theme.TextDefault, semantic.Text.Default).WidthPercent(100).MinWidth(0)
+		}
+	})
+
+	sectionGap := theme.Space16.DIPs(scale)
+	ui.Column(c).WidthPercent(100).Padding(sectionGap, 0, 0, 0).Gap(theme.Space08.DIPs(scale)).Children(func() {
+		components.SectionHeader{Label: locales.PluginsAccess()}.View(c, semantic)
+		components.SettingGroup{
+			Key: "plugin-access-" + detail.ID, Label: locales.PluginsAccess(),
+			Children: func() {
+				var rows []string
+				if len(detail.Granted.Network) > 0 {
+					rows = append(rows, locales.PluginsGrantedNetwork(strings.Join(detail.Granted.Network, ", ")))
 				}
-				if detail.Homepage != "" {
-					s.pluginHomepage(c, semantic, detail.Homepage)
-				}
-				if detail.Description != "" {
-					components.Label(c, detail.Description, theme.TextSmall, semantic.Text.Muted).
-						WidthPercent(100).MinWidth(0)
-				}
-			},
-		}.View(c, semantic)
-		components.SettingRow{
-			Label: locales.PluginsAccess(),
-			Last:  true,
-			DescriptionText: func() {
-				if len(detail.Granted.Network) == 0 && !detail.Granted.Storage {
-					components.Label(c, locales.PluginsNoAccess(), theme.TextXSmall,
-						semantic.Text.Muted).WidthPercent(100).MinWidth(0)
-				} else {
-					s.pluginGranted(c, semantic, detail.Granted)
+				if detail.Granted.Storage {
+					rows = append(rows, locales.PluginsGrantedStorage())
 				}
 				if detail.RunsWhileHidden {
-					components.Label(c, locales.PluginsRunsWhileHidden(), theme.TextSmall,
-						semantic.Text.Default).WidthPercent(100).MinWidth(0)
+					rows = append(rows, locales.PluginsRunsWhileHidden())
+				}
+				if len(rows) == 0 {
+					rows = append(rows, locales.PluginsNoAccess())
+				}
+				for i, row := range rows {
+					components.SettingRow{Label: row, Last: i == len(rows)-1}.View(c, semantic)
 				}
 			},
 		}.View(c, semantic)
-		if detail.Showcase != nil {
+	})
+
+	if len(detail.Options) > 0 {
+		ui.Column(c).WidthPercent(100).Padding(sectionGap, 0, 0, 0).Gap(theme.Space08.DIPs(scale)).Children(func() {
+			components.SectionHeader{Label: locales.PluginsOptions()}.View(c, semantic)
+			components.SettingGroup{
+				Key: "plugin-options-" + detail.ID, Label: locales.PluginsOptions(),
+				Children: func() {
+					for i, option := range detail.Options {
+						host := "option-" + option.Key
+						label := s.spell(option.Label)
+						components.SettingRow{
+							Label: label, Last: i == len(detail.Options)-1,
+							LabelText: func() {
+								s.phrase(c, semantic, host, option.Label, theme.TextDefault, semantic.Text.Default)
+							},
+							DescriptionText: func() {
+								if option.Description != "" {
+									s.phrase(c, semantic, host, option.Description, theme.TextSmall, semantic.Text.Muted)
+								}
+							},
+							Control: func() { s.optionControl(c, semantic, option, label, animate) },
+						}.View(c, semantic)
+					}
+				},
+			}.View(c, semantic)
+		})
+	}
+
+	if detail.Showcase != nil {
+		ui.Column(c).WidthPercent(100).Padding(sectionGap, 0, 0, 0).Children(func() {
 			s.policyShowcase(c, semantic, appsettings.Policy{
 				ID: "js." + detail.ID, Enabled: detail.Enabled, Showcase: detail.Showcase,
 			})
-		}
-		if len(detail.Options) > 0 {
-			s.policyOptions(c, semantic, "plugin-"+detail.ID, detail.Options, nil, true, s.motion(c), scale)
-		}
-	})
+		})
+	}
 }
 
 func (s *State) pluginHomepage(c *ui.Context, semantic theme.Theme, homepage string) {

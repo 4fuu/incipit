@@ -1185,6 +1185,20 @@ func (msgs Messages) PluginsAccess() string {
 	return Catalog.Format(msgs.locale, "pluginsAccess", nil)
 }
 
+// PluginsOptions says "Options"
+// in the language the app shows.
+//
+// A plugin panel's section heading for its declared options.
+func PluginsOptions() string { return In(i18n.Locale()).PluginsOptions() }
+
+// PluginsOptions says "Options"
+// in the language of msgs.
+//
+// A plugin panel's section heading for its declared options.
+func (msgs Messages) PluginsOptions() string {
+	return Catalog.Format(msgs.locale, "pluginsOptions", nil)
+}
+
 // PluginsAccessNetwork says "This plugin will be able to reach: {hosts}"
 // in the language the app shows.
 //

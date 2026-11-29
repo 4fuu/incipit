@@ -300,6 +300,10 @@
     "description": "A badge, and the Plugins section that loads from a folder: a developer build."
   },
   "pluginsAccess": "Access",
+  "pluginsOptions": "Options",
+  "@pluginsOptions": {
+    "description": "A plugin panel's section heading for its declared options."
+  },
   "@pluginsAccess": {
     "description": "A badge: the plugin is asking for the capabilities listed beside it."
   },
