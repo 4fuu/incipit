@@ -165,7 +165,10 @@ func (z stageHorizon) Place(heights []float32, bands []int, kept []stageSlot) (r
 				s = stageSlot{across[i], true}
 			case bs+h <= room[true]:
 				s = stageSlot{bc, true}
-			case as+h <= room[false] && (over > 0 || len(heights)-i >= z.Cols):
+			case as+h <= room[false] && as+h <= slices.Max(fill[true])-z.Gap && (over > 0 || len(heights)-i >= z.Cols):
+				// Over the pill while it fits in the window there, reaching
+				// no further than what stands under it, so the field rests
+				// on the pill rather than hanging over it.
 				s = stageSlot{ac, false}
 			default:
 				// Past what the window holds, the field goes on under the

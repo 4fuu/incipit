@@ -30,23 +30,28 @@ func TestBlocksTakeTheirSlotsOutwardFromThePill(t *testing.T) {
 		}
 	}
 	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, RoomAbove: 100}
-	rects, _, slots := z.Place([]float32{50, 60, 70, 80, 80, 80}, nil, nil)
+	rects, _, slots := z.Place([]float32{80, 80, 80, 80, 80, 80}, nil, nil)
 	if rects[0].Y != 20 || rects[1].Y != 20 || rects[2].Y != 20 || rects[3].Y != -100 || rects[5].Y != -100 {
 		t.Fatalf("With no room under the pill, the first three should stand side by side under it, the next three over it: %+v", rects)
 	}
 	// Fewer than a row left, none starts a row over the pill alone.
-	lone, _, _ := z.Place([]float32{50, 60, 70, 80}, nil, nil)
+	lone, _, _ := z.Place([]float32{80, 80, 80, 80}, nil, nil)
 	if lone[3].Y < 0 || lone[3].X != rects[0].X {
 		t.Fatalf("One left should go on under the pill, not alone over it: %+v.", lone[3])
 	}
 	// Past the room over the pill too, the field goes on under it.
-	more, _, _ := z.Place([]float32{50, 60, 70, 80, 80, 80, 150}, nil, nil)
+	more, _, _ := z.Place([]float32{80, 80, 80, 80, 80, 80, 150}, nil, nil)
 	if more[6].Y < 0 || more[6].X != rects[0].X {
 		t.Fatalf("What fits nowhere should go on under the pill, nearest it: %+v.", more[6])
 	}
+	// Over the pill reaches no further than under it: the field rests on
+	// the pill rather than hanging over it.
+	if low, _, _ := z.Place([]float32{50, 60, 70, 80, 80, 80}, nil, nil); low[3].Y < 0 {
+		t.Fatalf("Over the pill should reach no further than under it: %+v.", low)
+	}
 	// A block growing, its columns held, moves none but what stands
 	// beyond it in its half.
-	grown, _, _ := z.Place([]float32{500, 60, 70, 80, 80, 80}, nil, slots)
+	grown, _, _ := z.Place([]float32{500, 80, 80, 80, 80, 80}, nil, slots)
 	for i := 1; i < 6; i++ {
 		if grown[i] != rects[i] {
 			t.Fatalf("Block %d moved as the first grew: %+v to %+v", i, rects[i], grown[i])
