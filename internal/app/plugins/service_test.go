@@ -373,40 +373,45 @@ func TestBrowseRejectsBadSignature(t *testing.T) {
 		t.Fatalf("browse returned entries from an unverified index: %#v", entries)
 	}
 	_, err = service.Install(context.Background(), index.Entries[0], index.Entries[0].Versions[0])
-	wantError(t, err, "verified index")
+	wantError(t, err, "fetched index")
 }
 
-func TestNoKeyRefusesRegistryAndAllowsLoadDir(t *testing.T) {
-	key := newTestKey(t)
+func TestNoKeyAllowsPlainRegistryAndLoadDir(t *testing.T) {
 	bundle := testBundle(t, testManifest("demo"), map[string]string{"index.js": "export default {}"})
-	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
-	index = Index{V: 1, Entries: []Entry{{
+	index := Index{V: 1, Entries: []Entry{{
 		ID:   "demo",
 		Name: "Demo",
 		Versions: []Version{{
 			Version: "1.0.0",
 			API:     jsplugin.API,
-			URL:     srv.URL + "/plugin.zip",
+			URL:     "",
 			SHA256:  sha256Hex(bundle),
 		}},
 	}}}
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	index.Entries[0].Versions[0].URL = srv.URL + "/plugin.zip"
+	mux.HandleFunc("/index.json", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(index)
+	})
+	mux.HandleFunc("/plugin.zip", func(w http.ResponseWriter, r *http.Request) { w.Write(bundle) })
 
 	root := t.TempDir()
 	service, err := New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if entries, err := service.Browse(context.Background()); err != nil || entries != nil {
-		t.Fatalf("browse with no sources = %#v, %v", entries, err)
-	}
 	if err := service.SetConfig(Config{Sources: []string{srv.URL + "/index.json"}}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = service.Browse(context.Background())
-	wantError(t, err, "public key")
-	_, err = service.Install(context.Background(), index.Entries[0], index.Entries[0].Versions[0])
-	wantError(t, err, "public key")
+	entries, err := service.Browse(context.Background())
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("plain registry browse with no key = %#v, %v", entries, err)
+	}
+	if _, err := service.Install(context.Background(), entries[0], entries[0].Versions[0]); err != nil {
+		t.Fatalf("install from plain registry with no key: %v", err)
+	}
 
 	source := writePluginDir(t, testManifest("local"), map[string]string{
 		"index.js":        "export default {}",
@@ -423,7 +428,7 @@ func TestNoKeyRefusesRegistryAndAllowsLoadDir(t *testing.T) {
 	if err != nil || string(data) != "// asset" {
 		t.Fatalf("copied asset = %q, %v", data, err)
 	}
-	if list := service.List(); len(list) != 1 || list[0].Manifest.ID != "local" {
+	if list := service.List(); len(list) != 2 {
 		t.Fatalf("list = %#v", list)
 	}
 }

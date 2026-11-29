@@ -22,6 +22,7 @@ type pagePluginHost struct {
 	config     plugins.Config
 	installed  []plugins.Installed
 	entries    []plugins.Entry
+	discovered []plugins.Entry
 	preview    plugins.Manifest
 	previewErr error
 	browseErr  error
@@ -108,6 +109,10 @@ func (f *pagePluginHost) Browse(context.Context) ([]plugins.Entry, error) {
 		return nil, f.browseErr
 	}
 	return f.entries, nil
+}
+
+func (f *pagePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
+	return f.discovered, nil
 }
 
 func (f *pagePluginHost) Policies() ([]*policy.Policy, []error) { return nil, nil }

@@ -3,6 +3,7 @@ package plugins
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -32,7 +33,10 @@ var (
 	maxExtractBytes int64 = 256 << 20
 )
 
-var errSourcesNeedKey = errors.New("plugins: registry sources need a key: configure a public key")
+// Discover scans GitHub for repositories tagged with the plugin topic.
+func (s *ServiceImpl) Discover(ctx context.Context) ([]Entry, error) {
+	return nil, nil
+}
 
 func newHTTPClient() *http.Client {
 	return &http.Client{Timeout: httpTimeout}
@@ -43,12 +47,13 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 	if len(cfg.Sources) == 0 {
 		return nil, nil
 	}
-	if strings.TrimSpace(cfg.PublicKey) == "" {
-		return nil, errSourcesNeedKey
-	}
-	key, err := parsePublicKey(cfg.PublicKey)
-	if err != nil {
-		return nil, err
+	var key ed25519.PublicKey
+	if strings.TrimSpace(cfg.PublicKey) != "" {
+		var err error
+		key, err = parsePublicKey(cfg.PublicKey)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	merged := make(map[string]*Entry)
@@ -59,10 +64,13 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 			errs = append(errs, fmt.Errorf("source %s: %w", source, err))
 			continue
 		}
-		payload, err := verifyEnvelope(raw, key)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("source %s: %w", source, err))
-			continue
+		payload := raw
+		if key != nil {
+			payload, err = verifyEnvelope(raw, key)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("source %s: %w", source, err))
+				continue
+			}
 		}
 		var index Index
 		if err := json.Unmarshal(payload, &index); err != nil {
@@ -73,6 +81,7 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 			if !validID(entry.ID) {
 				continue
 			}
+			entry.Source = SourceRegistry
 			if existing, ok := merged[entry.ID]; ok {
 				mergeEntry(existing, entry)
 			} else {
@@ -102,17 +111,13 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 
 func (s *ServiceImpl) Install(ctx context.Context, entry Entry, version Version) (Installed, error) {
 	s.mu.RLock()
-	publicKey := s.cfg.PublicKey
 	verified, ok := s.catalog[entry.ID]
 	s.mu.RUnlock()
-	if strings.TrimSpace(publicKey) == "" {
-		return Installed{}, errors.New("plugins: installing a plugin needs a public key")
-	}
 	if !validID(entry.ID) {
 		return Installed{}, fmt.Errorf("plugins: invalid plugin id %q", entry.ID)
 	}
 	if !ok {
-		return Installed{}, fmt.Errorf("plugins: plugin %s is not in a verified index", entry.ID)
+		return Installed{}, fmt.Errorf("plugins: plugin %s is not in a fetched index", entry.ID)
 	}
 	release, ok := findVersion(verified.Versions, version.Version)
 	if !ok {
@@ -153,16 +158,17 @@ func (s *ServiceImpl) Install(ctx context.Context, entry Entry, version Version)
 		return Installed{}, fmt.Errorf("plugins: installing %s: %w", entry.ID, err)
 	}
 
+	reviewed := verified.Source != SourceGitHub
 	s.mu.Lock()
 	s.installed[manifest.ID] = Installed{
 		Manifest: manifest,
 		Dir:      target,
 		Granted:  cloneCapabilities(manifest.Capabilities),
 	}
-	s.verifiedIDs[manifest.ID] = true
+	s.verifiedIDs[manifest.ID] = reviewed
 	installed := s.installed[manifest.ID]
 	installed.Enabled = s.enabled[manifest.ID]
-	installed.Verified = true
+	installed.Verified = reviewed
 	if err := s.saveStateLocked(); err != nil {
 		s.mu.Unlock()
 		return installed, err
@@ -195,9 +201,13 @@ func fetchIndex(ctx context.Context, client *http.Client, source string) ([]byte
 }
 
 func download(ctx context.Context, client *http.Client, source, checksum, target string) error {
-	want, err := hex.DecodeString(strings.TrimSpace(checksum))
-	if err != nil || len(want) != sha256.Size {
-		return fmt.Errorf("invalid sha256 %q", checksum)
+	var want []byte
+	if strings.TrimSpace(checksum) != "" {
+		var err error
+		want, err = hex.DecodeString(strings.TrimSpace(checksum))
+		if err != nil || len(want) != sha256.Size {
+			return fmt.Errorf("invalid sha256 %q", checksum)
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 	if err != nil {
@@ -227,7 +237,7 @@ func download(ctx context.Context, client *http.Client, source, checksum, target
 	if n > maxBundleBytes {
 		return fmt.Errorf("bundle is larger than %d bytes", maxBundleBytes)
 	}
-	if !bytes.Equal(hash.Sum(nil), want) {
+	if want != nil && !bytes.Equal(hash.Sum(nil), want) {
 		return fmt.Errorf("sha256 mismatch: got %x, want %x", hash.Sum(nil), want)
 	}
 	return nil

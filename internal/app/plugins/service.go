@@ -43,6 +43,9 @@ func New(root string) (*ServiceImpl, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(cfg.Sources) == 0 {
+		cfg.Sources = []string{DefaultRegistryURL}
+	}
 	state, err := readState(filepath.Join(root, stateName))
 	if err != nil {
 		return nil, err

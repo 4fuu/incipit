@@ -359,6 +359,9 @@ func (f *fakePluginService) SetEnabled(string, bool) error { return nil }
 func (f *fakePluginService) Browse(context.Context) ([]plugins.Entry, error) {
 	return nil, nil
 }
+func (f *fakePluginService) Discover(context.Context) ([]plugins.Entry, error) {
+	return nil, nil
+}
 func (f *fakePluginService) Policies() ([]*policy.Policy, []error) { return nil, nil }
 
 func (f *fakePluginService) Data(id string) (*plugins.DataStore, error) {

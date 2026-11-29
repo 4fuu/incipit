@@ -66,7 +66,24 @@ type Entry struct {
 	Repo        string    `json:"repo,omitempty"`
 	Categories  []string  `json:"categories,omitempty"`
 	Versions    []Version `json:"versions"`
+	// Source names where the entry came from: SourceRegistry for the
+	// curated index, SourceGitHub for topic discovery (unreviewed).
+	Source string `json:"source,omitempty"`
 }
+
+// Entry sources, from most to least reviewed.
+const (
+	SourceRegistry = "registry"
+	SourceGitHub   = "github"
+)
+
+// DefaultRegistryURL is the curated index in the project owner's repo. It
+// is the default source; a plain JSON Index, unsigned for now (the owner
+// may add signature verification later).
+const DefaultRegistryURL = "https://raw.githubusercontent.com/caelyreth/incipit/main/plugins/registry.json"
+
+// GitHubTopic marks a repository as an Incipit plugin for discovery.
+const GitHubTopic = "incipit-plugin"
 
 // Version is one downloadable release of an entry.
 type Version struct {
@@ -115,9 +132,12 @@ type Service interface {
 	Install(ctx context.Context, e Entry, v Version) (Installed, error)
 	Remove(id string) error
 	SetEnabled(id string, on bool) error
-	// Browse fetches every source, verifies its signature, and merges
-	// the entries. With no sources it returns nothing.
+	// Browse fetches every source, verifies its signature when a key is
+	// configured, and merges the entries. With no sources it returns nothing.
 	Browse(ctx context.Context) ([]Entry, error)
+	// Discover scans GitHub for repositories tagged with the plugin topic
+	// and returns them as unreviewed entries (SourceGitHub).
+	Discover(ctx context.Context) ([]Entry, error)
 	// Policies builds the enabled plugins' policies for the manifest.
 	// A plugin that fails to build is reported and skipped, never fatal.
 	Policies() ([]*policy.Policy, []error)

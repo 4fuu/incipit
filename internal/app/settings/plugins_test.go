@@ -137,6 +137,10 @@ func (f *fakePluginHost) Browse(context.Context) ([]plugins.Entry, error) {
 	return f.entries, nil
 }
 
+func (f *fakePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
+	return nil, nil
+}
+
 func (f *fakePluginHost) Policies() ([]*policy.Policy, []error) { return nil, nil }
 
 func (f *fakePluginHost) Data(id string) (*plugins.DataStore, error) {
