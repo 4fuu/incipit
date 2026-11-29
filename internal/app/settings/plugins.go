@@ -48,12 +48,14 @@ const (
 	PluginNoticeRemove
 	PluginNoticeEnable
 	PluginNoticeBrowse
+	PluginNoticeDiscover
 	PluginNoticeLoad
 )
 
-// PluginListing is one registry entry with the version this build can
-// install: the newest compatible release, or the newest compatible
-// withdrawn one when every compatible release was withdrawn.
+// PluginListing is one browse entry — from the curated registry or a
+// GitHub scan — with the version this build can install: the newest
+// compatible release, or the newest compatible withdrawn one when every
+// compatible release was withdrawn.
 type PluginListing struct {
 	Entry     plugins.Entry
 	Version   plugins.Version
@@ -117,7 +119,12 @@ type PluginsData struct {
 	Enabled   bool
 	Sources   int
 	Installed []plugins.Installed
-	Browse    []PluginListing
+	// Browse is the curated registry's entries; Discovered is the
+	// unreviewed set a GitHub scan found.
+	Browse     []PluginListing
+	Discovered []PluginListing
+	// DiscoverNotice is the last GitHub scan's failure, or nil.
+	DiscoverNotice *PluginNotice
 	// Pending is the plugin the page asks the person to approve, or nil.
 	Pending *PluginApproval
 	// Detail is the installed plugin whose panel the page shows, or nil.
@@ -127,7 +134,9 @@ type PluginsData struct {
 	// Browsed is whether a fetch has run, so an empty list reads as "none
 	// found" rather than "not looked for".
 	Browsed bool
-	Notice  *PluginNotice
+	// Notice is the last failure the page reports outside a GitHub scan,
+	// or nil.
+	Notice *PluginNotice
 }
 
 // SetPluginsEnabled turns the plugin host on or off.
@@ -278,17 +287,27 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		s.pluginNotice = nil
 		return Outcome{Applied: true}, nil
 	case ChangePluginBrowse:
-		ctx, cancel := pluginContext()
-		defer cancel()
-		entries, err := s.Plugins.Browse(ctx)
+		browseCtx, cancelBrowse := pluginContext()
+		entries, browseErr := s.Plugins.Browse(browseCtx)
+		cancelBrowse()
 		s.pluginBrowsed = true
-		if err != nil {
+		if browseErr != nil {
 			s.pluginBrowse = nil
-			s.noticePlugin(PluginNoticeBrowse, locales.PluginsBrowseFailed(), err)
+			s.noticePlugin(PluginNoticeBrowse, locales.PluginsBrowseFailed(), browseErr)
+		} else {
+			s.pluginBrowse = entries
+			s.pluginNotice = nil
+		}
+		discoverCtx, cancelDiscover := pluginContext()
+		discovered, discoverErr := s.Plugins.Discover(discoverCtx)
+		cancelDiscover()
+		if discoverErr != nil {
+			s.pluginDiscovered = nil
+			s.noticeDiscover(discoverErr)
 			return Outcome{Applied: true}, nil
 		}
-		s.pluginBrowse = entries
-		s.pluginNotice = nil
+		s.pluginDiscovered = discovered
+		s.pluginDiscoverNotice = nil
 		return Outcome{Applied: true}, nil
 	case ChangePluginLoad:
 		path := strings.TrimSpace(change.PluginPath)
@@ -470,6 +489,14 @@ func (s *State) noticePlugin(kind PluginNoticeKind, title string, err error) {
 	s.pluginNotice = notice
 }
 
+func (s *State) noticeDiscover(err error) {
+	notice := &PluginNotice{Kind: PluginNoticeDiscover, Title: locales.PluginsDiscoverFailed()}
+	if err != nil {
+		notice.Detail = err.Error()
+	}
+	s.pluginDiscoverNotice = notice
+}
+
 func pluginContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), pluginTimeout)
 }
@@ -493,24 +520,8 @@ func (s State) pluginsData() PluginsData {
 	for _, item := range installed {
 		versions[item.Manifest.ID] = item.Manifest.Version
 	}
-	browse := make([]PluginListing, 0, len(s.pluginBrowse))
-	for _, entry := range s.pluginBrowse {
-		version, ok := latestCompatible(entry)
-		if !ok {
-			continue
-		}
-		current, installedNow := versions[entry.ID]
-		listing := PluginListing{Entry: entry, Version: version, Installed: installedNow}
-		listing.Update = installedNow && !version.Yanked &&
-			version.Version != current && compareVersions(version.Version, current) > 0
-		browse = append(browse, listing)
-	}
-	sort.SliceStable(browse, func(i, j int) bool {
-		if browse[i].Entry.Name != browse[j].Entry.Name {
-			return browse[i].Entry.Name < browse[j].Entry.Name
-		}
-		return browse[i].Entry.ID < browse[j].Entry.ID
-	})
+	browse := pluginListings(s.pluginBrowse, plugins.SourceRegistry, versions)
+	discovered := pluginListings(s.pluginDiscovered, plugins.SourceGitHub, versions)
 	var pending *PluginApproval
 	if s.pluginApproval != nil {
 		approval := *s.pluginApproval
@@ -529,16 +540,18 @@ func (s State) pluginsData() PluginsData {
 		}
 	}
 	return PluginsData{
-		Available: true,
-		Enabled:   config.Enabled,
-		Sources:   len(config.Sources),
-		Installed: installed,
-		Browse:    browse,
-		Pending:   pending,
-		Detail:    detail,
-		DetailAccess: s.pluginAccess && detail != nil,
-		Browsed:   s.pluginBrowsed,
-		Notice:    s.pluginNotice,
+		Available:      true,
+		Enabled:        config.Enabled,
+		Sources:        len(config.Sources),
+		Installed:      installed,
+		Browse:         browse,
+		Discovered:     discovered,
+		DiscoverNotice: s.pluginDiscoverNotice,
+		Pending:        pending,
+		Detail:         detail,
+		DetailAccess:   s.pluginAccess && detail != nil,
+		Browsed:        s.pluginBrowsed,
+		Notice:         s.pluginNotice,
 	}
 }
 
@@ -646,6 +659,34 @@ func serviceDecls(plugin jsplugin.Plugin) (decls []jsplugin.ServiceDecl, err err
 		}
 	}()
 	return jsplugin.ServiceDecls(plugin)
+}
+
+// pluginListings pairs entries with the release this build can install,
+// sorts them by name, and names the source of any entry that came without
+// one, so the page can tell curated from discovered.
+func pluginListings(entries []plugins.Entry, source string, versions map[string]string) []PluginListing {
+	listings := make([]PluginListing, 0, len(entries))
+	for _, entry := range entries {
+		version, ok := latestCompatible(entry)
+		if !ok {
+			continue
+		}
+		if entry.Source == "" {
+			entry.Source = source
+		}
+		current, installedNow := versions[entry.ID]
+		listing := PluginListing{Entry: entry, Version: version, Installed: installedNow}
+		listing.Update = installedNow && !version.Yanked &&
+			version.Version != current && compareVersions(version.Version, current) > 0
+		listings = append(listings, listing)
+	}
+	sort.SliceStable(listings, func(i, j int) bool {
+		if listings[i].Entry.Name != listings[j].Entry.Name {
+			return listings[i].Entry.Name < listings[j].Entry.Name
+		}
+		return listings[i].Entry.ID < listings[j].Entry.ID
+	})
+	return listings
 }
 
 // latestCompatible is the newest release this build can run: its API is

@@ -101,9 +101,24 @@ export async function predict(req) { return { text: "" }; }`)
 			{ID: "ai-write", Name: "AI 续写", Author: "智能写作", Versions: []plugins.Version{
 				{Version: "0.9.0", API: jsplugin.API, Capabilities: plugins.Capabilities{Network: []string{"api.openai.com"}}},
 			}},
-			{ID: "word-count", Name: "字数统计", Author: "小工具", Description: "实时统计字数与阅读时长。", Versions: []plugins.Version{
-				{Version: "1.0.0", API: jsplugin.API},
-			}},
+			{ID: "word-count", Name: "字数统计", Author: "小工具", Repo: "https://github.com/tools/incipit-word-count",
+				Description: "实时统计字数与阅读时长。", Versions: []plugins.Version{
+					{Version: "1.0.0", API: jsplugin.API},
+				}},
+		},
+		discovered: []plugins.Entry{
+			{
+				ID: "outline", Name: "大纲导航", Author: "社区作者", Source: plugins.SourceGitHub,
+				Repo:        "https://github.com/example/incipit-outline",
+				Description: "在侧栏生成当前笔记的大纲，点击跳转到对应段落。",
+				Versions:    []plugins.Version{{Version: "0.2.0", API: jsplugin.API}},
+			},
+			{
+				ID: "daily-note", Name: "每日笔记", Author: "Lin", Source: plugins.SourceGitHub,
+				Repo:        "https://github.com/lin/incipit-daily",
+				Description: "按日期自动创建并整理每日笔记。",
+				Versions:    []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
+			},
 		},
 	}
 	_, state := pluginsPage(t, host)

@@ -63,6 +63,7 @@ const (
 	IconUndo            IconName = "undo-2"
 	IconWarning         IconName = "triangle-alert"
 	IconExport          IconName = "share"
+	IconExternalLink    IconName = "external-link"
 	IconDuplicate       IconName = "files"
 	IconColumns         IconName = "columns-2"
 	IconPalette         IconName = "palette"
@@ -129,6 +130,7 @@ var AllIcons = [...]IconName{
 	IconUndo,
 	IconWarning,
 	IconExport,
+	IconExternalLink,
 	IconDuplicate,
 	IconColumns,
 	IconPalette,

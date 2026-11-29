@@ -30,11 +30,16 @@ type State struct {
 	// Plugins is the host the Plugins page drives. It is nil when this
 	// build has no host, and the page then says so and offers nothing.
 	Plugins plugins.Service
-	// pluginBrowse is the last registry fetch, pluginBrowsed whether one
-	// ran, and pluginNotice the last failure the page reports.
-	pluginBrowse  []plugins.Entry
-	pluginBrowsed bool
-	pluginNotice  *PluginNotice
+	// pluginBrowse is the last registry fetch, pluginDiscovered the last
+	// GitHub scan, pluginBrowsed whether one ran, and pluginNotice the last
+	// failure the page reports.
+	pluginBrowse     []plugins.Entry
+	pluginDiscovered []plugins.Entry
+	pluginBrowsed    bool
+	pluginNotice     *PluginNotice
+	// pluginDiscoverNotice is the last GitHub scan's failure, kept apart
+	// from the page's other notices so the community tier can report it.
+	pluginDiscoverNotice *PluginNotice
 	// pluginApproval is the install or developer load waiting for the
 	// person to approve the capabilities it asks.
 	pluginApproval *PluginApproval

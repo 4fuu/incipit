@@ -1027,6 +1027,34 @@ func (msgs Messages) PluginsHomepage(homepage string) string {
 	return Catalog.Format(msgs.locale, "pluginsHomepage", map[string]any{"homepage": homepage})
 }
 
+// PluginsOpenHomepage says "Homepage"
+// in the language the app shows.
+//
+// The button that opens a plugin's homepage in the browser.
+func PluginsOpenHomepage() string { return In(i18n.Locale()).PluginsOpenHomepage() }
+
+// PluginsOpenHomepage says "Homepage"
+// in the language of msgs.
+//
+// The button that opens a plugin's homepage in the browser.
+func (msgs Messages) PluginsOpenHomepage() string {
+	return Catalog.Format(msgs.locale, "pluginsOpenHomepage", nil)
+}
+
+// PluginsOpenRepo says "Open {repo} in the browser"
+// in the language the app shows.
+//
+// Assistive technology: a plugin's repository link.
+func PluginsOpenRepo(repo string) string { return In(i18n.Locale()).PluginsOpenRepo(repo) }
+
+// PluginsOpenRepo says "Open {repo} in the browser"
+// in the language of msgs.
+//
+// Assistive technology: a plugin's repository link.
+func (msgs Messages) PluginsOpenRepo(repo string) string {
+	return Catalog.Format(msgs.locale, "pluginsOpenRepo", map[string]any{"repo": repo})
+}
+
 // PluginsNoAccess says "No network or notebook access."
 // in the language the app shows.
 //
@@ -1467,6 +1495,110 @@ func PluginsBrowseFailed() string { return In(i18n.Locale()).PluginsBrowseFailed
 // The Browse section's notice when a fetch failed.
 func (msgs Messages) PluginsBrowseFailed() string {
 	return Catalog.Format(msgs.locale, "pluginsBrowseFailed", nil)
+}
+
+// PluginsDiscovered says "Community"
+// in the language the app shows.
+//
+// The Browse subsection listing plugins discovered on GitHub.
+func PluginsDiscovered() string { return In(i18n.Locale()).PluginsDiscovered() }
+
+// PluginsDiscovered says "Community"
+// in the language of msgs.
+//
+// The Browse subsection listing plugins discovered on GitHub.
+func (msgs Messages) PluginsDiscovered() string {
+	return Catalog.Format(msgs.locale, "pluginsDiscovered", nil)
+}
+
+// PluginsDiscoveredDescription says "Found on GitHub by topic; not reviewed by Incipit."
+// in the language the app shows.
+func PluginsDiscoveredDescription() string { return In(i18n.Locale()).PluginsDiscoveredDescription() }
+
+// PluginsDiscoveredDescription says "Found on GitHub by topic; not reviewed by Incipit."
+// in the language of msgs.
+func (msgs Messages) PluginsDiscoveredDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsDiscoveredDescription", nil)
+}
+
+// PluginsUnreviewed says "Unreviewed"
+// in the language the app shows.
+//
+// A badge: the plugin was discovered on GitHub and has not been reviewed.
+func PluginsUnreviewed() string { return In(i18n.Locale()).PluginsUnreviewed() }
+
+// PluginsUnreviewed says "Unreviewed"
+// in the language of msgs.
+//
+// A badge: the plugin was discovered on GitHub and has not been reviewed.
+func (msgs Messages) PluginsUnreviewed() string {
+	return Catalog.Format(msgs.locale, "pluginsUnreviewed", nil)
+}
+
+// PluginsDiscoverEmpty says "No community plugins yet."
+// in the language the app shows.
+//
+// The community subsection before a GitHub scan.
+func PluginsDiscoverEmpty() string { return In(i18n.Locale()).PluginsDiscoverEmpty() }
+
+// PluginsDiscoverEmpty says "No community plugins yet."
+// in the language of msgs.
+//
+// The community subsection before a GitHub scan.
+func (msgs Messages) PluginsDiscoverEmpty() string {
+	return Catalog.Format(msgs.locale, "pluginsDiscoverEmpty", nil)
+}
+
+// PluginsDiscoverEmptyDescription says "Refresh to scan GitHub for plugins."
+// in the language the app shows.
+func PluginsDiscoverEmptyDescription() string {
+	return In(i18n.Locale()).PluginsDiscoverEmptyDescription()
+}
+
+// PluginsDiscoverEmptyDescription says "Refresh to scan GitHub for plugins."
+// in the language of msgs.
+func (msgs Messages) PluginsDiscoverEmptyDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsDiscoverEmptyDescription", nil)
+}
+
+// PluginsDiscoverNothing says "No community plugins found."
+// in the language the app shows.
+//
+// The community subsection when a scan found no repositories.
+func PluginsDiscoverNothing() string { return In(i18n.Locale()).PluginsDiscoverNothing() }
+
+// PluginsDiscoverNothing says "No community plugins found."
+// in the language of msgs.
+//
+// The community subsection when a scan found no repositories.
+func (msgs Messages) PluginsDiscoverNothing() string {
+	return Catalog.Format(msgs.locale, "pluginsDiscoverNothing", nil)
+}
+
+// PluginsDiscoverNothingDescription says "No GitHub repositories are tagged as Incipit plugins."
+// in the language the app shows.
+func PluginsDiscoverNothingDescription() string {
+	return In(i18n.Locale()).PluginsDiscoverNothingDescription()
+}
+
+// PluginsDiscoverNothingDescription says "No GitHub repositories are tagged as Incipit plugins."
+// in the language of msgs.
+func (msgs Messages) PluginsDiscoverNothingDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsDiscoverNothingDescription", nil)
+}
+
+// PluginsDiscoverFailed says "Couldn't scan GitHub."
+// in the language the app shows.
+//
+// The community subsection's notice when the GitHub scan failed.
+func PluginsDiscoverFailed() string { return In(i18n.Locale()).PluginsDiscoverFailed() }
+
+// PluginsDiscoverFailed says "Couldn't scan GitHub."
+// in the language of msgs.
+//
+// The community subsection's notice when the GitHub scan failed.
+func (msgs Messages) PluginsDiscoverFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsDiscoverFailed", nil)
 }
 
 // PluginsWithdrawn says "Withdrawn"
