@@ -55,7 +55,7 @@ var intentNames = struct {
 	names []string
 }{names: []string{"", "Type", "Delete", "Break", "SoftBreak", "Paste", "Cut", "Compose",
 	"CancelComposition", "Move", "VisualMove", "Place", "Leave", "Return", "SelectScope", "Dismiss",
-	"MoveNode", "Timer", "Undo", "Redo", "Command"}}
+	"MoveNode", "Timer", "Undo", "Redo", "Command", "Agent"}}
 
 // NewIntentKind declares a feature's intent kind. The name is its
 // identity: declaring a name again returns the same kind.
