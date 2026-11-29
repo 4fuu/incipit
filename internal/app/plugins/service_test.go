@@ -4,10 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -22,20 +19,6 @@ import (
 	"github.com/caelyreth/incipit/internal/app/phrases"
 	"github.com/egoist/mygo/i18n"
 )
-
-type testKey struct {
-	private ed25519.PrivateKey
-	public  string
-}
-
-func newTestKey(t *testing.T) testKey {
-	t.Helper()
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return testKey{private: private, public: base64.StdEncoding.EncodeToString(public)}
-}
 
 func testManifest(id string) Manifest {
 	return Manifest{
@@ -116,27 +99,13 @@ func writePluginDir(t *testing.T, manifest Manifest, files map[string]string) st
 	return dir
 }
 
-// signedServer serves whatever index points at when asked, signed by signer.
-func signedServer(t *testing.T, signer ed25519.PrivateKey, index *Index, bundle []byte) *httptest.Server {
+// indexServer serves whatever index points at when asked, as plain JSON.
+func indexServer(t *testing.T, index *Index, bundle []byte) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/index.json", func(w http.ResponseWriter, r *http.Request) {
-		payload, err := json.Marshal(*index)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		sig := ed25519.Sign(signer, payload)
-		envelope := map[string]any{
-			"v":       1,
-			"payload": payload,
-			"signatures": []map[string]string{{
-				"kid": "test",
-				"sig": base64.StdEncoding.EncodeToString(sig),
-			}},
-		}
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(envelope); err != nil {
+		if err := json.NewEncoder(w).Encode(*index); err != nil {
 			t.Error(err)
 		}
 	})
@@ -191,15 +160,14 @@ func wantError(t *testing.T, err error, contains string) {
 	}
 }
 
-func TestInstallFromSignedIndex(t *testing.T) {
-	key := newTestKey(t)
+func TestInstallFromIndex(t *testing.T) {
 	manifest := testManifest("demo")
 	bundle := testBundle(t, manifest, map[string]string{
 		"index.js":        "export default {}",
 		"assets/note.txt": "an asset",
 	})
 	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
+	srv := indexServer(t, &index, bundle)
 	index = Index{V: 1, Entries: []Entry{{
 		ID:   "demo",
 		Name: "Demo",
@@ -212,9 +180,8 @@ func TestInstallFromSignedIndex(t *testing.T) {
 		}},
 	}}}
 	service, root := newTestService(t, Config{
-		Enabled:   true,
-		Sources:   []string{srv.URL + "/index.json"},
-		PublicKey: key.public,
+		Enabled: true,
+		Sources: []string{srv.URL + "/index.json"},
 	})
 
 	entries, err := service.Browse(context.Background())
@@ -280,10 +247,9 @@ func TestInstallFromSignedIndex(t *testing.T) {
 }
 
 func TestInstallRejectsChecksumMismatch(t *testing.T) {
-	key := newTestKey(t)
 	bundle := testBundle(t, testManifest("demo"), map[string]string{"index.js": "export default {}"})
 	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
+	srv := indexServer(t, &index, bundle)
 	index = Index{V: 1, Entries: []Entry{{
 		ID:   "demo",
 		Name: "Demo",
@@ -295,8 +261,7 @@ func TestInstallRejectsChecksumMismatch(t *testing.T) {
 		}},
 	}}}
 	service, root := newTestService(t, Config{
-		Sources:   []string{srv.URL + "/index.json"},
-		PublicKey: key.public,
+		Sources: []string{srv.URL + "/index.json"},
 	})
 	entries, err := service.Browse(context.Background())
 	if err != nil {
@@ -311,13 +276,12 @@ func TestInstallRejectsChecksumMismatch(t *testing.T) {
 }
 
 func TestInstallRejectsZipSlip(t *testing.T) {
-	key := newTestKey(t)
 	bundle := testBundle(t, testManifest("demo"), map[string]string{
 		"index.js":          "export default {}",
 		"../../escaped.txt": "escaped",
 	})
 	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
+	srv := indexServer(t, &index, bundle)
 	index = Index{V: 1, Entries: []Entry{{
 		ID:   "demo",
 		Name: "Demo",
@@ -329,8 +293,7 @@ func TestInstallRejectsZipSlip(t *testing.T) {
 		}},
 	}}}
 	service, root := newTestService(t, Config{
-		Sources:   []string{srv.URL + "/index.json"},
-		PublicKey: key.public,
+		Sources: []string{srv.URL + "/index.json"},
 	})
 	entries, err := service.Browse(context.Background())
 	if err != nil {
@@ -345,35 +308,6 @@ func TestInstallRejectsZipSlip(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "demo")); !os.IsNotExist(err) {
 		t.Fatalf("plugin was installed: %v", err)
 	}
-}
-
-func TestBrowseRejectsBadSignature(t *testing.T) {
-	key := newTestKey(t)
-	other := newTestKey(t)
-	bundle := testBundle(t, testManifest("demo"), map[string]string{"index.js": "export default {}"})
-	var index Index
-	srv := signedServer(t, other.private, &index, bundle)
-	index = Index{V: 1, Entries: []Entry{{
-		ID:   "demo",
-		Name: "Demo",
-		Versions: []Version{{
-			Version: "1.0.0",
-			API:     jsplugin.API,
-			URL:     srv.URL + "/plugin.zip",
-			SHA256:  sha256Hex(bundle),
-		}},
-	}}}
-	service, _ := newTestService(t, Config{
-		Sources:   []string{srv.URL + "/index.json"},
-		PublicKey: key.public,
-	})
-	entries, err := service.Browse(context.Background())
-	wantError(t, err, "signature")
-	if len(entries) != 0 {
-		t.Fatalf("browse returned entries from an unverified index: %#v", entries)
-	}
-	_, err = service.Install(context.Background(), index.Entries[0], index.Entries[0].Versions[0])
-	wantError(t, err, "fetched index")
 }
 
 func TestNoKeyAllowsPlainRegistryAndLoadDir(t *testing.T) {
@@ -504,10 +438,9 @@ func TestEnablePersists(t *testing.T) {
 }
 
 func TestInstallRejectsYankedAndIncompatibleVersions(t *testing.T) {
-	key := newTestKey(t)
 	bundle := testBundle(t, testManifest("demo"), map[string]string{"index.js": "export default {}"})
 	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
+	srv := indexServer(t, &index, bundle)
 	index = Index{V: 1, Entries: []Entry{
 		{
 			ID:   "demo",
@@ -532,8 +465,7 @@ func TestInstallRejectsYankedAndIncompatibleVersions(t *testing.T) {
 		},
 	}}
 	service, root := newTestService(t, Config{
-		Sources:   []string{srv.URL + "/index.json"},
-		PublicKey: key.public,
+		Sources: []string{srv.URL + "/index.json"},
 	})
 	entries, err := service.Browse(context.Background())
 	if err != nil {
@@ -553,7 +485,6 @@ func TestInstallRejectsYankedAndIncompatibleVersions(t *testing.T) {
 }
 
 func TestBrowseMergesSourcesAroundDeadSource(t *testing.T) {
-	key := newTestKey(t)
 	firstManifest := testManifest("one")
 	firstBundle := testBundle(t, firstManifest, map[string]string{"index.js": "first"})
 	secondManifest := testManifest("one")
@@ -561,7 +492,7 @@ func TestBrowseMergesSourcesAroundDeadSource(t *testing.T) {
 	secondBundle := testBundle(t, secondManifest, map[string]string{"index.js": "second"})
 
 	var firstIndex Index
-	first := signedServer(t, key.private, &firstIndex, firstBundle)
+	first := indexServer(t, &firstIndex, firstBundle)
 	firstIndex = Index{V: 1, Entries: []Entry{{
 		ID:   "one",
 		Name: "One",
@@ -574,7 +505,7 @@ func TestBrowseMergesSourcesAroundDeadSource(t *testing.T) {
 	}}}
 
 	var secondIndex Index
-	second := signedServer(t, key.private, &secondIndex, secondBundle)
+	second := indexServer(t, &secondIndex, secondBundle)
 	secondIndex = Index{V: 1, Entries: []Entry{
 		{
 			ID:   "one",
@@ -601,8 +532,7 @@ func TestBrowseMergesSourcesAroundDeadSource(t *testing.T) {
 	dead := httptest.NewServer(http.NotFoundHandler())
 	dead.Close()
 	service, root := newTestService(t, Config{
-		Sources:   []string{first.URL + "/index.json", dead.URL, second.URL + "/index.json"},
-		PublicKey: key.public,
+		Sources: []string{first.URL + "/index.json", dead.URL, second.URL + "/index.json"},
 	})
 
 	entries, err := service.Browse(context.Background())
@@ -633,15 +563,14 @@ func TestInstallRejectsOversizedBundle(t *testing.T) {
 	maxBundleBytes = 64
 	t.Cleanup(func() { maxBundleBytes = old })
 
-	key := newTestKey(t)
 	manifest := testManifest("demo")
 	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
 	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
+	srv := indexServer(t, &index, bundle)
 	index = Index{V: 1, Entries: []Entry{{ID: "demo", Versions: []Version{{
 		Version: "1.0.0", API: jsplugin.API, URL: srv.URL + "/plugin.zip", SHA256: sha256Hex(bundle),
 	}}}}}
-	service, _ := newTestService(t, Config{Enabled: true, Sources: []string{srv.URL + "/index.json"}, PublicKey: key.public})
+	service, _ := newTestService(t, Config{Enabled: true, Sources: []string{srv.URL + "/index.json"}})
 	entries, err := service.Browse(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -656,18 +585,17 @@ func TestInstallRejectsExtractionBomb(t *testing.T) {
 	maxExtractBytes = 128
 	t.Cleanup(func() { maxExtractBytes = old })
 
-	key := newTestKey(t)
 	manifest := testManifest("demo")
 	bundle := testBundle(t, manifest, map[string]string{
 		"index.js": "export default {}",
 		"bomb.txt": strings.Repeat("a", 4096),
 	})
 	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
+	srv := indexServer(t, &index, bundle)
 	index = Index{V: 1, Entries: []Entry{{ID: "demo", Versions: []Version{{
 		Version: "1.0.0", API: jsplugin.API, URL: srv.URL + "/plugin.zip", SHA256: sha256Hex(bundle),
 	}}}}}
-	service, _ := newTestService(t, Config{Enabled: true, Sources: []string{srv.URL + "/index.json"}, PublicKey: key.public})
+	service, _ := newTestService(t, Config{Enabled: true, Sources: []string{srv.URL + "/index.json"}})
 	entries, err := service.Browse(context.Background())
 	if err != nil {
 		t.Fatal(err)

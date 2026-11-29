@@ -67,12 +67,11 @@ func TestManifestCapabilitiesValidation(t *testing.T) {
 }
 
 func TestInstallBoundsBundleCapabilitiesToTheRelease(t *testing.T) {
-	key := newTestKey(t)
 	manifest := testManifest("demo")
 	manifest.Capabilities = Capabilities{Network: []string{"api.example.com", "*.example.com"}}
 	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
 	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
+	srv := indexServer(t, &index, bundle)
 	entry := Entry{ID: "demo", Name: "Demo"}
 	release := Version{
 		Version:      "1.0.0",
@@ -84,8 +83,7 @@ func TestInstallBoundsBundleCapabilitiesToTheRelease(t *testing.T) {
 	index = Index{V: 1, Entries: []Entry{entry}}
 	index.Entries[0].Versions = []Version{release}
 	service, root := newTestService(t, Config{
-		Sources:   []string{srv.URL + "/index.json"},
-		PublicKey: key.public,
+		Sources: []string{srv.URL + "/index.json"},
 	})
 	if _, err := service.Browse(context.Background()); err != nil {
 		t.Fatal(err)
@@ -128,12 +126,11 @@ func TestInstallBoundsBundleCapabilitiesToTheRelease(t *testing.T) {
 }
 
 func TestInstallRefusesStorageTheReleaseDoesNotDeclare(t *testing.T) {
-	key := newTestKey(t)
 	manifest := testManifest("demo")
 	manifest.Capabilities = Capabilities{Storage: true}
 	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
 	var index Index
-	srv := signedServer(t, key.private, &index, bundle)
+	srv := indexServer(t, &index, bundle)
 	entry := Entry{ID: "demo", Name: "Demo"}
 	release := Version{
 		Version:      "1.0.0",
@@ -145,8 +142,7 @@ func TestInstallRefusesStorageTheReleaseDoesNotDeclare(t *testing.T) {
 	index = Index{V: 1, Entries: []Entry{entry}}
 	index.Entries[0].Versions = []Version{release}
 	service, _ := newTestService(t, Config{
-		Sources:   []string{srv.URL + "/index.json"},
-		PublicKey: key.public,
+		Sources: []string{srv.URL + "/index.json"},
 	})
 	if _, err := service.Browse(context.Background()); err != nil {
 		t.Fatal(err)

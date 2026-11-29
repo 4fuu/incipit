@@ -3,7 +3,6 @@ package plugins
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -42,14 +41,6 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 	if len(cfg.Sources) == 0 {
 		return nil, nil
 	}
-	var key ed25519.PublicKey
-	if strings.TrimSpace(cfg.PublicKey) != "" {
-		var err error
-		key, err = parsePublicKey(cfg.PublicKey)
-		if err != nil {
-			return nil, err
-		}
-	}
 
 	merged := make(map[string]*Entry)
 	var errs []error
@@ -59,16 +50,8 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 			errs = append(errs, fmt.Errorf("source %s: %w", source, err))
 			continue
 		}
-		payload := raw
-		if key != nil {
-			payload, err = verifyEnvelope(raw, key)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("source %s: %w", source, err))
-				continue
-			}
-		}
 		var index Index
-		if err := json.Unmarshal(payload, &index); err != nil {
+		if err := json.Unmarshal(raw, &index); err != nil {
 			errs = append(errs, fmt.Errorf("source %s: decoding index: %w", source, err))
 			continue
 		}

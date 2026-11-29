@@ -1,8 +1,7 @@
 // Package plugins is the plugin host: it owns the installed plugins on
-// disk, fetches and verifies registry indexes, and turns enabled
-// plugins into editor policies through jsplugin. The registry is a
-// signed index of entries pointing at plugin bundles; its URL and the
-// public key are configuration, empty until the project settles them.
+// disk, fetches registry indexes, and turns enabled plugins into editor
+// policies through jsplugin. The registry is a plain JSON index of entries
+// pointing at plugin bundles; its URL is configuration.
 package plugins
 
 import (
@@ -78,8 +77,7 @@ const (
 )
 
 // DefaultRegistryURL is the curated index in the project owner's repo. It
-// is the default source; a plain JSON Index, unsigned for now (the owner
-// may add signature verification later).
+// is the default source; a plain JSON Index.
 const DefaultRegistryURL = "https://raw.githubusercontent.com/caelyreth/incipit/main/plugins/registry.json"
 
 // GitHubTopic marks a repository as an Incipit plugin for discovery.
@@ -101,19 +99,16 @@ type Version struct {
 	Yanked bool `json:"yanked,omitempty"`
 }
 
-// Index is a registry's plugin list, the payload of a signed envelope.
+// Index is a registry's plugin list.
 type Index struct {
 	V       int     `json:"v"`
 	Entries []Entry `json:"entries"`
 }
 
-// Config is the host's persisted configuration. Sources and PublicKey
-// are empty until the project chooses a registry; with no public key,
-// only developer-mode local loads are allowed.
+// Config is the host's persisted configuration.
 type Config struct {
-	Enabled   bool     `json:"enabled"`
-	Sources   []string `json:"sources,omitempty"`
-	PublicKey string   `json:"publicKey,omitempty"`
+	Enabled bool     `json:"enabled"`
+	Sources []string `json:"sources,omitempty"`
 }
 
 // Service is what the settings UI and the composition root call.
@@ -128,12 +123,12 @@ type Service interface {
 	// the install flow can show its capabilities before asking.
 	PreviewDir(path string) (Manifest, error)
 	// Install downloads a version, checks its SHA256, and installs it.
-	// It requires a verified index entry.
+	// It requires a fetched index entry.
 	Install(ctx context.Context, e Entry, v Version) (Installed, error)
 	Remove(id string) error
 	SetEnabled(id string, on bool) error
-	// Browse fetches every source, verifies its signature when a key is
-	// configured, and merges the entries. With no sources it returns nothing.
+	// Browse fetches every source and merges the entries. With no
+	// sources it returns nothing.
 	Browse(ctx context.Context) ([]Entry, error)
 	// Discover scans GitHub for repositories tagged with the plugin topic
 	// and returns them as unreviewed entries (SourceGitHub).
