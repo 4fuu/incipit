@@ -21,7 +21,7 @@ func foundOf(query string, ids ...string) found {
 // leaves the field as it stood.
 func TestTheFieldHoldsTheColumnsItChoseForItsQuery(t *testing.T) {
 	s := &State{}
-	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, RoomBelow: 280, RoomAbove: 280}
+	z := stageHorizon{Cols: 3, Col: 100, Gap: 10, Above: 20, Below: 20, RoomBelow: 280}
 	short := []float32{200, 40, 60, 80}
 	// Landing, the fourth goes under the shortest.
 	s.slotted(z, foundOf("q", "a", "b", "c", "d"), []float32{200, 200, 200, 80}, nil)
