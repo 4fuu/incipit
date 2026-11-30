@@ -114,14 +114,8 @@ type Elastic struct {
 	phase   InputPhase
 	// coasting is a gesture's inertia that has already met the edge.
 	coasting bool
-	// releasing returns the edge quickly after precise input turns back.
-	releasing bool
-	resting   bool
+	resting  bool
 }
-
-// releaseProfile returns an edge quickly enough that reversing at it does
-// not read as a stall, while still moving the eye rather than jumping.
-var releaseProfile = Profile{Response: 0.2, DampingRatio: 1}
 
 // Offset is the current visual displacement from the edge.
 func (e Elastic) Offset() float32 { return e.offset }
@@ -181,10 +175,6 @@ func (e *Elastic) Add(delta, limit float32, phase InputPhase, profile Profile) f
 		return 0
 	}
 	outward := e.offset == 0 || e.offset*delta > 0
-	if outward {
-		// Input still into the edge takes it over from a quick release.
-		e.releasing = false
-	}
 	switch phase {
 	case Direct:
 		e.coasting = false
@@ -323,25 +313,21 @@ func (e *Elastic) Step(now time.Time, animate bool) (float32, bool) {
 		e.release()
 	}
 	if e.offset != 0 || e.velocity != 0 {
-		profile := e.spring
-		if e.releasing {
-			profile = releaseProfile
-		}
-		e.integrate(dt, profile)
+		e.integrate(dt)
 	}
 	// It rests where the eye can no longer tell, as the page's glides do.
 	if abs(e.offset) <= 0.25 && abs(e.velocity) <= 8 {
-		e.offset, e.velocity, e.resting, e.releasing = 0, 0, true, false
+		e.offset, e.velocity, e.resting = 0, 0, true
 		return 0, false
 	}
 	return e.offset, true
 }
 
-func (e *Elastic) integrate(dt float32, profile Profile) {
-	profile = profile.normalized()
-	omega := profile.omega()
+func (e *Elastic) integrate(dt float32) {
+	e.spring = e.spring.normalized()
+	omega := e.spring.omega()
 	stiffness := omega * omega
-	damping := 2 * profile.DampingRatio * omega
+	damping := 2 * e.spring.DampingRatio * omega
 	for dt > 0 {
 		step := min(dt, substep)
 		// Semi-implicit Euler: stable for these springs at this step.
@@ -389,19 +375,9 @@ func (e *Elastic) retract(delta, velocity float32, now time.Time) float32 {
 	return delta - taken
 }
 
-// Release starts a quick return for precise input turning back from an edge.
-func (e *Elastic) Release() {
-	if e == nil {
-		return
-	}
-	e.velocity = 0
-	e.releasing = true
-}
-
 // settle puts the axis at its edge, keeping what it knows of the input.
 func (e *Elastic) settle() {
 	e.offset, e.velocity, e.travel, e.held, e.touched, e.tracked = 0, 0, 0, false, false, 0
-	e.releasing = false
 }
 
 // Reset puts the axis back at its edge.
