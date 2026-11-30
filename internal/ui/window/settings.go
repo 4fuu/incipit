@@ -4,6 +4,8 @@ import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	"github.com/caelyreth/incipit/internal/ui/shell"
 	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/caelyreth/incipit/locales"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,3 +49,20 @@ func (f fieldSettings) KeyName(mods ui.Modifiers, key ui.Key) (string, bool) {
 
 // Pressing stands the menu's keys down while the pill takes the keys.
 func (f fieldSettings) Pressing(on bool) { f.a.setPressing(on) }
+
+func (a *AppState) choosePluginFolder(current string, selected func(string)) {
+	parent := a.mainWindow
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent: parent, Title: locales.ChooseFolder(), DefaultPath: current,
+			Directory: true, ButtonLabel: locales.ChooseFolder(),
+		})
+		if err != nil {
+			a.fail(locales.CouldntOpenDialog(), err)
+			return
+		}
+		if len(paths) != 0 {
+			a.onUI(func() { selected(paths[0]) })
+		}
+	}()
+}

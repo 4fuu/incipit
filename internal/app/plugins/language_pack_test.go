@@ -23,7 +23,7 @@ func TestLanguagePackAddsANewLanguage(t *testing.T) {
 		Locales:      []string{"de"},
 		LanguagePack: true,
 	}, map[string]string{
-		"locales/de.json": `{"pluginsEnable":"Plugins aktivieren"}`,
+		"locales/de.json": `{"pluginsEnable":"Plugin-Dienste"}`,
 	})
 	if _, err := service.LoadDir(dir); err != nil {
 		t.Fatal(err)
@@ -37,10 +37,10 @@ func TestLanguagePackAddsANewLanguage(t *testing.T) {
 	if !slices.Contains(i18n.Languages(), "de") {
 		t.Fatalf("languages = %v, want de among them", i18n.Languages())
 	}
-	if got := locales.Catalog.Format("de", "pluginsEnable", nil); got != "Plugins aktivieren" {
+	if got := locales.Catalog.Format("de", "pluginsEnable", nil); got != "Plugin-Dienste" {
 		t.Fatalf("de pluginsEnable = %q", got)
 	}
-	if got := locales.Catalog.Format("en", "pluginsEnable", nil); got != "Enable plugins" {
+	if got := locales.Catalog.Format("en", "pluginsEnable", nil); got != "Plugin services" {
 		t.Fatalf("en pluginsEnable = %q", got)
 	}
 

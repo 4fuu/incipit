@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -282,5 +283,22 @@ func TestFetchREADME(t *testing.T) {
 		if _, err := service.FetchREADME(context.Background(), repo); err == nil {
 			t.Fatalf("FetchREADME(%q) succeeded, want an error", repo)
 		}
+	}
+}
+
+func TestFetchReadmeImageDoesNotReachLocalServices(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	for _, host := range []string{srv.URL, "http://localhost:" + srv.URL[strings.LastIndex(srv.URL, ":")+1:]} {
+		if _, err := FetchReadmeImage(t.Context(), host+"/badge.svg"); err == nil {
+			t.Fatalf("fetched an image from the local service at %s", host)
+		}
+	}
+	if n := requests.Load(); n != 0 {
+		t.Fatalf("local service received %d requests", n)
 	}
 }

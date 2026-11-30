@@ -64,12 +64,13 @@ type State struct {
 
 	// Notebook holds the active notebook location, verified backups, and
 	// user actions for revealing, relocating, or restoring a backup.
-	NotebookRoot   string
-	PendingRoot    string
-	Backups        []BackupOption
-	RevealNotebook func()
-	ChangeNotebook func()
-	RestoreBackup  func(BackupOption)
+	NotebookRoot       string
+	PendingRoot        string
+	Backups            []BackupOption
+	RevealNotebook     func()
+	ChangeNotebook     func()
+	RestoreBackup      func(BackupOption)
+	ChoosePluginFolder func(current string, selected func(string))
 
 	// In any section, the command whose shortcut is being recorded and the
 	// row or sentence it was started from, and a recorded shortcut another
@@ -80,10 +81,11 @@ type State struct {
 	keyQuiet    string
 	keyConflict *keyConflict
 	// pluginPath is the folder the Plugins page's developer card loads.
-	pluginPath string
-	// pluginLast is the listing last opened, so its card is focused as the
-	// detail closes.
-	pluginLast string
+	pluginPath      string
+	pluginMarket    bool
+	pluginSearch    string
+	pluginDetail    string
+	pluginUninstall bool
 	// textDrafts are free-form option values being edited, by option key;
 	// a draft is applied by its Save button or Enter.
 	textDrafts map[string]string

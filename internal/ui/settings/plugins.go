@@ -14,21 +14,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A plugin's scope is its card in the field: its name and description over
-// the cards that say what it is, its README, what it was granted, its own
-// options, and the services it declares. Nothing here opens another page;
-// the field's ribbon is the way in and out.
-
-// pluginScopeBody draws one plugin's scope: its heading, then its cards.
-func (s *State) pluginScopeBody(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, detail *appsettings.PluginDetail) {
+func (s *State) pluginDetailBody(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, width float32) {
 	scale := s.Theme.UIFontSize
-	components.SectionHeader{Label: pluginDetailName(detail), Description: detail.Entry.Description}.
-		View(c, semantic)
-	ui.Column(c).WidthPercent(100).MinWidth(0).
-		Padding(theme.Space12.DIPs(scale), 0, 0, 0).
-		Gap(theme.Space16.DIPs(scale)).Children(func() {
-		s.pluginAboutCard(c, semantic, listing, detail)
-		s.pluginReadmeCard(c, semantic, detail)
+	inset := theme.Space16.DIPs(scale)
+	panelWidth := width * scale / theme.DefaultUIFontSize
+	overview := func() {
+		s.pluginAboutCard(c, semantic, detail)
 		if detail.Installed {
 			s.pluginAccessCard(c, semantic, detail)
 		}
@@ -38,61 +29,72 @@ func (s *State) pluginScopeBody(c *ui.Context, semantic theme.Theme, listing app
 		if len(detail.Services) > 0 {
 			s.pluginServicesCard(c, semantic, detail)
 		}
+	}
+	if width < 680 {
+		ui.Scroll(c.Key("plugin-detail:" + detailKey(detail))).WidthPercent(100).Grow(1).MinHeight(0).Children(func() {
+			ui.Column(c).WidthPercent(100).Padding(inset).Gap(inset).Children(func() {
+				overview()
+				s.pluginReadme(c, semantic, detail, panelWidth-2-2*inset)
+			})
+		})
+		return
+	}
+	ui.Row(c).WidthPercent(100).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Scroll(c.Key("plugin-overview:" + detailKey(detail))).WidthPercent(37).MinHeight(0).Shrink(0).Children(func() {
+			ui.Column(c).WidthPercent(100).Padding(inset).Gap(inset).Children(overview)
+		})
+		ui.Box(c).Width(1).Shrink(0).Background(semantic.Border.Variant)
+		if detail.ReadmeLoading {
+			ui.Box(c).Grow(1).MinWidth(0).Center().Children(func() { s.pluginReadme(c, semantic, detail, 0) })
+			return
+		}
+		readmeInset := theme.Space24.DIPs(scale)
+		ui.Scroll(c.Key("plugin-readme-scroll:" + detailKey(detail))).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
+			ui.Column(c).WidthPercent(100).MinWidth(0).Padding(readmeInset).Gap(theme.Space08.DIPs(scale)).Children(func() {
+				s.pluginReadme(c, semantic, detail, (panelWidth-2)*0.63-1-2*readmeInset)
+			})
+		})
 	})
 }
 
 // pluginAboutCard says what the plugin is: its badges, the actions it
 // offers, where it lives, and its story.
-func (s *State) pluginAboutCard(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, detail *appsettings.PluginDetail) {
+func (s *State) pluginAboutCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
 	scale := s.Theme.UIFontSize
 	animate := s.motion(c)
-	approval := pluginInstallApproval(s.Data.Plugins, listing)
+	approval := pluginApprovalOf(s.Data.Plugins.Pending, appsettings.PluginApprovalInstall)
+	if approval != nil && (approval.Entry.Origin != detail.Entry.Origin || approval.ID != detail.Entry.ID) {
+		approval = nil
+	}
 	notice := pluginNoticeOf(s.Data.Plugins.Notice,
 		appsettings.PluginNoticeInstall, appsettings.PluginNoticeRemove, appsettings.PluginNoticeEnable)
-	actions := pluginHasActions(detail)
-	links := pluginHasLinks(detail)
-	components.SectionHeader{Label: locales.PluginsAbout(), Description: pluginDetailMetaText(detail)}.
-		View(c, semantic)
-	components.SettingGroup{
-		Key: "plugin-about-" + detailKey(detail), Label: locales.PluginsAbout(),
-		Children: func() {
-			if s.pluginScopeBadges(c, semantic, detail) {
-				ui.Row(c).WidthPercent(100).PaddingStart(theme.Space16.DIPs(scale)).Children(func() {
-					components.HorizontalDivider(c, semantic, components.VariantDivider)
-				})
-			}
-			if actions {
-				components.SettingRow{
-					Label:  locales.PluginsActions(),
-					Last:   !links,
-					Footer: func() { s.pluginScopeActions(c, semantic, detail, animate) },
-				}.View(c, semantic)
-			}
-			if links {
-				components.SettingRow{
-					Label:  locales.PluginsLinks(),
-					Last:   approval == nil,
-					Footer: func() { s.pluginScopeLinks(c, semantic, detail, animate) },
-				}.View(c, semantic)
-			}
-			if approval != nil {
-				s.pluginApproval(c, semantic, approval, true, s.Data.Plugins.Loading)
-			}
-			s.pluginNotice(c, semantic, notice)
-			if detail.Showcase != nil {
-				s.policyShowcase(c, semantic, appsettings.Policy{
-					ID: "js." + detail.Entry.ID, Enabled: detail.Enabled, Showcase: detail.Showcase,
-				})
-			}
-		},
-	}.View(c, semantic)
+	components.SectionHeader{Label: locales.PluginsAbout(), Description: detail.Entry.Description}.View(c, semantic)
+	if meta := pluginDetailMetaText(detail); meta != "" {
+		components.Label(c, meta, theme.TextSmall, semantic.Text.Muted).PaddingX(theme.Space04.DIPs(scale))
+	}
+	s.pluginScopeBadges(c, semantic, detail)
+	s.pluginDetailActions(c, semantic, detail, approval != nil, animate)
+	if approval != nil {
+		components.SettingGroup{
+			Key: "plugin-install-approval", Label: locales.PluginsAccess(),
+			Children: func() { s.pluginApproval(c, semantic, approval, true, s.Data.Plugins.Loading) },
+		}.View(c, semantic)
+	}
+	s.pluginNotice(c, semantic, notice)
+	if pluginHasLinks(detail) {
+		s.pluginLinksCard(c, semantic, detail, animate)
+	}
+	if detail.Showcase != nil {
+		s.policyShowcase(c, semantic, appsettings.Policy{
+			ID: "js." + detail.Entry.ID, Enabled: detail.Enabled, Showcase: detail.Showcase,
+		})
+	}
 }
 
 // pluginScopeBadges are the marks a plugin carries: installed, a developer
 // build, an update, unreviewed or withdrawn. It reports whether any stood.
 func (s *State) pluginScopeBadges(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) bool {
 	scale := s.Theme.UIFontSize
-	inset := theme.Space16.DIPs(scale)
 	developer := detail.Installed && !detail.Verified
 	unreviewed := detail.Entry.Source == plugins.SourceGitHub
 	withdrawn := detail.Release.Yanked
@@ -100,7 +102,7 @@ func (s *State) pluginScopeBadges(c *ui.Context, semantic theme.Theme, detail *a
 		return false
 	}
 	ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Wrap().
-		Padding(theme.Space12.DIPs(scale), inset, 0, inset).
+		PaddingX(theme.Space04.DIPs(scale)).
 		Gap(theme.Space04.DIPs(scale)).Children(func() {
 		if detail.Installed {
 			s.pluginBadge(c, semantic, locales.PluginsInstalledBadge(),
@@ -126,137 +128,120 @@ func (s *State) pluginScopeBadges(c *ui.Context, semantic theme.Theme, detail *a
 	return true
 }
 
-func pluginHasActions(detail *appsettings.PluginDetail) bool {
-	if detail.Installed {
-		return true
+func (s *State) pluginDetailActions(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, awaitingApproval, animate bool) {
+	install := detail.Release.Version != "" && !detail.Release.Yanked && (!detail.Installed || detail.Update)
+	loading := s.Data.Plugins.Loading
+	if !install && !detail.Installed && !loading {
+		return
 	}
-	return detail.Release.Version != "" && !detail.Release.Yanked
-}
-
-// pluginScopeActions are the plugin's actions. Install, update and enable
-// share the accent, one at a time; the rest stay quiet.
-func (s *State) pluginScopeActions(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
 	scale := s.Theme.UIFontSize
-	accented := false
-	ui.Row(c).AlignItems(ui.Center).Wrap().
-		PaddingStart(theme.Space16.DIPs(scale)).MarginEnd(theme.Space16.DIPs(scale)).
+	ui.Row(c.Key("plugin-actions")).WidthPercent(100).AlignItems(ui.Center).Wrap().
+		PaddingX(theme.Space04.DIPs(scale)).
 		Gap(theme.Space08.DIPs(scale)).Children(func() {
-		if detail.Release.Version != "" && !detail.Release.Yanked && (!detail.Installed || detail.Update) {
+		if loading {
+			components.Button{
+				Key: "plugins-cancel", Label: locales.Cancel(), Style: components.OutlinedButton,
+				Animate: animate, Action: func() { s.apply(appsettings.CancelPlugin()) },
+			}.View(c, semantic)
+		} else if install {
 			label := locales.PluginsInstall()
-			key := "plugin-scope-install"
 			if detail.Installed {
 				label = locales.PluginsUpdate()
-				key = "plugin-scope-update"
 			}
 			components.Button{
-				Key:      key,
-				Label:    label,
-				Style:    components.PrimaryButton,
-				Size:     components.MediumButton,
-				Disabled: s.Data.Plugins.Loading,
-				Animate:  animate,
-				Action: func() {
-					s.apply(appsettings.InstallPlugin(detail.Entry, detail.Release))
-				},
+				Key: "plugin-install-or-update", Label: label, Style: components.PrimaryButton,
+				Animate: animate, Disabled: awaitingApproval,
+				Action: func() { s.apply(appsettings.InstallPlugin(detail.Entry, detail.Release)) },
 			}.View(c, semantic)
-			accented = true
 		}
-		if detail.Installed {
-			label, key := locales.PluginsDisableAction(), "plugin-scope-disable"
-			style := components.OutlinedButton
-			if !detail.Enabled {
-				label, key = locales.PluginsEnableAction(), "plugin-scope-enable"
-				if !accented {
-					style = components.PrimaryButton
-					accented = true
-				}
+		if !detail.Installed {
+			return
+		}
+		label, key := locales.PluginsDisableAction(), "plugin-scope-disable"
+		style := components.OutlinedButton
+		if !detail.Enabled {
+			label, key = locales.PluginsEnableAction(), "plugin-scope-enable"
+			if !install && !loading {
+				style = components.PrimaryButton
 			}
-			components.Button{
-				Key:      key,
-				Label:    label,
-				Style:    style,
-				Size:     components.MediumButton,
-				Disabled: !s.Data.Plugins.Enabled && !detail.Enabled,
-				Animate:  animate,
-				Action: func() {
-					s.apply(appsettings.SetPluginEnabled(detail.Entry.ID, !detail.Enabled))
-				},
-			}.View(c, semantic)
-			components.Button{
-				Key:     "plugin-scope-uninstall",
-				Label:   locales.PluginsUninstall(),
-				Style:   components.DestructiveButton,
-				Size:    components.MediumButton,
-				Animate: animate,
-				Action: func() {
-					s.apply(appsettings.RemovePlugin(detail.Entry.ID))
-					s.openScope(appsettings.Plugins.Key())
-				},
-			}.View(c, semantic)
 		}
+		components.Button{
+			Key:      key,
+			Label:    label,
+			Style:    style,
+			Size:     components.MediumButton,
+			Disabled: loading,
+			Animate:  animate,
+			Action: func() {
+				s.apply(appsettings.SetPluginEnabled(detail.Entry.ID, !detail.Enabled))
+			},
+		}.View(c, semantic)
+		components.IconButton{
+			Key:      "plugin-scope-uninstall",
+			Label:    locales.PluginsUninstall(),
+			Icon:     components.IconTrash.SVG(),
+			Style:    components.OutlinedButton,
+			Size:     components.MediumButton,
+			Animate:  animate,
+			Disabled: loading,
+			Action:   func() { s.pluginUninstall = true },
+		}.View(c, semantic)
 	})
 }
 
 func pluginHasLinks(detail *appsettings.PluginDetail) bool {
-	return detail.Entry.AuthorURL != "" || detail.Entry.Repo != "" ||
+	return (detail.Entry.AuthorURL != "" && detail.Entry.Author != "") || detail.Entry.Repo != "" ||
 		detail.Entry.UpdatedAt != "" || detail.Homepage != "" || detail.Entry.FundingURL != ""
 }
 
-// pluginScopeLinks are the plugin's destinations: the author, repository,
-// last update, homepage and funding.
-func (s *State) pluginScopeLinks(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
+func (s *State) pluginLinksCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
 	scale := s.Theme.UIFontSize
-	ui.Row(c).AlignItems(ui.Center).Wrap().
-		PaddingStart(theme.Space16.DIPs(scale)).Gap(theme.Space12.DIPs(scale)).Children(func() {
-		if detail.Entry.AuthorURL != "" && detail.Entry.Author != "" {
-			s.pluginLink(c, semantic, "plugin-author", locales.PluginsBy(detail.Entry.Author),
-				detail.Entry.AuthorURL, animate)
-		}
-		if detail.Entry.Repo != "" {
-			s.pluginLink(c, semantic, "plugin-repo", displayRepo(detail.Entry.Repo),
-				detail.Entry.Repo, animate)
-		}
-		if updated := pluginUpdatedAt(detail.Entry.UpdatedAt); updated != "" {
-			label := locales.PluginsLastUpdated(updated)
-			if detail.Entry.Repo != "" {
-				s.pluginLink(c, semantic, "plugin-updated", label,
-					strings.TrimSuffix(detail.Entry.Repo, "/")+"/commits", animate)
-			} else {
-				components.Label(c, label, theme.TextXSmall, semantic.Text.Muted).Shrink(0)
+	components.SettingGroup{Key: "plugin-links", Label: locales.PluginsLinks(), Children: func() {
+		ui.Column(c).WidthPercent(100).MinWidth(0).Padding(theme.Space12.DIPs(scale)).Gap(theme.Space04.DIPs(scale)).Children(func() {
+			components.Label(c, locales.PluginsLinks(), theme.TextSmall, semantic.Text.Heading).
+				FontWeight(600).PaddingX(theme.Space08.DIPs(scale))
+			if detail.Entry.AuthorURL != "" && detail.Entry.Author != "" {
+				s.pluginLink(c, semantic, "plugin-author", locales.PluginsBy(detail.Entry.Author),
+					detail.Entry.AuthorURL, animate)
 			}
-		}
-		if detail.Homepage != "" {
-			s.pluginLink(c, semantic, "plugin-homepage", locales.PluginsOpenHomepage(),
-				detail.Homepage, animate)
-		}
-		if detail.Entry.FundingURL != "" {
-			s.pluginLink(c, semantic, "plugin-donate", locales.PluginsDonate(),
-				detail.Entry.FundingURL, animate)
-		}
-	})
+			if detail.Entry.Repo != "" {
+				s.pluginLink(c, semantic, "plugin-repo", displayRepo(detail.Entry.Repo),
+					detail.Entry.Repo, animate)
+			}
+			if updated := pluginUpdatedAt(detail.Entry.UpdatedAt); updated != "" {
+				label := locales.PluginsLastUpdated(updated)
+				if detail.Entry.Repo != "" {
+					s.pluginLink(c, semantic, "plugin-updated", label,
+						strings.TrimSuffix(detail.Entry.Repo, "/")+"/commits", animate)
+				} else {
+					components.Label(c, label, theme.TextSmall, semantic.Text.Muted).PaddingX(theme.Space08.DIPs(scale))
+				}
+			}
+			if detail.Homepage != "" {
+				s.pluginLink(c, semantic, "plugin-homepage", locales.PluginsOpenHomepage(),
+					detail.Homepage, animate)
+			}
+			if detail.Entry.FundingURL != "" {
+				s.pluginLink(c, semantic, "plugin-donate", locales.PluginsDonate(),
+					detail.Entry.FundingURL, animate)
+			}
+		})
+	}}.View(c, semantic)
 }
 
-// pluginReadmeCard renders the repository's README, or says none is
-// available.
-func (s *State) pluginReadmeCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
+func (s *State) pluginReadme(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, width float32) {
 	scale := s.Theme.UIFontSize
-	inset := theme.Space16.DIPs(scale)
-	components.SectionHeader{Label: locales.PluginsReadme(), Description: locales.PluginsReadmeDescription()}.
-		View(c, semantic)
-	components.SettingGroup{
-		Key: "plugin-readme-" + detailKey(detail), Label: locales.PluginsReadme(),
-		Children: func() {
-			ui.Column(c).WidthPercent(100).MinWidth(0).Padding(inset).Gap(theme.Space06.DIPs(scale)).
-				Children(func() {
-					if detail.README == "" {
-						components.Label(c, locales.PluginsReadmeEmpty(), theme.TextSmall,
-							semantic.Text.Muted).WidthPercent(100).MinWidth(0)
-						return
-					}
-					renderMarkdown(c, semantic, detail.README, scale)
-				})
-		},
-	}.View(c, semantic)
+	switch {
+	case detail.ReadmeLoading:
+		size := theme.Space24.DIPs(scale)
+		ui.Row(c).WidthPercent(100).Justify(ui.Center).Children(func() {
+			ui.Spinner(c).Size(size, size).Label(locales.PluginsReadmeLoading())
+		})
+	case detail.README == "":
+		components.Label(c, locales.PluginsReadmeEmpty(), theme.TextSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+	default:
+		pluginReadmePreview(c, "plugin-readme-content:"+detailKey(detail), detail.Entry.Repo, detail.README, semantic, scale, width, plugins.FetchReadmeImage)
+	}
 }
 
 // pluginAccessCard says what the installed plugin was granted.
@@ -372,19 +357,20 @@ func pluginDetailMetaText(detail *appsettings.PluginDetail) string {
 	return strings.Join(parts, " · ")
 }
 
-// pluginLink is a quiet external link beside the actions.
 func (s *State) pluginLink(c *ui.Context, semantic theme.Theme, key, label, url string, animate bool) {
 	scale := s.Theme.UIFontSize
 	metrics := theme.DefaultControls.Scaled(scale)
 	link := ui.ButtonBase(c.Key(key)).Role(ui.RoleLink).Label(label).
-		Height(metrics.InlineHeight).Padding(0).Gap(theme.Space04.DIPs(scale)).
-		AlignItems(ui.Center).KeepFocus().Cursor(ui.CursorPointer).Shrink(0)
+		WidthPercent(100).MinWidth(0).MinHeight(metrics.InlineHeight).PaddingX(theme.Space08.DIPs(scale)).
+		Gap(theme.Space08.DIPs(scale)).Radius(metrics.Radius).AlignItems(ui.Center).
+		Cursor(ui.CursorPointer).Shrink(0)
 	hover := components.HoverAmount(link, link.Hovered(), animate)
 	ink := semantic.Text.Muted.Mix(semantic.Accent.Foreground, hover)
+	link.Background(semantic.GhostElement.Hover.Alpha(hover))
 	link.Children(func() {
+		components.Label(c, label, theme.TextSmall, ink).SingleLine().Grow(1).MinWidth(0)
 		ui.Icon(c, components.IconExternalLink.SVG()).FontSize(metrics.InlineIcon).
 			TextColor(ink).Shrink(0)
-		components.CenteredLabel(c, label, theme.TextXSmall, ink).Shrink(0)
 	})
 	if link.Clicked() && s.UpdateOpenURL != nil {
 		s.UpdateOpenURL(url)
@@ -487,7 +473,7 @@ func (s *State) pluginApproval(c *ui.Context, semantic theme.Theme, approval *ap
 			}
 		},
 		Control: func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(s.Theme.UIFontSize)).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Wrap().Gap(theme.Space08.DIPs(s.Theme.UIFontSize)).Children(func() {
 				components.Button{
 					Key:     "plugin-approval-cancel",
 					Label:   locales.Cancel(),

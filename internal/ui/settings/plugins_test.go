@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
 	"image/color"
 	"image/png"
 	"os"
@@ -17,7 +19,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/plugins"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/editor/policy"
-	"github.com/caelyreth/incipit/internal/text/query"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -214,35 +216,20 @@ func pageCanvas() plugins.Entry {
 }
 
 // pluginsView is the Plugins category as the field shows it: the
-// management cards, or one scope under its ribbon.
+// management cards with their dialogs.
 type pluginsView struct {
 	product *appsettings.State
 	state   *State
 	tester  *ui.Tester
-	scope   string
 }
 
 func newPluginsView(t *testing.T, host plugins.Service, width, height int) *pluginsView {
 	t.Helper()
 	product, state := pluginsPage(t, host)
-	view := &pluginsView{product: product, state: state, scope: appsettings.Plugins.Key()}
-	state.Find = func(words string) {
-		view.scope = scopeInFind(words)
-	}
-	view.tester = ui.NewTester(func(c *ui.Context) {
-		state.cardsScope(view.scope, float32(width))(c)
-	}, width+40, height)
+	view := &pluginsView{product: product, state: state}
+	view.tester = ui.NewTester(state.pluginCards(float32(width)), width+40, height)
 	view.tester.Frame()
 	return view
-}
-
-func scopeInFind(words string) string {
-	for _, cond := range query.Conditions(query.Parse(words)) {
-		if cond.Key.Name == "in" {
-			return cond.Value
-		}
-	}
-	return ""
 }
 
 func (v *pluginsView) openMarket(t *testing.T) {
@@ -257,8 +244,12 @@ func (v *pluginsView) openPlugin(t *testing.T, name string) {
 
 func (v *pluginsView) management(t *testing.T) {
 	t.Helper()
-	v.scope = appsettings.Plugins.Key()
-	v.tester.Frame()
+	for range 2 {
+		if _, ok := v.tester.AccessByRole(ui.RoleButton, locales.Close()); !ok {
+			return
+		}
+		clickPluginButton(t, v.tester, locales.Close())
+	}
 }
 
 // clickPluginButton clicks the button with the label, whatever text shares
@@ -287,17 +278,7 @@ func (v *pluginsView) refresh(t *testing.T) {
 func pluginSectionsOf(state *State, words string) []Section {
 	var out []Section
 	for _, sec := range state.Sections(words) {
-		if sec.Category.Base() == appsettings.Plugins && sec.Category.Scope == "" {
-			out = append(out, sec)
-		}
-	}
-	return out
-}
-
-func pluginScopeSections(state *State, scope string) []Section {
-	var out []Section
-	for _, sec := range state.Sections("") {
-		if sec.Category.Scope == scope {
+		if sec.Category == appsettings.Plugins {
 			out = append(out, sec)
 		}
 	}
@@ -306,7 +287,7 @@ func pluginScopeSections(state *State, scope string) []Section {
 
 // The Plugins category's management cards are the master switch, one card
 // per installed plugin, and the one card that loads a folder or opens the
-// market. The market and every plugin are scopes of their own.
+// market.
 func TestPluginsManagementCards(t *testing.T) {
 	host := &pagePluginHost{
 		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
@@ -340,20 +321,9 @@ func TestPluginsManagementCards(t *testing.T) {
 	if sections[1].Description != pageEntry().Description {
 		t.Fatalf("the installed card's subtitle = %q", sections[1].Description)
 	}
-	for _, scope := range []string{pluginMarketScope, pluginScopeKey(appsettings.PluginListing{Entry: pageEntry()})} {
-		if got := pluginScopeSections(view.state, scope); len(got) == 0 {
-			t.Fatalf("no sections for scope %q", scope)
-		}
-	}
-	for _, sec := range pluginSectionsOf(view.state, "") {
-		if sec.Category.Scope != "" {
-			t.Fatalf("a scope stands among the management cards: %#v", sec)
-		}
-	}
-
 	tester := view.tester
 	for _, text := range []string{
-		locales.PluginsEnable(), locales.PluginsEnableDescription(), locales.PluginsRuntime(),
+		locales.PluginsEnable(), locales.PluginsEnableDescription(), locales.PluginsRuntime(), locales.PluginsEnabledCount(1),
 		"Focus Mode", pageEntry().Description,
 		locales.PluginsBy("Ada"), locales.PluginsStars(1200),
 		locales.PluginsVersion("1.5.0"), locales.PluginsInstalledVersion("1.0.0"),
@@ -391,7 +361,7 @@ func TestPluginsManagementCards(t *testing.T) {
 			menus++
 		}
 	}
-	if fields != 1 || menus != 0 {
+	if fields != 0 || menus != 0 {
 		t.Fatalf("the page still draws a custom search or sort: %d fields, %d menus", fields, menus)
 	}
 	for _, name := range []string{locales.PluginsEnable(), "Focus Mode", locales.PluginsMore()} {
@@ -429,13 +399,11 @@ func (v *pluginsView) openMarketNoFail() {
 }
 
 func (v *pluginsView) managementNoFail() {
-	v.scope = appsettings.Plugins.Key()
+	v.tester.Key(0, ui.KeyEscape)
 	v.tester.Frame()
 }
 
-// The market scope lists what the sources offer, filtered by the field's
-// own words, each with its install and its way to its scope.
-func TestPluginsMarketScope(t *testing.T) {
+func TestPluginsMarketDialog(t *testing.T) {
 	host := &pagePluginHost{
 		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
 		installed: []plugins.Installed{{
@@ -448,63 +416,74 @@ func TestPluginsMarketScope(t *testing.T) {
 			Versions: []plugins.Version{{Version: "0.2.0", API: jsplugin.API}},
 		}},
 	}
-	view := newPluginsView(t, host, 640, 3200)
+	view := newPluginsView(t, host, 960, 780)
 	if err := view.refreshAll(); err != nil {
 		t.Fatal(err)
 	}
 	view.openMarket(t)
-	if view.scope != pluginMarketScope {
-		t.Fatalf("market scope = %q", view.scope)
-	}
 	tester := view.tester
 	for _, text := range []string{
-		locales.PluginsMarket(), locales.PluginsMarketDescription(),
+		locales.PluginsMarket(),
 		"Focus Mode", "Canvas Bridge", "Outline",
 		locales.PluginsInstalledBadge(), locales.PluginsUpdate(),
-		locales.PluginsUnreviewed(), locales.PluginsInstall(),
-		locales.PluginsDetails(), locales.PluginsRefresh(),
+		locales.PluginsUnreviewed(), locales.PluginsRefresh(),
 	} {
 		if !tester.HasText(text) {
 			t.Fatalf("the market is missing %q in %#v", text, tester.Texts())
 		}
 	}
+	var previous ui.Rect
 	for _, name := range []string{"Focus Mode", "Canvas Bridge", "Outline"} {
-		if _, ok := tester.AccessByRole(ui.RoleHeading, name); !ok {
-			t.Fatalf("%s is not its own heading card in the market: %#v", name, tester.AccessAll())
+		card, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsOpenNamed(name))
+		if !ok || (previous.W > 0 && (card.Bounds.Y != previous.Y || card.Bounds.X <= previous.X)) {
+			t.Fatalf("%s is not the next card on the same row: %+v after %+v", name, card.Bounds, previous)
 		}
+		previous = card.Bounds
 	}
-	for _, hidden := range []string{locales.PluginsEnable(), locales.PluginsMore(), locales.PluginsFolder()} {
-		if tester.HasText(hidden) {
-			t.Fatalf("the market still shows the category's %q: %#v", hidden, tester.Texts())
-		}
-	}
-	if _, ok := tester.AccessByRole(ui.RoleTextField, locales.PluginsFolder()); ok {
-		t.Fatal("the market draws the developer folder field")
+	search, ok := tester.AccessByRole(ui.RoleTextField, locales.Search())
+	close, closeOK := tester.AccessByRole(ui.RoleButton, locales.Close())
+	if !ok || !closeOK || abs(int(search.Bounds.Y+search.Bounds.H/2-close.Bounds.Y-close.Bounds.H/2)) > 2 {
+		t.Fatalf("the search and close controls are not in the same header: %+v and %+v", search.Bounds, close.Bounds)
 	}
 	assertNoBack(t, tester)
 	shootPlugins(t, tester, "plugins-market")
 
-	view.state.Query = "canvas"
+	tester.ClickAt(search.Bounds.X+search.Bounds.W/2, search.Bounds.Y+search.Bounds.H/2)
+	tester.Type("canvas")
 	tester.Frame()
-	if !tester.HasText("Canvas Bridge") {
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsOpenNamed("Canvas Bridge")); !ok {
 		t.Fatalf("the canvas card is missing: %#v", tester.Texts())
 	}
-	for _, hidden := range []string{"Focus Mode", "Outline", locales.PluginsEnable(), locales.PluginsMore()} {
-		if tester.HasText(hidden) {
-			t.Fatalf("the query did not narrow %q: %#v", hidden, tester.Texts())
-		}
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsOpenNamed("Outline")); ok {
+		t.Fatal("the market search did not filter out Outline")
 	}
 	shootPlugins(t, tester, "plugins-market-search")
-	view.state.Query = "nothing here"
+	view.openPlugin(t, "Canvas Bridge")
+	if _, ok := tester.AccessByRole(ui.RoleDialog, "Canvas Bridge"); !ok {
+		t.Fatal("the card did not open its detail dialog")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if search, ok := tester.AccessByRole(ui.RoleTextField, locales.Search()); !ok || search.Value != "canvas" {
+		t.Fatalf("Escape did not return to the filtered market: %+v", search)
+	}
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsOpenNamed("Outline")); ok {
+		t.Fatal("closing the detail cleared the market filter")
+	}
+	view.state.pluginSearch = "nothing here"
 	tester.Frame()
 	if !tester.HasText(locales.PluginsMarketNoMatches()) {
 		t.Fatalf("no empty result for the words: %#v", tester.Texts())
+	}
+	clickPluginButton(t, tester, locales.Close())
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.ChooseFolder()); !ok {
+		t.Fatal("closing the market did not return to management")
 	}
 }
 
 // A plugin's scope is its heading over its about, README, access, options
 // and services cards, reached by its card's row.
-func TestPluginsPluginScope(t *testing.T) {
+func TestPluginsDetailDialog(t *testing.T) {
 	before := manifest.Plugins
 	manifest.Plugins = []*policy.Policy{focusPagePolicy()}
 	t.Cleanup(func() { manifest.Plugins = before })
@@ -535,7 +514,7 @@ export async function sync() {}`
 		}},
 		entries: []plugins.Entry{pageEntry()},
 	}
-	view := newPluginsView(t, host, 640, 4000)
+	view := newPluginsView(t, host, 960, 980)
 	var changes []appsettings.Change
 	apply := view.state.Apply
 	view.state.Apply = func(change appsettings.Change) {
@@ -546,14 +525,13 @@ export async function sync() {}`
 		t.Fatal(err)
 	}
 	view.openPlugin(t, "Focus Mode")
-	if !strings.HasPrefix(view.scope, pluginScopePrefix) || !strings.Contains(view.scope, "focus@") {
-		t.Fatalf("plugin scope = %q", view.scope)
-	}
 	tester := view.tester
+	if _, ok := tester.AccessByRole(ui.RoleDialog, "Focus Mode"); !ok {
+		t.Fatal("the installed plugin did not open a detail dialog")
+	}
 	for _, text := range []string{
 		"Focus Mode", pageEntry().Description,
-		locales.PluginsAbout(), locales.PluginsActions(), locales.PluginsLinks(),
-		locales.PluginsReadme(), locales.PluginsReadmeDescription(),
+		locales.PluginsAbout(), locales.PluginsLinks(),
 		"Dims the page with focus.",
 		locales.PluginsAccess(), locales.PluginsGrantedNetwork("api.example.com"), locales.PluginsGrantedStorage(),
 		locales.PluginsOptions(), locales.PluginsOptionsDescription(), "Mode", "Focus mode", "Token",
@@ -571,7 +549,7 @@ export async function sync() {}`
 			}
 		}
 	}
-	for _, name := range []string{locales.PluginsAbout(), locales.PluginsReadme(),
+	for _, name := range []string{locales.PluginsAbout(),
 		locales.PluginsAccess(), locales.PluginsOptions(), locales.PluginsServices()} {
 		if _, ok := tester.AccessByRole(ui.RoleHeading, name); !ok {
 			t.Fatalf("%s is not a card heading: %#v", name, tester.AccessAll())
@@ -593,6 +571,13 @@ export async function sync() {}`
 	}
 	assertNoBack(t, tester)
 
+	overview, _ := tester.AccessByRole(ui.RoleHeading, locales.PluginsAbout())
+	readme, ok := tester.Find("Dims the page with focus.")
+	if !ok || readme.X <= overview.Bounds.X+overview.Bounds.W || tester.HasText(locales.PluginsReadme()) {
+		t.Fatalf("README should be directly alongside the overview, without a heading: %+v", readme)
+	}
+	tester.Scroll(overview.Bounds.X+20, overview.Bounds.Y+100, 0, 350)
+	tester.Advance(time.Second)
 	mode, ok := tester.AccessByRole(ui.RoleSwitch, "Mode")
 	if !ok {
 		t.Fatalf("no mode option: %#v", tester.AccessAll())
@@ -604,6 +589,8 @@ export async function sync() {}`
 	}) {
 		t.Fatalf("the option did not reach the settings: %#v", changes)
 	}
+	tester.Scroll(overview.Bounds.X+20, overview.Bounds.Y+100, 0, 850)
+	tester.Advance(time.Second)
 	if err := tester.Click(locales.PluginsRunNow()); err != nil {
 		t.Fatalf("no run action: %v", err)
 	}
@@ -614,6 +601,10 @@ export async function sync() {}`
 		t.Fatalf("the service did not run: %#v", changes)
 	}
 	shootPlugins(t, tester, "plugin-detail")
+	clickPluginButton(t, tester, locales.Close())
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.ChooseFolder()); !ok {
+		t.Fatal("closing an installed plugin's detail did not return to management")
+	}
 }
 
 func assertNoBack(t *testing.T, tester *ui.Tester) {
@@ -668,7 +659,7 @@ func TestPluginsRiskGate(t *testing.T) {
 		t.Fatal("the plugin switch is offered while plugins are off")
 	}
 
-	master, ok := tester.AccessByRole(ui.RoleSwitch, locales.PluginsEnable())
+	master, ok := tester.AccessByRole(ui.RoleSwitch, locales.PluginsRuntime())
 	if !ok {
 		t.Fatalf("no master switch: %#v", tester.AccessAll())
 	}
@@ -740,6 +731,12 @@ func TestPluginsPageDetailActionsAndAccent(t *testing.T) {
 	if !ok {
 		t.Fatalf("no update action: %#v", tester.AccessAll())
 	}
+	for _, action := range []string{locales.PluginsDisableAction(), locales.PluginsUninstall()} {
+		button, ok := tester.AccessByRole(ui.RoleButton, action)
+		if !ok || button.Bounds.Y != update.Bounds.Y || button.Bounds.X <= update.Bounds.X {
+			t.Fatalf("%q is not in the action row beside update: %+v", action, button.Bounds)
+		}
+	}
 	home, ok := tester.AccessByRole(ui.RoleLink, locales.PluginsOpenHomepage())
 	if !ok {
 		t.Fatalf("no homepage link: %#v", tester.AccessAll())
@@ -764,7 +761,7 @@ func TestPluginsPageDetailActionsAndAccent(t *testing.T) {
 	if len(host.installed) != 1 || host.installed[0].Manifest.Version != "1.5.0" {
 		t.Fatalf("installed = %#v", host.installed)
 	}
-	if tester.HasText(locales.PluginsUpdate()) {
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsUpdate()); ok {
 		t.Fatalf("the update survives the update: %#v", tester.Texts())
 	}
 
@@ -793,11 +790,27 @@ func TestPluginsPageDetailActionsAndAccent(t *testing.T) {
 	}
 	tester.ClickAt(uninstall.Bounds.X+uninstall.Bounds.W/2, uninstall.Bounds.Y+uninstall.Bounds.H/2)
 	tester.Frame()
+	title := locales.PluginsUninstallTitle("Focus Mode")
+	if _, ok := tester.AccessByRole(ui.RoleAlertDialog, title); !ok || len(host.installed) != 1 {
+		t.Fatal("the trash button must ask before removing the plugin")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Frame()
+	if _, ok := tester.AccessByRole(ui.RoleDialog, "Focus Mode"); !ok || len(host.installed) != 1 {
+		t.Fatal("dismissing uninstall must leave the installed plugin and its detail open")
+	}
+	clickPluginButton(t, tester, locales.PluginsUninstall())
+	clickPluginButton(t, tester, locales.Cancel())
+	if len(host.installed) != 1 {
+		t.Fatal("cancel uninstalled the plugin")
+	}
+	clickPluginButton(t, tester, locales.PluginsUninstall())
+	clickPluginButton(t, tester, locales.PluginsUninstall())
 	if len(host.installed) != 0 {
 		t.Fatalf("uninstall left %#v", host.installed)
 	}
-	if view.scope != appsettings.Plugins.Key() {
-		t.Fatalf("uninstall did not return to the management cards: %q", view.scope)
+	if _, ok := tester.AccessByRole(ui.RoleDialog, "Focus Mode"); ok {
+		t.Fatal("uninstall did not close the detail dialog")
 	}
 	if !tester.HasText(locales.PluginsMore()) {
 		t.Fatalf("the management cards are missing after uninstall: %#v", tester.Texts())
@@ -821,7 +834,8 @@ func abs(n int) int {
 func TestPluginsPageReadmeRendersAndFallsBack(t *testing.T) {
 	host := &pagePluginHost{
 		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
-		readme: "# Focus\n\n- **Dims** the page with `focus`.",
+		readme: "# Focus\n\n- **Dims** the page with `focus`.\n\nRead the [**setup** guide](docs/setup.md#quick) to start.\n\n" +
+			"| Option | Default |\n| :--- | ---: |\n| Opacity | 70% |\n\n[Unsafe link](file:///etc/example)",
 		entries: []plugins.Entry{
 			{
 				ID: "focus", Name: "Focus Mode", Author: "Ada", Repo: "https://github.com/ada/focus",
@@ -833,12 +847,27 @@ func TestPluginsPageReadmeRendersAndFallsBack(t *testing.T) {
 			},
 		},
 	}
-	view := newPluginsView(t, host, 640, 3000)
+	view := newPluginsView(t, host, 960, 780)
 	if err := view.refreshAll(); err != nil {
 		t.Fatal(err)
 	}
 	view.openMarket(t)
+	delivered := make(chan appsettings.Change, 1)
+	view.product.Deliver = func(change appsettings.Change) { delivered <- change }
 	view.openPlugin(t, "Focus Mode")
+	if _, ok := view.tester.AccessByRole(ui.RoleProgress, locales.PluginsReadmeLoading()); !ok || view.tester.HasText(locales.PluginsReadmeEmpty()) {
+		t.Fatal("a pending README must show a spinner instead of the empty state")
+	}
+	select {
+	case result := <-delivered:
+		view.state.Apply(result)
+	case <-time.After(2 * time.Second):
+		t.Fatal("the README was not delivered")
+	}
+	view.tester.Frame()
+	if _, ok := view.tester.AccessByRole(ui.RoleProgress, locales.PluginsReadmeLoading()); ok {
+		t.Fatal("README is still busy after delivery")
+	}
 	if !view.tester.HasText("Focus") || !view.tester.HasText("Dims the page with focus.") {
 		t.Fatalf("the README did not render: %#v", view.tester.Texts())
 	}
@@ -850,11 +879,82 @@ func TestPluginsPageReadmeRendersAndFallsBack(t *testing.T) {
 		}
 	}
 
-	view.scope = pluginMarketScope
-	view.tester.Frame()
+	link, ok := view.tester.AccessByRole(ui.RoleLink, "setup guide")
+	if !ok {
+		t.Fatalf("README link is absent: %#v", view.tester.AccessAll())
+	}
+	view.tester.ClickAt(link.Bounds.X+link.Bounds.W/2, link.Bounds.Y+link.Bounds.H/2)
+	if got := view.tester.OpenedURLs(); !slices.Equal(got, []string{"https://github.com/ada/focus/blob/HEAD/docs/setup.md#quick"}) {
+		t.Fatalf("README link opened %v", got)
+	}
+	if _, ok := view.tester.AccessByRole(ui.RoleLink, "Unsafe link"); ok {
+		t.Fatal("a local file must not become a link")
+	}
+	left, leftOK := view.tester.Find("Option")
+	right, rightOK := view.tester.Find("Default")
+	value, valueOK := view.tester.Find("70%")
+	if !leftOK || !rightOK || !valueOK || right.X <= left.X || left.Y != right.Y || value.Y <= right.Y || value.X < right.X {
+		t.Fatalf("table headers and cells are not arranged into columns: %v %v %v", left, right, value)
+	}
+
+	clickPluginButton(t, view.tester, locales.Close())
 	view.openPlugin(t, "Canvas Bridge")
 	if !view.tester.HasText(locales.PluginsReadmeEmpty()) {
 		t.Fatalf("no README fallback: %#v", view.tester.Texts())
+	}
+}
+
+func TestPluginReadmePreviewRendersImages(t *testing.T) {
+	const raw = `[![Build badge](https://badges.example/build.svg)](https://ci.example/build)
+
+<p><img src="assets/preview.png" alt="Preview screenshot"></p>
+
+![Missing image](assets/missing.png)`
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 600, 160))); err != nil {
+		t.Fatal(err)
+	}
+	fetched := make(chan string, 8)
+	fetch := func(_ context.Context, target string) ([]byte, error) {
+		fetched <- target
+		switch target {
+		case "https://badges.example/build.svg":
+			return []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="76" height="20"><rect width="76" height="20" fill="#272"/></svg>`), nil
+		case "https://raw.githubusercontent.com/ada/focus/HEAD/assets/preview.png":
+			return picture.Bytes(), nil
+		default:
+			return nil, errors.New("image missing")
+		}
+	}
+	tester := ui.NewTester(func(c *ui.Context) {
+		pluginReadmePreview(c, "readme", "https://github.com/ada/focus", raw, theme.Theme{}, theme.DefaultUIFontSize, 380, fetch)
+	}, 380, 250)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		tester.Frame()
+		if img, ok := tester.AccessByRole(ui.RoleImage, "Preview screenshot"); ok {
+			if img.Bounds.W < 300 || img.Bounds.W > 380 || img.Bounds.W/img.Bounds.H < 3.70 || img.Bounds.W/img.Bounds.H > 3.80 {
+				t.Fatalf("screenshot didn't scale to fit with its aspect ratio: %+v", img.Bounds)
+			}
+			if _, ok := tester.AccessByRole(ui.RoleImage, "Build badge"); ok {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("README pictures did not render: %#v", tester.AccessAll())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if !tester.HasText("Missing image") || len(fetched) != 3 {
+		t.Fatalf("image fallback or fetch deduplication failed: %v", tester.Texts())
+	}
+	badge, ok := tester.AccessByRole(ui.RoleLink, "Build badge")
+	if !ok {
+		t.Fatal("the linked badge has no link role")
+	}
+	tester.ClickAt(badge.Bounds.X+badge.Bounds.W/2, badge.Bounds.Y+badge.Bounds.H/2)
+	if got := tester.OpenedURLs(); !slices.Equal(got, []string{"https://ci.example/build"}) {
+		t.Fatalf("linked badge opened %v", got)
 	}
 }
 
@@ -869,11 +969,7 @@ func TestPluginsPageFetching(t *testing.T) {
 	delivered := make(chan appsettings.Change, 1)
 	product.Deliver = func(change appsettings.Change) { delivered <- change }
 
-	view := &pluginsView{product: product, state: state, scope: appsettings.Plugins.Key()}
-	state.Find = func(words string) { view.scope = scopeInFind(words) }
-	view.tester = ui.NewTester(func(c *ui.Context) {
-		state.cardsScope(view.scope, 640)(c)
-	}, 680, 2200)
+	view := &pluginsView{product: product, state: state, tester: ui.NewTester(state.pluginCards(640), 680, 800)}
 	view.tester.Frame()
 	view.openMarket(t)
 
@@ -887,9 +983,8 @@ func TestPluginsPageFetching(t *testing.T) {
 	if !view.tester.HasText(locales.PluginsFetching()) || !view.tester.HasText(locales.Cancel()) {
 		t.Fatalf("no fetching label or cancel: %#v", view.tester.Texts())
 	}
-	refresh, ok := view.tester.AccessByRole(ui.RoleButton, locales.PluginsRefresh())
-	if !ok || !refresh.Disabled {
-		t.Fatalf("refresh while fetching = %+v", refresh)
+	if refresh, ok := view.tester.AccessByRole(ui.RoleButton, locales.PluginsRefresh()); ok && !refresh.Disabled {
+		t.Fatalf("refresh still active while fetching = %+v", refresh)
 	}
 	if busy := view.tester.AccessAll(); len(busy) == 0 || !anyBusy(busy) {
 		t.Fatal("the toolbar is not busy")
@@ -920,13 +1015,22 @@ func TestPluginsPageDeveloperLoad(t *testing.T) {
 	if !tester.HasText(locales.PluginsFolder()) || !tester.HasText(locales.PluginsLoad()) {
 		t.Fatalf("no folder loader: %#v", tester.Texts())
 	}
-	field, ok := tester.AccessByRole(ui.RoleTextField, locales.PluginsFolder())
-	if !ok {
-		t.Fatalf("no folder field: %#v", tester.AccessAll())
+	if _, ok := tester.AccessByRole(ui.RoleTextField, locales.PluginsFolder()); ok {
+		t.Fatal("the developer path is still editable")
 	}
-	tester.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-	tester.Type("/tmp/local")
-	tester.Frame()
+	if load, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsLoad()); !ok || !load.Disabled {
+		t.Fatal("load must wait for a folder selection")
+	}
+	view.state.ChoosePluginFolder = func(current string, selected func(string)) {
+		if current != "" {
+			t.Fatalf("the initial choice should not have a directory: %q", current)
+		}
+		selected("/tmp/local plugin")
+	}
+	clickPluginButton(t, tester, locales.ChooseFolder())
+	if !tester.HasText("/tmp/local plugin") {
+		t.Fatal("the selected folder is not shown")
+	}
 	if err := tester.Click(locales.PluginsLoad()); err != nil {
 		t.Fatal(err)
 	}
@@ -937,48 +1041,46 @@ func TestPluginsPageDeveloperLoad(t *testing.T) {
 }
 
 func TestPluginsPageApproval(t *testing.T) {
-	for _, scope := range []string{"market", "detail"} {
-		t.Run(scope, func(t *testing.T) {
-			entry := pageCanvas()
-			entry.Versions[0].Capabilities.Storage = true
-			host := &pagePluginHost{
-				config:  plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
-				entries: []plugins.Entry{entry},
-			}
-			view := newPluginsView(t, host, 640, 2400)
-			if err := view.refreshAll(); err != nil {
-				t.Fatal(err)
-			}
-			view.openMarket(t)
-			if !view.tester.HasText(locales.PluginsUnreviewed()) {
-				t.Fatalf("no unreviewed badge: %#v", view.tester.Texts())
-			}
-			if scope == "detail" {
-				view.openPlugin(t, entry.Name)
-			}
-			install, ok := view.tester.AccessByRole(ui.RoleButton, locales.PluginsInstall())
-			if !ok {
-				t.Fatalf("no install action: %#v", view.tester.AccessAll())
-			}
-			view.tester.ClickAt(install.Bounds.X+install.Bounds.W/2, install.Bounds.Y+install.Bounds.H/2)
-			view.tester.Frame()
-			if !view.tester.HasText(locales.PluginsAccessStorage()) || !view.tester.HasText(locales.PluginsConfirm()) {
-				t.Fatalf("no capability approval: %#v", view.tester.Texts())
-			}
-			if err := view.tester.Click(locales.PluginsConfirm()); err != nil {
-				t.Fatal(err)
-			}
-			view.tester.Frame()
-			if len(host.installed) != 1 || !host.installed[0].Granted.Storage {
-				t.Fatalf("installed = %#v", host.installed)
-			}
-			if !view.tester.HasText(locales.PluginsInstalledBadge()) {
-				t.Fatalf("no installed badge after install: %#v", view.tester.Texts())
-			}
-			if view.tester.HasText(locales.PluginsConfirm()) || (scope == "market" && view.tester.HasText(locales.PluginsAccessStorage())) {
-				t.Fatalf("the approval survives the install: %#v", view.tester.Texts())
-			}
-		})
+	entry := pageCanvas()
+	entry.Versions[0].Capabilities.Storage = true
+	host := &pagePluginHost{
+		config:  plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		entries: []plugins.Entry{entry},
+	}
+	view := newPluginsView(t, host, 640, 2400)
+	if err := view.refreshAll(); err != nil {
+		t.Fatal(err)
+	}
+	view.openMarket(t)
+	if !view.tester.HasText(locales.PluginsUnreviewed()) {
+		t.Fatalf("no unreviewed badge: %#v", view.tester.Texts())
+	}
+	view.openPlugin(t, entry.Name)
+	install, ok := view.tester.AccessByRole(ui.RoleButton, locales.PluginsInstall())
+	if !ok {
+		t.Fatalf("no install action: %#v", view.tester.AccessAll())
+	}
+	close, _ := view.tester.AccessByRole(ui.RoleButton, locales.Close())
+	if install.Bounds.Y <= close.Bounds.Y+close.Bounds.H || install.Bounds.X >= close.Bounds.X {
+		t.Fatalf("install is not in the left action area: %+v", install.Bounds)
+	}
+	view.tester.ClickAt(install.Bounds.X+install.Bounds.W/2, install.Bounds.Y+install.Bounds.H/2)
+	view.tester.Frame()
+	if !view.tester.HasText(locales.PluginsAccessStorage()) || !view.tester.HasText(locales.PluginsConfirm()) {
+		t.Fatalf("no capability approval: %#v", view.tester.Texts())
+	}
+	if err := view.tester.Click(locales.PluginsConfirm()); err != nil {
+		t.Fatal(err)
+	}
+	view.tester.Frame()
+	if len(host.installed) != 1 || !host.installed[0].Granted.Storage {
+		t.Fatalf("installed = %#v", host.installed)
+	}
+	if !view.tester.HasText(locales.PluginsInstalledBadge()) {
+		t.Fatalf("no installed badge after install: %#v", view.tester.Texts())
+	}
+	if view.tester.HasText(locales.PluginsConfirm()) {
+		t.Fatalf("the approval survives the install: %#v", view.tester.Texts())
 	}
 }
 

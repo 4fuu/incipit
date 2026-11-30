@@ -84,9 +84,6 @@ func sectionCategory(sec SettingsSection) string {
 }
 
 func settingsCategoryIcon(category string) components.IconName {
-	if strings.HasPrefix(category, "Plugin:") || strings.EqualFold(category, "PluginMarket") {
-		return components.IconPuzzle
-	}
 	switch strings.ToLower(category) {
 	case "appearance":
 		return components.IconName("palette")
@@ -175,20 +172,11 @@ func (s *State) ShowSettings() {
 	s.FindSettings("")
 }
 
-// FindSettings brings the field up on the settings the words find, its
-// pill taking the keys. A query written whole, as a card opening a scope
-// asks, keeps its $in condition: the scope stands as a ribbon.
+// FindSettings brings the field up on the settings the words find, its pill taking the keys.
 func (s *State) FindSettings(words string) {
 	s.ShowField()
-	conditions := []string{(&query.Condition{Key: mustKey("settings")}).String()}
-	conds, rest := splitQuery(words)
-	for _, text := range conds {
-		if c, ok := condition(text); ok && !c.Not && c.Key.Name == "in" {
-			conditions = append(conditions, text)
-		}
-	}
-	s.field.conditions = conditions
-	s.setWords(rest)
+	s.field.conditions = []string{(&query.Condition{Key: mustKey("settings")}).String()}
+	s.setWords(words)
 	s.field.next = change{depth: stageDown}
 	s.field.focus = true
 }
@@ -206,15 +194,11 @@ func (settingsSource) answer(s *State, text string, f *found) {
 	scope, find := s.settingsScope(text)
 	sections := s.AppSettings.Sections(find)
 	if scope == "" && find == (SettingsFind{}) {
-		// The top: each category listing its sections, as groups do. A
-		// scope is not a category: its cards stand only under its ribbon.
+		// The top: each category listing its sections, as groups do.
 		var order []string
 		byCat := map[string][]SettingsSection{}
 		for _, sec := range sections {
 			cat := sectionCategory(sec)
-			if !settingsCategoryIsReal(cat) {
-				continue
-			}
 			if _, ok := byCat[cat]; !ok {
 				order = append(order, cat)
 			}
@@ -234,18 +218,6 @@ func (settingsSource) answer(s *State, text string, f *found) {
 	for _, sec := range found {
 		f.add("settings:"+sec.ID, tierResult, settingsCard{id: sec.ID, find: find})
 	}
-}
-
-// settingsCategoryIsReal reports whether category names one of the app's
-// categories rather than a scope within one, as the plugin market or a
-// plugin's detail.
-func settingsCategoryIsReal(category string) bool {
-	for _, cat := range settings.AllCategories {
-		if strings.EqualFold(cat.Key(), category) {
-			return true
-		}
-	}
-	return false
 }
 
 // settingsCategoryCard is a category block listing its settings sections as

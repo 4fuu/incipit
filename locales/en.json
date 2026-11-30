@@ -210,7 +210,7 @@
   },
   "categoryPluginsDescription": "Extend Incipit with plugins.",
   "pluginsKeywords": "Plugins Extensions Add-ons Install Update Remove Enable Disable Browse Market Discover Refresh Stars Installed Sources Developer Folder Trust Risk",
-  "pluginsEnable": "Enable plugins",
+  "pluginsEnable": "Plugin services",
   "@pluginsEnable": {
     "description": "The Plugins category's master switch, and its card's title."
   },
@@ -218,11 +218,12 @@
   "@pluginsEnableDescription": {
     "description": "The master switch's description."
   },
-  "pluginsInfo": "Plugin info",
+  "pluginsInfo": "Enabled",
   "@pluginsInfo": {
     "description": "A plugin card's row carrying its facts and its switch or install."
   },
-  "pluginsRuntime": "Plugin runtime",
+  "pluginsRuntime": "Master switch",
+  "pluginsEnabledCount": "{count, plural, one {# plugin enabled} other {# plugins enabled}}",
   "@pluginsRuntime": {
     "description": "The master card's switch row: whether the plugin runtime runs."
   },
@@ -234,7 +235,7 @@
   "@pluginsMoreDescription": {
     "description": "The more-plugins card's explanation, under its title."
   },
-  "pluginsAbout": "About",
+  "pluginsAbout": "Overview",
   "@pluginsAbout": {
     "description": "A plugin scope's card: what the plugin is and the actions it offers."
   },
@@ -263,7 +264,7 @@
     "description": "The Plugins page's notice when the build has no plugin host."
   },
   "pluginsUnavailableDescription": "This build was made without the plugin host.",
-  "pluginsOpenNamed": "Open {name} settings",
+  "pluginsOpenNamed": "Open {name} details",
   "@pluginsOpenNamed": {
     "description": "Assistive technology: a plugin card's row that opens its scope."
   },
@@ -275,7 +276,7 @@
   "@pluginsMarketDescription": {
     "description": "The market page's explanation, under its title."
   },
-  "pluginsMarketBrowse": "Browse available plugins",
+  "pluginsMarketBrowse": "Browse other available plugins",
   "@pluginsMarketBrowse": {
     "description": "The Plugins category's action that opens the market."
   },
@@ -304,6 +305,7 @@
     "description": "The README card's explanation, under its title."
   },
   "pluginsReadmeEmpty": "No README available for this plugin.",
+  "pluginsReadmeLoading": "Loading README",
   "@pluginsReadmeEmpty": {
     "description": "The fallback when a plugin's repository has no README."
   },
@@ -316,6 +318,7 @@
     "description": "A plugin's author, as by Ada."
   },
   "pluginsUninstall": "Uninstall",
+  "pluginsUninstallTitle": "Uninstall {name}?",
   "@pluginsUninstall": {
     "description": "The action that removes an installed plugin."
   },
@@ -331,7 +334,7 @@
   "@pluginsInstalledVersion": {
     "description": "The version installed beside the release a plugin offers."
   },
-  "pluginsDetails": "Details, README and access",
+  "pluginsDetails": "View details",
   "@pluginsDetails": {
     "description": "A plugin card's row that opens its scope."
   },
@@ -471,7 +474,7 @@
   "@pluginsSettingsFailed": {
     "description": "The Plugins page's notice when the plugin configuration could not be saved."
   },
-  "pluginsFolder": "Plugin folder",
+  "pluginsFolder": "Load from folder",
   "@pluginsFolder": {
     "description": "The label of the field naming the folder to load a plugin from."
   },

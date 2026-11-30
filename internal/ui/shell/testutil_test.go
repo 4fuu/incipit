@@ -440,9 +440,6 @@ type fakeSettings struct {
 	pressing    bool
 	themeClicks int
 	showTheme   bool
-	// extra are further sections, as a category's scopes: the plugin
-	// market and a plugin's detail.
-	extra []SettingsSection
 }
 
 func (f *fakeSettings) Sections(find SettingsFind) []SettingsSection {
@@ -466,11 +463,6 @@ func (f *fakeSettings) Sections(find SettingsFind) []SettingsSection {
 		if words == "" || strings.Contains(strings.ToLower(item.title), strings.ToLower(strings.TrimSpace(words))) {
 			out = append(out, SettingsSection{ID: item.cat + "/" + item.title, Category: item.cat, Title: item.title,
 				Description: "What " + item.title + " does."})
-		}
-	}
-	for _, sec := range f.extra {
-		if words == "" || strings.Contains(strings.ToLower(sec.Title+" "+sec.CategoryTitle), strings.ToLower(strings.TrimSpace(words))) {
-			out = append(out, sec)
 		}
 	}
 	return out

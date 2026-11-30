@@ -273,6 +273,7 @@ func (a *AppState) BindShell() {
 	}
 	a.Shell.AppSettings = fieldSettings{a}
 	a.Settings.Find = a.Shell.FindSettings
+	a.Settings.ChoosePluginFolder = a.choosePluginFolder
 	a.refreshSettingsData()
 	a.Shell.Find = a.findQuery
 	a.Shell.FindStep = a.findStep
@@ -709,6 +710,7 @@ func (a *AppState) View(c *ui.Context) {
 	}
 	a.pressedCommands(c)
 	a.Shell.View(c)
+	a.Settings.PluginDialog(c, semantic)
 	// The menu follows the scene in front and what it holds.
 	a.syncMenu()
 	// An open find follows the page in front.

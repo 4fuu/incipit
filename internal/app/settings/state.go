@@ -63,10 +63,11 @@ type State struct {
 	// pluginReadme is the inspected plugin's README, pluginReadmeFailed
 	// whether its fetch failed, and pluginReadmeKey the listing it belongs
 	// to; pluginReadmeRun makes a fetch for a listing since replaced stale.
-	pluginReadme       string
-	pluginReadmeFailed bool
-	pluginReadmeKey    string
-	pluginReadmeRun    uint64
+	pluginReadme        string
+	pluginReadmeLoading bool
+	pluginReadmeFailed  bool
+	pluginReadmeKey     string
+	pluginReadmeRun     uint64
 	// pluginDecls caches the services each installed version declares, so a
 	// detail built for every listing does not read the same source twice.
 	pluginDecls *pluginDeclCache

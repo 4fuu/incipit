@@ -34,6 +34,7 @@ type Options struct {
 	// notebook Picture. When nil or returning false, images remain literal
 	// Markdown text so nothing is dropped or fetched from the network.
 	Picture func(source string) (profile.Picture, bool)
+	preview bool
 }
 
 // LocalPicture is a local picture file referenced on its own line in Markdown.
@@ -43,14 +44,13 @@ type LocalPicture struct {
 	Alt    string
 }
 
-var mdParser = goldmark.New(
-	goldmark.WithExtensions(
-		extension.Table,
-		extension.Strikethrough,
-		extension.TaskList,
-		incipitMath,
-	),
-)
+var mdParser = newParser()
+
+func newParser(extra ...goldmark.Extender) goldmark.Markdown {
+	return goldmark.New(goldmark.WithExtensions(append([]goldmark.Extender{
+		extension.Table, extension.Strikethrough, extension.TaskList, incipitMath,
+	}, extra...)...))
+}
 
 // Parse converts Markdown text into a normalized, schema-valid vocab.Slice.
 // formatted reports whether the input carried Markdown structure or marks
@@ -68,8 +68,16 @@ func ParseWith(raw string, opt Options) (vocab.Slice, bool) {
 	if truncated {
 		return plainFallbackSlice(clean), false
 	}
+	c := convertMarkdown(clean, mdParser, opt)
+	if !c.formatted {
+		return vocab.Slice{}, false
+	}
+	return c.buildSlice(), true
+}
+
+func convertMarkdown(clean string, parser goldmark.Markdown, opt Options) *mdConverter {
 	src := []byte(clean)
-	docNode := mdParser.Parser().Parse(text.NewReader(src))
+	docNode := parser.Parser().Parse(text.NewReader(src))
 	c := &mdConverter{
 		src:    src,
 		schema: profile.Schema(),
@@ -77,10 +85,7 @@ func ParseWith(raw string, opt Options) (vocab.Slice, bool) {
 		opt:    opt,
 	}
 	c.convertDocument(docNode)
-	if !c.formatted {
-		return vocab.Slice{}, false
-	}
-	return c.buildSlice(), true
+	return c
 }
 
 // LocalPictures extracts standalone local image references in document order
@@ -221,8 +226,12 @@ func (c *mdConverter) convertBlock(n ast.Node, depth int) []*doc.Node {
 		return c.convertTable(x)
 	case *ast.HTMLBlock:
 		raw := linesText(c.src, x)
-		if isIgnoredHTML(raw) {
-			return nil
+		if c.opt.preview && !isIgnoredHTML(raw) {
+			b := inlineBuilder{marks: c.marks, opt: c.opt}
+			b.previewHTML(raw, nil)
+			if len(b.items) != 0 {
+				return []*doc.Node{profile.NewParagraph(normalizeItems(b.items)...)}
+			}
 		}
 		return nil
 	}
@@ -354,6 +363,9 @@ type paraPart struct {
 }
 
 func (c *mdConverter) convertParagraph(p *ast.Paragraph) []*doc.Node {
+	if c.opt.preview {
+		return []*doc.Node{profile.NewParagraph(c.convertInlineContainer(p, nil)...)}
+	}
 	parts := splitParagraphByStandaloneImages(c.src, p)
 	var out []*doc.Node
 	for _, part := range parts {
@@ -505,6 +517,7 @@ type inlineBuilder struct {
 	opt       Options
 	items     []doc.Item
 	formatted bool
+	link      string
 }
 
 func (b *inlineBuilder) walkInline(n ast.Node, active []doc.MarkKind) {
@@ -557,18 +570,35 @@ func (b *inlineBuilder) walkInline(n ast.Node, active []doc.MarkKind) {
 		node := vocab.NewBlock(b.schema, profile.Formula, profile.MathDialectAttrs(x.dialect), literalItems(x.text)...)
 		b.items = append(b.items, doc.NodeItem(node))
 	case *ast.Link:
+		previous := b.link
+		if b.opt.preview {
+			b.link = unescapeMarkdownText(string(x.Destination))
+		}
 		label := plainInlineText(b.src, x)
-		if label == "" {
+		if label == "" && (!b.opt.preview || x.FirstChild() == nil) {
 			b.pushText(sanitizeInlineText(string(x.Destination)), active)
-			return
+		} else {
+			for ch := x.FirstChild(); ch != nil; ch = ch.NextSibling() {
+				b.walkInline(ch, active)
+			}
 		}
-		for ch := x.FirstChild(); ch != nil; ch = ch.NextSibling() {
-			b.walkInline(ch, active)
-		}
+		b.link = previous
 	case *ast.AutoLink:
+		previous := b.link
+		if b.opt.preview {
+			b.link = string(x.URL(b.src))
+			if x.AutoLinkType == ast.AutoLinkEmail {
+				b.link = "mailto:" + b.link
+			}
+		}
 		b.pushText(sanitizeInlineText(string(x.Label(b.src))), active)
+		b.link = previous
 	case *ast.Image:
-		b.pushText(formatLiteralImage(b.src, x), active)
+		if b.opt.preview {
+			b.previewImage(unescapeMarkdownText(string(x.Destination)), plainInlineText(b.src, x))
+		} else {
+			b.pushText(formatLiteralImage(b.src, x), active)
+		}
 	case *ast.RawHTML:
 		var raw strings.Builder
 		for i := range x.Segments.Len() {
@@ -576,7 +606,9 @@ func (b *inlineBuilder) walkInline(n ast.Node, active []doc.MarkKind) {
 			raw.Write(seg.Value(b.src))
 		}
 		s := strings.TrimSpace(raw.String())
-		if brTagRegexp.MatchString(s) {
+		if b.opt.preview {
+			b.previewHTML(s, active)
+		} else if brTagRegexp.MatchString(s) {
 			b.pushText("\n", active)
 		}
 	default:
@@ -591,6 +623,12 @@ func (b *inlineBuilder) pushText(txt string, active []doc.MarkKind) {
 		return
 	}
 	ms := marksForKinds(b.marks, active)
+	if b.link != "" {
+		if ms == nil {
+			ms = b.marks.Empty()
+		}
+		ms = ms.With(doc.Mark{Kind: previewLink, Attrs: doc.MakeAttrs(doc.Field{Num: previewTarget, Value: doc.Text(b.link)})})
+	}
 	b.items = append(b.items, doc.TextItem(txt, ms))
 }
 

@@ -144,8 +144,9 @@ type PluginDetail struct {
 	Homepage string
 	// README is the repository's README, and ReadmeFailed whether the
 	// fetch failed rather than finding none.
-	README       string
-	ReadmeFailed bool
+	README        string
+	ReadmeLoading bool
+	ReadmeFailed  bool
 }
 
 // PluginService is one async service a plugin declares, as its panel
@@ -158,7 +159,7 @@ type PluginService struct {
 
 // PluginsData is the Plugins page's declarative snapshot: the management
 // cards for installed plugins, the market's available plugins, and every
-// listing's detail as a scope of its own.
+// listing's detail.
 type PluginsData struct {
 	// Available is false when the build has no plugin host.
 	Available bool
@@ -468,6 +469,7 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			return Outcome{}, nil
 		}
 		s.pluginReadme = readme.Text
+		s.pluginReadmeLoading = false
 		s.pluginReadmeFailed = readme.Err != nil
 		return Outcome{Applied: true}, nil
 	}
@@ -837,6 +839,7 @@ func (s State) pluginDetailOf(listing PluginListing, installed []plugins.Install
 	}
 	if s.pluginReadmeKey == listing.Key() {
 		detail.README = s.pluginReadme
+		detail.ReadmeLoading = s.pluginReadmeLoading
 		detail.ReadmeFailed = s.pluginReadmeFailed
 	}
 	if listing.Installed {
@@ -931,6 +934,7 @@ func (s *State) loadPluginReadme(listing PluginListing) {
 		s.pluginReadmeFailed = err != nil
 		return
 	}
+	s.pluginReadmeLoading = true
 	go func() {
 		text, err := s.fetchPluginReadme(repo)
 		s.Deliver(Change{
@@ -952,6 +956,7 @@ func (s *State) clearPluginReadme() {
 	s.pluginReadmeRun++
 	s.pluginReadmeKey = ""
 	s.pluginReadme = ""
+	s.pluginReadmeLoading = false
 	s.pluginReadmeFailed = false
 }
 

@@ -527,18 +527,19 @@ func (s *State) updateNotesRow(
 func renderMarkdown(c *ui.Context, semantic theme.Theme, raw string, scale float32) {
 	slice, _ := markdown.Parse(raw)
 	for _, n := range slice.Nodes {
-		markdownBlock(c, semantic, n, scale)
+		markdownBlock(c, semantic, n, scale, nil)
 	}
 }
 
-func markdownBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale float32) {
+func markdownBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale float32, preview *readmePreview) {
 	switch n.Kind() {
 	case profile.Heading:
 		size := theme.TextSmall
 		if profile.HeadingLevel(n) <= 1 {
 			size = theme.TextDefault
 		}
-		markdownLine(c, semantic, n.Slot(0), size, semantic.Text.Heading, 600).WidthPercent(100).MinWidth(0)
+		markdownLine(c, semantic, n.Slot(0), size, semantic.Text.Heading, 600, preview).
+			WidthPercent(100).MinWidth(0)
 	case profile.List:
 		for i, item := range n.Slot(0).Children() {
 			marker := "•"
@@ -548,23 +549,27 @@ func markdownBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale float
 			ui.Row(c).WidthPercent(100).MinWidth(0).Gap(theme.Space06.DIPs(scale)).AlignItems(ui.Start).Children(func() {
 				components.Label(c, marker, theme.TextSmall, semantic.Text.Muted).Shrink(0)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space06.DIPs(scale)).Children(func() {
-					markdownLine(c, semantic, item.Slot(0), theme.TextSmall, semantic.Text.Default, 0).WidthPercent(100).MinWidth(0)
+					markdownLine(c, semantic, item.Slot(0), theme.TextSmall, semantic.Text.Default, 0, preview).WidthPercent(100).MinWidth(0)
 					if item.NumSlots() > 1 {
 						for _, child := range item.Slot(1).Children() {
-							markdownBlock(c, semantic, child, scale)
+							markdownBlock(c, semantic, child, scale, preview)
 						}
 					}
 				})
 			})
 		}
 	default:
+		if n.Kind() == profile.Table && preview != nil {
+			preview.table(c, semantic, n, scale)
+			return
+		}
 		if slots := n.Slots(); len(slots) > 0 && slots[0].IsInline() {
-			markdownLine(c, semantic, slots[0], theme.TextSmall, semantic.Text.Default, 0).WidthPercent(100).MinWidth(0)
+			markdownLine(c, semantic, slots[0], theme.TextSmall, semantic.Text.Default, 0, preview).WidthPercent(100).MinWidth(0)
 			return
 		}
 		for _, slot := range n.Slots() {
 			for _, child := range slot.Children() {
-				markdownBlock(c, semantic, child, scale)
+				markdownBlock(c, semantic, child, scale, preview)
 			}
 		}
 	}
@@ -572,30 +577,38 @@ func markdownBlock(c *ui.Context, semantic theme.Theme, n *doc.Node, scale float
 
 // markdownLine sets an inline slot as rich text at size
 // in ink, at weight where its runs are not strong (0 is the face's own).
-func markdownLine(c *ui.Context, semantic theme.Theme, slot doc.Slot, size theme.TextSize, ink ui.Color, weight int) ui.Element {
+func markdownLine(c *ui.Context, semantic theme.Theme, slot doc.Slot, size theme.TextSize, ink ui.Color, weight int, preview *readmePreview) ui.Element {
 	scale := components.UIFontSize(c)
+	if preview != nil {
+		return preview.line(c, semantic, slot, size, ink, weight)
+	}
 	var spans []ui.Span
 	slot.Content().Each(func(_ int, it doc.Item) bool {
-		span := ui.Span{Text: it.Text, Font: theme.UIFontFamily, Size: size.Size(scale), Weight: weight, Color: ink}
-		if it.Node != nil {
-			span.Text = it.Node.Text()
-		}
-		if m := it.Marks; m != nil {
-			if m.Has(profile.Strong) {
-				span.Weight = 600
-			}
-			span.Italic = m.Has(profile.Emphasis)
-			span.Strikethrough = m.Has(profile.Strike)
-			if m.Has(profile.CodeMark) {
-				span.Font, span.Background, span.Radius, span.PaddingX = theme.MonoFontFamily, semantic.Tag.Background, 4, 3
-			}
-		}
+		span := markdownSpan(semantic, it, size.Size(scale), ink, weight)
 		if span.Text != "" {
 			spans = append(spans, span)
 		}
 		return true
 	})
 	return ui.RichText(c, spans...).FixedLineHeight(size.LineHeight(scale))
+}
+
+func markdownSpan(semantic theme.Theme, it doc.Item, size float32, ink ui.Color, weight int) ui.Span {
+	span := ui.Span{Text: it.Text, Font: theme.UIFontFamily, Size: size, Weight: weight, Color: ink}
+	if it.Node != nil {
+		span.Text = it.Node.Text()
+	}
+	if m := it.Marks; m != nil {
+		if m.Has(profile.Strong) {
+			span.Weight = 600
+		}
+		span.Italic = m.Has(profile.Emphasis)
+		span.Strikethrough = m.Has(profile.Strike)
+		if m.Has(profile.CodeMark) {
+			span.Font, span.Background, span.Radius, span.PaddingX = theme.MonoFontFamily, semantic.Tag.Background, 4, 3
+		}
+	}
+	return span
 }
 
 func (s *State) updatesPreferencesCard(c *ui.Context, semantic theme.Theme, sec Section) {

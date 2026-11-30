@@ -13,6 +13,7 @@ type SettingRow struct {
 	Label       string
 	Description string
 	Last        bool
+	Compact     bool
 	// Indent moves the row, and its divider, in under a parent row, as a
 	// policy's options sit under its switch.
 	Indent    float32
@@ -31,6 +32,10 @@ func (r SettingRow) View(c *ui.Context, semantic theme.Theme) ui.Element {
 	scale := UIFontSize(c)
 	inset := theme.Space16.DIPs(scale)
 	lead := inset + r.Indent
+	labelWidth := float32(180)
+	if r.Compact {
+		labelWidth = 80
+	}
 	return ui.Column(c).Shrink(0).WidthPercent(100).MinWidth(0).Children(func() {
 		ui.Row(c).WidthPercent(100).MinWidth(0).
 			MinHeight(theme.DefaultControls.Scaled(scale).Row+theme.Space12.DIPs(scale)).
@@ -38,7 +43,7 @@ func (r SettingRow) View(c *ui.Context, semantic theme.Theme) ui.Element {
 			Gap(theme.Space16.DIPs(scale)).
 			Padding(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), lead).
 			Children(func() {
-				ui.Column(c).Grow(1).MinWidth(180 * scale / theme.DefaultUIFontSize).
+				ui.Column(c).Grow(1).MinWidth(labelWidth * scale / theme.DefaultUIFontSize).
 					MaxWidthPercent(100).Gap(theme.Space02.DIPs(scale)).Children(func() {
 					ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Gap(theme.Space04.DIPs(scale)).Children(func() {
 						if r.LabelText != nil {
