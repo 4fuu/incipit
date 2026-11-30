@@ -463,6 +463,8 @@
   "policiesCodeDescription": "コードブロックは、開始の ``` の後に書いた言語に合わせて、キーワード・文字列・数値・コメントを色分けします。",
   "policiesStatistics": "文字数カウント",
   "policiesStatisticsDescription": "ページ全体と選択範囲の語数・文字数・CJK 文字数をフッターに表示します。",
+  "policiesOutline": "アウトライン",
+  "policiesOutlineDescription": "ページの見出しを左余白の目盛りレールに表示し、セクション間を素早く移動できます。",
   "settingsMarkdownAsterisksDescription": "*文字* を強調、**文字** を太字にします。",
   "settingsMarkdownUnderscoresDescription": "_文字_ と __文字__ でも同様に変換します。",
   "settingsMarkdownHeadingsDescription": "行頭で # を入力すると見出しになります（# の数が見出しレベル）。",

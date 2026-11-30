@@ -46,6 +46,7 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 	}
 	if !el.glide.Moving() {
 		el.revealing = false
+		el.scrollUnit = 0
 	}
 	t := el.Theme
 	ox, oy := r.X+el.column, r.Y+el.Top-el.offset()

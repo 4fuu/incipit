@@ -124,6 +124,12 @@ func (a *AppState) openEditor(session *sheetSession, col workspace.ColumnID) *pa
 	ed.Predict = spellingPredict
 	el := page.NewElement(ed)
 	el.Pictures = a.pictures()
+	el.OnScroll = func() bool {
+		if a.frontEditor() != el || len(a.Shell.Outline) < 2 {
+			return false
+		}
+		return a.activeOutline(el) != a.Shell.OutlineCurrent
+	}
 	if place, ok := a.Workspace.Place(col); ok {
 		el.RestoreScroll(place.Scroll.Y)
 		restoreView(place.View, el)

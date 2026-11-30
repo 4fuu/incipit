@@ -15,6 +15,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/storage"
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/app/workspace"
+	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
@@ -271,6 +272,11 @@ func (a *AppState) BindShell() {
 	a.Shell.Find = a.findQuery
 	a.Shell.FindStep = a.findStep
 	a.Shell.EndFind = a.endFind
+	a.Shell.GoToOutline = func(node uint64) {
+		if el := a.frontEditor(); el != nil {
+			el.ScrollToUnit(doc.ID(node))
+		}
+	}
 	a.Shell.Typewriter = func(on bool) {
 		a.setPresentation(appsettings.PresentationTypewriter, on)
 	}

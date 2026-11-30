@@ -463,6 +463,8 @@
   "policiesCodeDescription": "程式碼區塊會依開頭 ``` 後寫明的語言，為關鍵字、字串、數字與註解上色。",
   "policiesStatistics": "字數統計",
   "policiesStatisticsDescription": "在頁尾顯示整份文稿與選取範圍的詞數、字元數與中日韓字數。",
+  "policiesOutline": "目錄",
+  "policiesOutlineDescription": "在頁面左側留白處以刻度條顯示目前文稿的標題目錄，方便在章節間快速跳轉。",
   "settingsMarkdownAsterisksDescription": "輸入 *斜體* 與 **粗體** 會轉為強調與粗體格式。",
   "settingsMarkdownUnderscoresDescription": "輸入 _斜體_ 與 __粗體__ 同樣有效。",
   "settingsMarkdownHeadingsDescription": "在行首輸入 # 可建立標題，# 的數量代表階層。",

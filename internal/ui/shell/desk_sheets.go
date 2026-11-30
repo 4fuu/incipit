@@ -54,6 +54,10 @@ func (s *State) openColumn(c *ui.Context, semantic theme.Theme, page Page, w, se
 		Bottom: dock + side, Dock: dock,
 		Focus: s.OnDesk() && page.Column == s.ActiveColumn, Claim: claim && s.OnDesk(),
 	}
+	colH := s.desk.viewport.H
+	if colH <= 0 {
+		_, colH = c.Size()
+	}
 	col.Children(func() {
 		ui.Column(c).Key("sheet-page").Width(settled).Shrink(0).AlignSelf(ui.Center).Grow(1).MinHeight(0).PaddingX(side).
 			Opacity(s.columnShows(col, front, animate)).Children(func() {
@@ -61,6 +65,9 @@ func (s *State) openColumn(c *ui.Context, semantic theme.Theme, page Page, w, se
 				s.Sheet(c, page, frame)
 			}
 		})
+		if s.OnDesk() && front && page.Column == s.ActiveColumn {
+			s.pageRail(c, semantic, page.Column, settled, side+frame.Inset, frame.Top, colH-frame.Dock-16*k, k, animate)
+		}
 		s.sheetHead(c, semantic, page, k, lead, trail, head, animate)
 	})
 }

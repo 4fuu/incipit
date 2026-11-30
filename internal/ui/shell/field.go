@@ -8,7 +8,6 @@ import (
 	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
-	"github.com/egoist/mygo/ui"
 )
 
 // The field shows what its sources find for its query (cards.go), the
@@ -20,11 +19,10 @@ import (
 // condition taken away folds them back into the block it came from.
 
 type fieldState struct {
-	// rail is the list's dividers, railShown the one its card last named,
-	// and railScroll how far the rail is scrolled (rail.go).
-	rail       []railStop
-	railShown  int
-	railScroll ui.ScrollState
+	// rail is the list's dividers, and railState its scroll and hovered stop
+	// (rail.go).
+	rail      []railStop
+	railState railState
 	// conditions are the query's conditions, each as the language writes
 	// it, shown as ribbons on the pill; words is what is written after
 	// them, and edit what the pill's input is to be set to.

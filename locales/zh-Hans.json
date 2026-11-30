@@ -463,6 +463,8 @@
   "policiesCodeDescription": "代码块会按开头 ``` 后写明的语言，为关键字、字符串、数字和注释着色。",
   "policiesStatistics": "字数统计",
   "policiesStatisticsDescription": "在底部状态栏显示当前文稿及所选内容的词数、字符数和中日韩字数。",
+  "policiesOutline": "目录",
+  "policiesOutlineDescription": "在页面左侧留白处以刻度条显示当前文稿的标题目录，便于在章节间快速跳转。",
   "settingsMarkdownAsterisksDescription": "输入 *斜体* 和 **粗体** 会分别转为强调与加粗。",
   "settingsMarkdownUnderscoresDescription": "输入 _斜体_ 和 __粗体__ 同样生效。",
   "settingsMarkdownHeadingsDescription": "行首输入 # 可创建标题，# 的数量代表标题级别。",

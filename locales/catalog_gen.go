@@ -6527,6 +6527,34 @@ func (msgs Messages) PoliciesStatisticsDescription() string {
 	return Catalog.Format(msgs.locale, "policiesStatisticsDescription", nil)
 }
 
+// PoliciesOutline says "Outline"
+// in the language the app shows.
+//
+// The name of a group of editor settings, in Settings.
+func PoliciesOutline() string { return In(i18n.Locale()).PoliciesOutline() }
+
+// PoliciesOutline says "Outline"
+// in the language of msgs.
+//
+// The name of a group of editor settings, in Settings.
+func (msgs Messages) PoliciesOutline() string {
+	return Catalog.Format(msgs.locale, "policiesOutline", nil)
+}
+
+// PoliciesOutlineDescription says "Headings on the page, shown as a tick rail along the margin for jumping between sections."
+// in the language the app shows.
+//
+// What a group of editor settings does, under its name in Settings.
+func PoliciesOutlineDescription() string { return In(i18n.Locale()).PoliciesOutlineDescription() }
+
+// PoliciesOutlineDescription says "Headings on the page, shown as a tick rail along the margin for jumping between sections."
+// in the language of msgs.
+//
+// What a group of editor settings does, under its name in Settings.
+func (msgs Messages) PoliciesOutlineDescription() string {
+	return Catalog.Format(msgs.locale, "policiesOutlineDescription", nil)
+}
+
 // SettingsMarkdownAsterisksDescription says "*soft* and **firm** become emphasis and strong."
 // in the language the app shows.
 //

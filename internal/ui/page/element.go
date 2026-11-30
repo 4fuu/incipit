@@ -55,6 +55,9 @@ type Element struct {
 	UIFontSize float32
 	// Pictures gives figures their pictures; nil shows each one's place.
 	Pictures *Pictures
+	// OnScroll, when set, is called when a paint frame advances the scroll
+	// offset; returning true requests a view rebuild.
+	OnScroll func() bool
 
 	cachedTheme   theme.Theme
 	cachedPresent present.Theme
@@ -75,6 +78,8 @@ type Element struct {
 	// whether assistive technology reads the page, which then lays out
 	// every unit to describe it (accessUnits).
 	revealing, assistive bool
+	// scrollUnit is a unit targeted by ScrollToUnit while gliding across sketches.
+	scrollUnit doc.ID
 	// flowIns is the room the rooms' flow is told in, kept between frames.
 	flowIns []flowIn
 
@@ -257,10 +262,15 @@ func (el *Element) relayout() *pageLayout {
 		el.scroll += d
 		el.glide.Shift(d)
 	}
-	if pl != was && el.revealing && el.glide.Moving() {
-		// A caret revealed past sketches is placed again as they are laid
-		// out: the glide goes on to where it now stands.
-		el.revealCaret(pl, el.frameTime())
+	if pl != was && el.glide.Moving() {
+		switch {
+		case el.revealing:
+			// A caret revealed past sketches is placed again as they are laid
+			// out: the glide goes on to where it now stands.
+			el.revealCaret(pl, el.frameTime())
+		case el.scrollUnit != 0:
+			el.scrollToUnit(pl, el.scrollUnit, el.frameTime())
+		}
 	}
 	el.settleRooms(pl, el.paintNow, false, el.animate)
 	el.settle(pl, false)
@@ -386,12 +396,15 @@ func (el *Element) View(c *ui.Context) {
 							services.Invalidate()
 						}
 						el.viewport = r
+						prevScroll := el.scroll
 						el.paint(p, r, focused)
 						if el.tools.shown && el.viewMoving {
 							// The selection's tools are placed as the view
 							// is built: while the page moves under them, a
 							// frame that only paints would leave them where
 							// it stood.
+							services.Invalidate()
+						} else if el.OnScroll != nil && el.scroll != prevScroll && el.OnScroll() {
 							services.Invalidate()
 						}
 					})

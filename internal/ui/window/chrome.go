@@ -6,6 +6,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/workspace"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policies/find"
+	"github.com/caelyreth/incipit/internal/editor/policies/outline"
 	"github.com/caelyreth/incipit/internal/editor/policies/statistics"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/page"
@@ -37,20 +38,28 @@ func (a *AppState) refreshEditorChrome() {
 	if !ok || el == nil {
 		a.chrome = chromeKey{}
 		a.Shell.Statistics = ""
+		a.Shell.Outline = nil
+		a.Shell.OutlineCurrent = 0
 		a.Shell.FindCount = shell.FindCount{}
 		a.refreshToolbarState()
 		return
 	}
 	ed := el.Editor
 	view, _ := ed.Engine.View(ed.View)
+	prev := a.chrome
 	key := chromeKey{page: id, snap: ed.Engine.Snapshot(), sel: view.Selection, active: true, find: view.Modes.Of(find.ID)}
-	if key == a.chrome {
-		return
+	if key != prev {
+		a.chrome = key
+		a.Shell.Statistics = pageStatistics(ed)
+		a.Shell.FindCount = findCount(ed)
+		if key.page != prev.page || key.snap != prev.snap {
+			a.refreshOutline(ed)
+		}
+		a.refreshToolbarState()
 	}
-	a.chrome = key
-	a.Shell.Statistics = pageStatistics(ed)
-	a.Shell.FindCount = findCount(ed)
-	a.refreshToolbarState()
+	if len(a.Shell.Outline) > 0 {
+		a.Shell.OutlineCurrent = a.activeOutline(el)
+	}
 }
 
 // activeSession is the session of the page in front, whether or not its
@@ -101,4 +110,24 @@ func formatStatistics(page statistics.Counts, selection *statistics.Counts) stri
 		parts = append(parts, locales.StatCJKOf(components.Thousands(selection.CJK), components.Thousands(page.CJK)))
 	}
 	return strings.Join(parts, "  ·  ")
+}
+
+func (a *AppState) refreshOutline(ed *page.Editor) {
+	headings := outline.Page(ed.Engine.Store(), ed.Engine.Snapshot().Root())
+	if len(headings) == 0 {
+		a.Shell.Outline = nil
+		a.Shell.OutlineCurrent = 0
+		return
+	}
+	items := make([]shell.OutlineItem, len(headings))
+	for i, h := range headings {
+		items[i] = shell.OutlineItem{Node: uint64(h.Node), Level: h.Level, Title: h.Title}
+	}
+	a.Shell.Outline = items
+}
+
+func (a *AppState) activeOutline(el *page.Element) int {
+	return el.ActiveUnit(len(a.Shell.Outline), func(i int) doc.ID {
+		return doc.ID(a.Shell.Outline[i].Node)
+	})
 }

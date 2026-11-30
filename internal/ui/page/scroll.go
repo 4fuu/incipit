@@ -3,6 +3,7 @@ package page
 import (
 	"time"
 
+	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/motion"
 	"github.com/egoist/mygo/ui"
@@ -42,6 +43,7 @@ func (el *Element) applyRestoredScroll(pl *pageLayout) {
 	el.scroll = max(low, min(*el.restoreScroll, high))
 	el.restoreScroll = nil
 	el.glide.Cancel()
+	el.scrollUnit = 0
 	el.wheel.Cancel()
 	el.overscroll.Reset()
 	// The restored offset was saved at this viewport height. Mark the
@@ -87,6 +89,7 @@ func (el *Element) follow(pl *pageLayout, now time.Time) {
 	el.typewriter, el.viewH = el.Typewriter, el.viewport.H
 	if modeChanged && !el.Typewriter {
 		low, high := el.scrollRange(pl)
+		el.scrollUnit = 0
 		el.glide.Settle(el.scroll, low, high, now)
 		ed.reveal = false
 		return
@@ -95,6 +98,7 @@ func (el *Element) follow(pl *pageLayout, now time.Time) {
 		return
 	}
 	ed.reveal = false
+	el.scrollUnit = 0
 	// A reveal takes the view from the wheel's notches still on their way.
 	el.wheel.Cancel()
 	if pc, ok := pl.lookup(ed.Selection().Head); ok && pc.unit.kind != nil {
@@ -178,6 +182,7 @@ func (el *Element) stepViewport(now time.Time, animate bool) bool {
 // once; a touchpad's precise gesture moves it as it comes.
 func (el *Element) scrollBy(ev ui.InputEvent, now time.Time) {
 	el.glide.Cancel()
+	el.scrollUnit = 0
 	el.held = now.Add(manualHold)
 	low, high := el.scrollRange(el.Editor.layout)
 	el.scroll = components.OverscrollEditor.Scroll(&el.wheel, &el.overscroll, el.scroll, ev.DY, low, high, el.viewport.H, el.UIFontSize, ev)
@@ -187,3 +192,84 @@ func (el *Element) scrollBy(ev ui.InputEvent, now time.Time) {
 
 // stepCaret moves the drawn caret toward the selection head's place; it
 // reports whether it still moves.
+
+// ScrollToUnit glides the page so unit id stands at the reading top (or
+// centered in typewriter mode), clamped to the page's scroll range.
+func (el *Element) ScrollToUnit(id doc.ID) {
+	if el == nil || el.Editor == nil || id == 0 {
+		return
+	}
+	pl := el.Editor.layout
+	if pl == nil {
+		pl = el.relayout()
+	}
+	if !el.scrollToUnit(pl, id, el.frameTime()) {
+		return
+	}
+	if wake := el.Editor.wake(); wake != nil {
+		wake()
+	}
+}
+
+func (el *Element) scrollToUnit(pl *pageLayout, id doc.ID, now time.Time) bool {
+	if pl == nil || el.viewport.H <= 0 {
+		return false
+	}
+	var target float32
+	found := false
+	for _, u := range pl.units {
+		if u.pres.Unit == id {
+			target = u.top
+			found = true
+			break
+		}
+	}
+	if !found {
+		return false
+	}
+	if el.Typewriter {
+		target = el.Top + target - (el.viewport.H-el.Prose.LineHeight())/2
+	}
+	low, high := el.scrollRange(pl)
+	target = max(low, min(target, high))
+	el.wheel.Cancel()
+	el.revealing = false
+	el.scrollUnit = id
+	if target == el.scroll && !el.glide.Moving() {
+		el.scrollUnit = 0
+		return true
+	}
+	el.glide.To(el.scroll, target, now)
+	return true
+}
+
+// ActiveUnit returns the index in [0, n) (ordered as in the document) of the
+// last unit at or above the viewport's reading reference line.
+func (el *Element) ActiveUnit(n int, at func(int) doc.ID) int {
+	if n == 0 || el == nil || el.Editor == nil || el.Editor.layout == nil {
+		return 0
+	}
+	refY := el.ScrollY() - el.overscroll.Offset()
+	if el.Typewriter && el.viewport.H > 0 {
+		refY += (el.viewport.H-el.Prose.LineHeight())/2 - el.Top
+	}
+	const eps = 2
+	active := 0
+	j := 0
+	want := at(0)
+	for _, u := range el.Editor.layout.units {
+		if u.pres.Unit != want {
+			continue
+		}
+		if u.top > refY+eps {
+			break
+		}
+		active = j
+		j++
+		if j == n {
+			break
+		}
+		want = at(j)
+	}
+	return active
+}

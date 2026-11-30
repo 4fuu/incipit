@@ -1810,6 +1810,14 @@
   "@policiesStatisticsDescription": {
     "description": "What a group of editor settings does, under its name in Settings."
   },
+  "policiesOutline": "Outline",
+  "@policiesOutline": {
+    "description": "The name of a group of editor settings, in Settings."
+  },
+  "policiesOutlineDescription": "Headings on the page, shown as a tick rail along the margin for jumping between sections.",
+  "@policiesOutlineDescription": {
+    "description": "What a group of editor settings does, under its name in Settings."
+  },
   "settingsMarkdownAsterisksDescription": "*soft* and **firm** become emphasis and strong.",
   "@settingsMarkdownAsterisksDescription": {
     "description": "What an editor setting does, under its name in Settings."
