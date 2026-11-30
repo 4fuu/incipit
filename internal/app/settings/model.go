@@ -155,9 +155,13 @@ const (
 	// ChangePluginCancel dismisses a pending plugin approval.
 	ChangePluginCancel
 	// ChangePluginOpen shows one installed plugin's panel, and
-	// ChangePluginClose returns to the list.
+	// ChangePluginClose returns to the list or the market.
 	ChangePluginOpen
 	ChangePluginClose
+	// ChangePluginMarketOpen shows the plugins available to install, and
+	// ChangePluginMarketClose returns to the Plugins category.
+	ChangePluginMarketOpen
+	ChangePluginMarketClose
 	// ChangePluginAccessOpen shows the selected plugin's access subpage,
 	// and ChangePluginAccessClose returns to its panel.
 	ChangePluginAccessOpen

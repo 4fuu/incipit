@@ -1174,6 +1174,144 @@ func TestPluginsUpdateWithoutNewAsksInstallsDirectly(t *testing.T) {
 	}
 }
 
+func TestPluginsMarketOpensClosesAndClearsWhenDisabled(t *testing.T) {
+	host := &fakePluginHost{
+		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		installed: []plugins.Installed{{
+			Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.0.0"},
+			Enabled:  true,
+		}},
+		entries: []plugins.Entry{
+			{ID: "focus", Name: "Focus", Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}}},
+			{ID: "canvas", Name: "Canvas", Versions: []plugins.Version{{Version: "0.3.0", API: jsplugin.API}}},
+		},
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	canvas, ok := listingOf(state.Data().Plugins, "canvas")
+	if !ok {
+		t.Fatal("no canvas listing")
+	}
+
+	if outcome, err := state.Apply(OpenPluginMarket()); err != nil || !outcome.Applied {
+		t.Fatalf("open market = %#v, %v", outcome, err)
+	}
+	data := state.Data().Plugins
+	if !data.Market || data.Detail != nil {
+		t.Fatalf("market = %#v", data)
+	}
+
+	// A plugin's full page sits above the market, and closing it returns
+	// there.
+	if outcome, err := state.Apply(OpenPlugin(canvas.Key())); err != nil || !outcome.Applied {
+		t.Fatalf("open plugin = %#v, %v", outcome, err)
+	}
+	if data := state.Data().Plugins; !data.Market || data.Detail == nil {
+		t.Fatalf("market detail = %#v", data)
+	}
+	if outcome, err := state.Apply(ClosePlugin()); err != nil || !outcome.Applied {
+		t.Fatalf("close plugin = %#v, %v", outcome, err)
+	}
+	if data := state.Data().Plugins; !data.Market || data.Detail != nil {
+		t.Fatalf("after closing the detail = %#v", data)
+	}
+
+	if outcome, err := state.Apply(ClosePluginMarket()); err != nil || !outcome.Applied {
+		t.Fatalf("close market = %#v, %v", outcome, err)
+	}
+	if state.Data().Plugins.Market {
+		t.Fatal("the market survives its close")
+	}
+	if outcome, err := state.Apply(ClosePluginMarket()); err != nil || outcome.Applied {
+		t.Fatalf("closing a closed market = %#v, %v", outcome, err)
+	}
+
+	// Turning the host off returns the category to the master switch
+	// alone, so no market or detail stays open behind it.
+	if _, err := state.Apply(OpenPluginMarket()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Apply(OpenPlugin(canvas.Key())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Apply(SetPluginsEnabled(false)); err != nil {
+		t.Fatal(err)
+	}
+	data = state.Data().Plugins
+	if data.Enabled || data.Market || data.Detail != nil {
+		t.Fatalf("the disabled page keeps a level open: %#v", data)
+	}
+}
+
+// The market lists what the sources offer, never an installed plugin whose
+// publisher offers no release, and the field's words filter it.
+func TestPluginsMarketBrowseListsOnlyAvailable(t *testing.T) {
+	host := &fakePluginHost{
+		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		installed: []plugins.Installed{
+			{
+				Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.0.0", Author: "Ada"},
+				Enabled:  true, Verified: true,
+			},
+			{Manifest: plugins.Manifest{ID: "local", Name: "Local", Version: "0.1.0"}},
+		},
+		entries: []plugins.Entry{
+			{
+				ID: "focus", Name: "Focus", Author: "Ada",
+				Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}, {Version: "2.0.0", API: jsplugin.API}},
+			},
+			{
+				ID: "canvas", Name: "Canvas", Author: "Nia",
+				Versions: []plugins.Version{{Version: "0.3.0", API: jsplugin.API}},
+			},
+		},
+		discovered: []plugins.Entry{{
+			ID: "outline", Name: "Outline", Author: "Lin", Source: plugins.SourceGitHub,
+			Versions: []plugins.Version{{Version: "0.2.0", API: jsplugin.API}},
+		}},
+	}
+	state := pluginHostState(host)
+	if _, err := state.Apply(BrowsePlugins()); err != nil {
+		t.Fatal(err)
+	}
+	data := state.Data().Plugins
+	var available []string
+	for _, listing := range data.Browse {
+		available = append(available, listing.Entry.ID)
+		if listing.Version.Version == "" {
+			t.Fatalf("%s is in the market without a release", listing.Entry.ID)
+		}
+	}
+	if !slices.Equal(available, []string{"focus", "canvas", "outline"}) {
+		t.Fatalf("market = %v", available)
+	}
+	if listing, ok := listingOf(data, "focus"); !ok || !listing.Installed {
+		t.Fatalf("the installed focus listing = %#v", listing)
+	}
+	if slices.Contains(available, "local") {
+		t.Fatal("the installed-only plugin is in the market")
+	}
+
+	for words, want := range map[string]string{
+		"canvas":  "canvas",
+		"nia":     "canvas",
+		"outline": "outline",
+		"focus":   "focus",
+	} {
+		var found []string
+		for _, listing := range data.Browse {
+			if listing.Matches(words) {
+				found = append(found, listing.Entry.ID)
+			}
+		}
+		if !slices.Equal(found, []string{want}) {
+			t.Fatalf("%q found %v, want %s", words, found, want)
+		}
+	}
+}
+
 func TestPluginsDetailOpensClosesAndRemoves(t *testing.T) {
 	host := &fakePluginHost{installed: []plugins.Installed{{
 		Manifest: plugins.Manifest{
