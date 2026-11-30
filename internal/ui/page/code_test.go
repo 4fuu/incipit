@@ -167,9 +167,17 @@ func TestACodeBlockScrollsAcrossItsLongLines(t *testing.T) {
 	// at its end, along to it.
 	ed := el.Editor
 	ed.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Backward}, time.Unix(9200, 0))
-	ed.Do(vocab.VisualMove{Dir: vocab.Down}, time.Unix(9201, 0))
-	in, _ := ed.resolve(vocab.VisualMove{Dir: vocab.LineEnd}, 600)
-	ed.Do(in, time.Unix(9202, 0))
+	for i, dir := range []vocab.VisualDirection{vocab.Down, vocab.LineEnd} {
+		in, ok := ed.resolve(vocab.VisualMove{Dir: dir}, 600)
+		if !ok {
+			t.Fatalf("no move %v", dir)
+		}
+		ed.Do(in, time.Unix(int64(9201+i), 0))
+		el.relayout()
+	}
+	if ed.Selection().Head.Offset != len(long) {
+		t.Fatalf("the caret went to %v, not the long line's end", ed.Selection().Head)
+	}
 	ed.reveal = true
 	el.follow(el.relayout(), time.Unix(9300, 0))
 	el.paintNow, el.animate = time.Unix(9400, 0), false
