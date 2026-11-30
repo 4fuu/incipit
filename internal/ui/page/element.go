@@ -222,7 +222,7 @@ func (el *Element) metrics(width float32) Metrics {
 func (el *Element) settle(pl *pageLayout, frame bool) bool {
 	moving := false
 	for _, u := range pl.units {
-		if u.kind != nil && u.kind.settle(el, u, frame) {
+		if u.kind != nil && u.kind.settle(el, u, frame) || u.kind == nil && el.settleAcross(u, frame) {
 			moving = true
 		}
 	}

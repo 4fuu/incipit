@@ -382,8 +382,21 @@ func (lc *layoutCache) layStack(u *unitLayout, p *present.Presentation, comp *po
 				w = max(w-cardPillRoom(m), m.Body*4)
 			}
 		}
-		sl := lc.laySurface(i, s, p, comp, th, m, ui.TextShape{Width: w})
+		shape := ui.TextShape{Width: w}
+		// A text unit on a panel, as a code block, keeps its lines whole:
+		// they run past the panel, which scrolls across them.
+		unwrapped := panel && !p.Object && !s.Card
+		if unwrapped {
+			shape.Width = 0
+		}
+		sl := lc.laySurface(i, s, p, comp, th, m, shape)
 		sl.panel = panel && !s.Card
+		if unwrapped {
+			sl.w = w
+			for _, l := range sl.layout.Lines() {
+				u.across = max(u.across, l.Rect.X+l.Rect.W-w)
+			}
+		}
 		if formulaNode != nil {
 			sl.cardFormula = formulaNode.ID()
 			sl.cardDialect = profile.MathDialectOf(formulaNode)
@@ -413,10 +426,16 @@ func (lc *layoutCache) layStack(u *unitLayout, p *present.Presentation, comp *po
 			y += s.h + cardPad(m)*1.5
 			continue
 		}
-		s.x, s.y, s.inset = inset*panelAcross, y, inset
+		s.x, s.y, s.inset, s.left = inset*panelAcross, y, inset, inset*panelAcross
 		y += s.h
 	}
 	u.h = y + inset
+	if u.across > 0 {
+		// What it shows is its panel's inside, the panel standing whole
+		// around it.
+		across := inset * panelAcross
+		u.view = ui.Rect{X: across, W: width - 2*across, H: u.h}
+	}
 }
 
 // panelInset is how far a text unit's text stands in from the panel it

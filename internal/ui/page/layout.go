@@ -183,19 +183,20 @@ type surfaceLayout struct {
 	// active dialect when this surface is an inline formula's card.
 	cardFormula doc.ID
 	cardDialect profile.MathDialect
-	layout *ui.TextLayout
-	decos  []decoSpec
-	text   string
-	segs   []seg
-	stops  []stopAt
+	layout      *ui.TextLayout
+	decos       []decoSpec
+	text        string
+	segs        []seg
+	stops       []stopAt
 	// x and y place the surface in its unit; w and h are its extent,
 	// fontSize its resolved base font size in DIPs, and reach how far right
 	// its lines' text goes, kept as it is laid out so what measures the page
 	// never shapes a layout let go (release.go).
 	x, y, w, h, fontSize, reach float32
 	// inset is how far a text unit's surface stands in on its panel from
-	// the panel's top and bottom edges, zero for an object's panel.
-	inset float32
+	// the panel's top and bottom edges, zero for an object's panel; left
+	// is where it stands across in its unit scrolled to its start.
+	inset, left float32
 	// open is the presentation's: a main flow, or an object's own slot
 	// while the object is held. shown is whether the surface is drawn and
 	// takes room, which its object's renderer decides from open: a closed
@@ -271,6 +272,10 @@ type unitLayout struct {
 	// text and what covers them, is clipped, and a point past it is read
 	// at its edge.
 	view ui.Rect
+	// across is how far a text unit on a panel, as a code block, whose
+	// lines are not wrapped, runs past what its panel shows: as far as it
+	// scrolls across (code_scroll.go).
+	across float32
 	// shown is the height the unit is drawn at: its height, or on its way
 	// there as a surface in it opens or closes; fade how strongly it shows,
 	// short of whole while it comes in.

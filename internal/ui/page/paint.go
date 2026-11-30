@@ -89,7 +89,8 @@ func (el *Element) paint(p *ui.Painter, r ui.Rect, focused bool) {
 		el.appendShownSurfaces(u, panel)
 		surfaces := el.shownSurfacesBuf[start:len(el.shownSurfacesBuf)]
 		su := shownUnit{u: u, ux: ux, uy: uy, surfaces: surfaces}
-		el.clipUnit(p, u, ox, uy, func() {
+		// A panel stands whole around what its unit shows of its text.
+		p.Clip(el.unitRoom(u, ox, uy), 0, func() {
 			for _, ss := range su.surfaces {
 				if ss.panel {
 					el.paintPanel(p, ss.s, ux, uy)
@@ -303,10 +304,15 @@ func (el *Element) clipUnit(p *ui.Painter, u *unitLayout, ox, uy float32, paint 
 	p.Clip(el.unitArea(u, ox, uy), 0, paint)
 }
 
+// unitRoom is the room u stands in as drawn.
+func (el *Element) unitRoom(u *unitLayout, ox, uy float32) ui.Rect {
+	m := el.Editor.metrics
+	return ui.Rect{X: ox - cardPad(m), Y: uy, W: m.Width + 2*cardPad(m), H: u.shown}
+}
+
 // unitArea is the room u stands in as drawn, across what it shows.
 func (el *Element) unitArea(u *unitLayout, ox, uy float32) ui.Rect {
-	m := el.Editor.metrics
-	r := ui.Rect{X: ox - cardPad(m), Y: uy, W: m.Width + 2*cardPad(m), H: u.shown}
+	r := el.unitRoom(u, ox, uy)
 	if v := u.view; v.W > 0 {
 		r.X, r.W = ox+u.x+v.X, v.W
 	}
@@ -350,7 +356,7 @@ func (el *Element) panelArea(s *surfaceLayout, ux, uy float32) ui.Rect {
 	m := el.Editor.metrics
 	if s.inset > 0 {
 		// A text unit's panel is as wide as the column.
-		return ui.Rect{X: ux, Y: uy + s.y - s.inset, W: s.w + 2*s.x, H: s.h + 2*s.inset}
+		return ui.Rect{X: ux, Y: uy + s.y - s.inset, W: s.w + 2*s.left, H: s.h + 2*s.inset}
 	}
 	return ui.Rect{X: ux + s.x - cardPad(m)/2, Y: uy + s.y - cardPad(m)/2, W: s.w + cardPad(m), H: s.h + cardPad(m)}
 }

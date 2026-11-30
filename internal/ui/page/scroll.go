@@ -14,7 +14,7 @@ func (el *Element) wheelAcross(x, y float32, ev ui.InputEvent, dx float32) bool 
 		return false
 	}
 	for i := len(pl.units) - 1; i >= 0; i-- {
-		if u := pl.units[i]; u.kind != nil && u.kind.wheel(el, u, x, y, ev, dx) {
+		if u := pl.units[i]; u.kind != nil && u.kind.wheel(el, u, x, y, ev, dx) || u.kind == nil && el.wheelCode(u, x, y, ev, dx) {
 			return true
 		}
 	}
@@ -99,6 +99,8 @@ func (el *Element) follow(pl *pageLayout, now time.Time) {
 	el.wheel.Cancel()
 	if pc, ok := pl.lookup(ed.Selection().Head); ok && pc.unit.kind != nil {
 		pc.unit.kind.reveal(el, pc, now)
+	} else if ok {
+		el.revealAcross(pc, now)
 	}
 	el.revealCaret(pl, now)
 }

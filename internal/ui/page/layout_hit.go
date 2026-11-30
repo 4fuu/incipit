@@ -36,12 +36,12 @@ func (pl *pageLayout) hit(x, y float32) (vocab.Place, bool) {
 	if y < u.y {
 		y = u.y
 	}
+	if v := u.view; v.W > 0 {
+		// Past what the unit shows, a point is read at its edge.
+		x = min(max(x, u.x+v.X), u.x+v.X+v.W-1)
+	}
 	var s *surfaceLayout
 	if u.kind != nil {
-		if v := u.view; v.W > 0 {
-			// Past what the object shows, a point is read at its edge.
-			x = min(max(x, u.x+v.X), u.x+v.X+v.W-1)
-		}
 		s = u.surfaceAt(x, y)
 	}
 	if s == nil && u.kind != nil && (!anyShown(u) || y < u.y+u.box.Y+u.box.H) {
