@@ -42,8 +42,8 @@ github.com/blevesearch/zapx/v16 v16.3.4 h1:hDAqA8qusZTNbPEL7//w5P65UZ2de6yhSeUaT
 github.com/blevesearch/zapx/v16 v16.3.4/go.mod h1:zqkPPqs9GS9FzVWzCO3Wf1X044yWAV17+4zb+FTiEHg=
 github.com/blevesearch/zapx/v17 v17.2.5 h1:1A3bXvT/8XkEVaUQBfD0jQBAO8kSQEiCwgrRNPKp0TE=
 github.com/blevesearch/zapx/v17 v17.2.5/go.mod h1:8SHp6q+3FNVCqPyRiTFZDSRm1WA2G8Q3zCk8lRBfhT4=
-github.com/caelyreth/evil-mygo v0.0.0-20261129032003-b29dcd1c3a49 h1:4pR8Vv7DA3NUmC7mRAqiEUuU6cgFMu4roazFKwTtvIw=
-github.com/caelyreth/evil-mygo v0.0.0-20261129032003-b29dcd1c3a49/go.mod h1:XTwX16czdPxJViYrXHv58VyDsyuaDqCRThED6QU9bXY=
+github.com/caelyreth/evil-mygo v0.0.0-20261130044504-7a26d85d4d54 h1:PfyoNhN7nMwX2ueCGX0zYuMkNj5m9gut4VkCBMvVZcY=
+github.com/caelyreth/evil-mygo v0.0.0-20261130044504-7a26d85d4d54/go.mod h1:XTwX16czdPxJViYrXHv58VyDsyuaDqCRThED6QU9bXY=
 github.com/caelyreth/untie v0.5.1 h1:DBAb3iy9VYV+x6thEtxOwd8RcKNfoDA/FudOnaMxvbE=
 github.com/caelyreth/untie v0.5.1/go.mod h1:5/Y+ktLaE+mTqFbl4IjAEQMMMjA3eEykEib+/ZIpVDg=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
