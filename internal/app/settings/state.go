@@ -57,27 +57,18 @@ type State struct {
 	// pluginApproval is the install or developer load waiting for the
 	// person to approve the capabilities it asks.
 	pluginApproval *PluginApproval
-	// pluginMarket is true while the page shows the plugins available to
-	// install, the level above a plugin's full page.
-	pluginMarket bool
-	// pluginSelected is the listing whose full page the page shows.
-	pluginSelected string
-	// pluginSubpage is the level open below the detail.
-	pluginSubpage PluginSubpage
 	// pluginRiskAccepted records that the person has approved turning the
 	// plugin host on, so only the first enable asks.
 	pluginRiskAccepted bool
-	// pluginReadme is the selected plugin's README, pluginReadmeFailed
-	// whether its fetch failed, and pluginReadmeKey the selection it
-	// belongs to; pluginReadmeRun makes a fetch for a selection since
-	// replaced stale.
+	// pluginReadme is the inspected plugin's README, pluginReadmeFailed
+	// whether its fetch failed, and pluginReadmeKey the listing it belongs
+	// to; pluginReadmeRun makes a fetch for a listing since replaced stale.
 	pluginReadme       string
 	pluginReadmeFailed bool
 	pluginReadmeKey    string
 	pluginReadmeRun    uint64
-	// pluginDecls caches the installed versions whose services keep running
-	// while the window is hidden, so a panel does not rebuild them each
-	// frame.
+	// pluginDecls caches the services each installed version declares, so a
+	// detail built for every listing does not read the same source twice.
 	pluginDecls *pluginDeclCache
 }
 
@@ -144,10 +135,7 @@ func (s *State) Apply(change Change) (Outcome, error) {
 		return s.applyPolicy(change)
 	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
 		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
-		ChangePluginFetched, ChangePluginInstalled, ChangePluginReadme,
-		ChangePluginOpen, ChangePluginClose, ChangePluginMarketOpen, ChangePluginMarketClose,
-		ChangePluginAccessOpen, ChangePluginAccessClose,
-		ChangePluginOptionsOpen, ChangePluginOptionsClose:
+		ChangePluginFetched, ChangePluginInstalled, ChangePluginInspect, ChangePluginReadme:
 		return s.applyPlugins(change)
 	case ChangePluginRun:
 		// The window owns the service runtimes; the settings state only

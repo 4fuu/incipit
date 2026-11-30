@@ -18,8 +18,8 @@ func TestTheSectionsStandInOrder(t *testing.T) {
 	changes := make([]appsettings.Change, 0)
 	state.Apply = func(change appsettings.Change) { changes = append(changes, change) }
 	sections := state.Sections("")
-	if len(sections) < 3 || sections[0].Category != appsettings.Appearance ||
-		sections[len(sections)-1].Category != appsettings.Keymap {
+	if len(sections) < 3 || sections[0].Category.Base() != appsettings.Appearance ||
+		sections[len(sections)-1].Category.Base() != appsettings.Keymap {
 		t.Fatalf("sections = %#v", sections)
 	}
 	tester := ui.NewTester(state.cards(appsettings.Appearance), 600, 1200)

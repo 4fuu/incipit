@@ -28,7 +28,7 @@ type updatesNotesState struct {
 	version string
 }
 
-func (s *State) updatesSections(add func(key, title, description string, match func() bool), only, query string) {
+func (s *State) updatesSections(add func(key, title, description string, match func() bool), query string) {
 	categoryWords := locales.CategoryUpdates() + " " + locales.CategoryUpdatesDescription()
 	for _, item := range []struct {
 		key, title, desc, extra string
@@ -46,9 +46,6 @@ func (s *State) updatesSections(add func(key, title, description string, match f
 			extra: categoryWords + " " + locales.UpdatesAutomaticChecks() + " " + locales.UpdatesAutomaticDownloads() + " " + locales.UpdatesChannel() + " " + locales.UpdatesChannelRelease() + " " + locales.UpdatesChannelPrerelease() + " " + locales.UpdatesKeywords(),
 		},
 	} {
-		if only != "" && item.key != only {
-			continue
-		}
 		item := item
 		add(item.key, item.title, item.desc, func() bool {
 			return query == "" || containsFold(item.title+" "+item.desc+" "+item.extra, query)

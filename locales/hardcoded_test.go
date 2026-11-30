@@ -25,7 +25,7 @@ var shownFrom = []string{"internal/ui", "internal/app/keymap", "internal/app/set
 
 // sameInEveryLanguage are the strings shown as they are in every language.
 var sameInEveryLanguage = map[string]string{
-	"Incipit":         "the app's name",
+	"Incipit":           "the app's name",
 	"Noto Serif":        "a font family's name",
 	"Noto Sans":         "a font family's name",
 	"NewCMMath-Book":    "a font's name",
@@ -45,6 +45,8 @@ var sameInEveryLanguage = map[string]string{
 	"EEEE":              "a date pattern's skeleton",
 	"MMMd":              "a date pattern's skeleton",
 	"yMMMd":             "a date pattern's skeleton",
+	"Plugin:":           "a plugin scope's key prefix, its title a message",
+	"PluginMarket":      "the plugin market scope's key, its title a message",
 }
 
 // notShown are the calls whose strings are not shown: logs, errors kept

@@ -5,6 +5,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/plugins"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
+	"github.com/caelyreth/incipit/internal/text/query"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
@@ -12,19 +13,24 @@ import (
 )
 
 const (
-	pluginsKey          = "plugins"
-	pluginsDeveloperKey = "plugins-developer"
-	pluginsMarketKey    = "plugins-market"
-	// pluginsPanelPrefix keys one plugin's card, and the detail page it
-	// opens: both are the same section, so the field keeps its place.
+	pluginsKey     = "plugins"
+	pluginsMoreKey = "plugins-more"
+	// pluginsPanelPrefix keys one plugin's management card.
 	pluginsPanelPrefix = "plugin-"
+	// pluginScopePrefix names a plugin's scope in the query, as
+	// $in:Plugin:<id>@<origin>.
+	pluginScopePrefix = "Plugin:"
+	// pluginMarketScope names the market's scope in the query.
+	pluginMarketScope = "PluginMarket"
 )
 
 // pluginsSections are the Plugins category's cards: the master switch, one
-// card per installed plugin, the developer folder loader, and the way to
-// the market. The field's own words filter them, as they filter every
-// other section. With the host off, only the master switch stands.
-func (s *State) pluginsSections(add func(key, title, description string, match func() bool), only, query string) {
+// card per installed plugin, and the card that loads a folder or opens the
+// market. The market and every plugin are scopes of their own, reached by
+// their ribbon. The field's own words filter them, as they filter every
+// other section.
+func (s *State) pluginsSections(add func(key, title, description string, match func() bool),
+	addIn func(cat SectionCategory, key, title, description string, match func() bool), query string) {
 	data := s.Data.Plugins
 	category := locales.CategoryPlugins() + " " + locales.CategoryPluginsDescription()
 	if !data.Available {
@@ -46,36 +52,32 @@ func (s *State) pluginsSections(add func(key, title, description string, match f
 		addMaster()
 		return
 	}
-	if detail := data.Detail; detail != nil {
-		// An open page is the category: words do not hide the only way
-		// back to the cards.
-		add(pluginsPanelPrefix+detailKey(detail), pluginDetailName(detail), locales.PluginsDetailDescription(), func() bool { return true })
-		return
-	}
-	if data.Market {
-		add(pluginsMarketKey, locales.PluginsMarket(), locales.PluginsMarketDescription(), func() bool { return true })
-		return
-	}
 	addMaster()
 	for _, listing := range data.Listings {
 		if !listing.Installed {
 			continue
 		}
 		listing := listing
-		add(pluginCardKey(listing), listing.Name(), "", func() bool {
+		add(pluginCardKey(listing), listing.Name(), listing.Entry.Description, func() bool {
 			return listing.Matches(query)
 		})
 	}
-	developer := category + " " + locales.PluginsLoadFromFolder() + " " + locales.PluginsDeveloperDescription() + " " +
-		locales.PluginsFolder() + " " + locales.PluginsFolderDescription() + " " + locales.PluginsLoad()
-	add(pluginsDeveloperKey, locales.PluginsLoadFromFolder(), locales.PluginsDeveloperDescription(), func() bool {
-		return query == "" || containsFold(developer, query)
-	})
-	market := category + " " + locales.PluginsMarket() + " " + locales.PluginsMarketDescription() + " " +
+	more := category + " " + locales.PluginsMore() + " " + locales.PluginsMoreDescription() + " " +
+		locales.PluginsFolder() + " " + locales.PluginsFolderDescription() + " " + locales.PluginsLoad() + " " +
+		locales.PluginsMarket() + " " + locales.PluginsMarketDescription() + " " +
 		locales.PluginsMarketBrowse() + " " + locales.PluginsKeywords()
-	add(pluginsMarketKey, locales.PluginsMarket(), locales.PluginsMarketDescription(), func() bool {
-		return query == "" || containsFold(market, query)
+	add(pluginsMoreKey, locales.PluginsMore(), locales.PluginsMoreDescription(), func() bool {
+		return query == "" || containsFold(more, query)
 	})
+	addIn(SectionCategory{
+		Category: appsettings.Plugins, Scope: pluginMarketScope, ScopeTitle: locales.PluginsMarket(),
+	}, "market", locales.PluginsMarket(), locales.PluginsMarketDescription(), func() bool { return true })
+	for _, listing := range data.Listings {
+		listing := listing
+		addIn(SectionCategory{
+			Category: appsettings.Plugins, Scope: pluginScopeKey(listing), ScopeTitle: listing.Name(),
+		}, "detail", listing.Name(), listing.Entry.Description, func() bool { return true })
+	}
 }
 
 func (s *State) pluginsSection(c *ui.Context, semantic theme.Theme, sec Section) {
@@ -83,18 +85,16 @@ func (s *State) pluginsSection(c *ui.Context, semantic theme.Theme, sec Section)
 	switch {
 	case !data.Available:
 		s.pluginsUnavailable(c, semantic, sec)
+	case sec.Category.Scope == pluginMarketScope:
+		s.pluginsMarketScope(c, semantic, sec)
+	case strings.HasPrefix(sec.Category.Scope, pluginScopePrefix):
+		s.pluginScope(c, semantic, sec)
 	case !data.Enabled:
 		s.pluginsMasterCard(c, semantic, sec)
-	case data.Detail != nil:
-		s.pluginDetailPage(c, semantic, data.Detail)
-	case data.Market:
-		s.pluginsMarketPage(c, semantic)
-	case sec.Key == pluginsDeveloperKey:
-		s.pluginsDeveloperCard(c, semantic, sec)
+	case sec.Key == pluginsMoreKey:
+		s.pluginsMoreCard(c, semantic, sec)
 	case sec.Key == pluginsKey:
 		s.pluginsMasterCard(c, semantic, sec)
-	case sec.Key == pluginsMarketKey:
-		s.pluginsMarketEntryCard(c, semantic, sec)
 	default:
 		if listing, ok := pluginCardListing(data, sec.Key); ok {
 			s.pluginsCard(c, semantic, sec, listing)
@@ -120,9 +120,8 @@ func (s *State) pluginsMasterCard(c *ui.Context, semantic theme.Theme, sec Secti
 		appsettings.PluginNoticeInstall, appsettings.PluginNoticeRemove, appsettings.PluginNoticeEnable)
 	s.section(c, semantic, sec, func() {
 		components.SettingRow{
-			Label:       locales.PluginsEnable(),
-			Description: locales.PluginsEnableDescription(),
-			Last:        risk == nil,
+			Label: locales.PluginsRuntime(),
+			Last:  risk == nil,
 			Control: func() {
 				components.Switch{
 					Key:      "plugins-enabled",
@@ -231,52 +230,66 @@ func (s *State) pluginRisk(c *ui.Context, semantic theme.Theme, risk *appsetting
 	})
 }
 
-// pluginsMarketEntryCard is the way from the category's management cards to
-// the plugins available to install.
-func (s *State) pluginsMarketEntryCard(c *ui.Context, semantic theme.Theme, sec Section) {
-	s.section(c, semantic, sec, func() {
-		components.SettingRow{
-			Label: locales.PluginsMarketBrowse(),
-			Last:  true,
-			Control: func() {
-				open := components.IconButton{
-					Key:     "plugin-market-open",
-					Label:   locales.PluginsMarketBrowse(),
-					Icon:    components.IconChevronRight.SVG(),
-					Style:   components.SubtleButton,
-					Size:    components.CompactButton,
-					Animate: s.motion(c),
-					Action: func() {
-						s.pluginLast = pluginsMarketKey
-						s.apply(appsettings.OpenPluginMarket())
-					},
-				}.View(c, semantic)
-				s.pluginFocus(open, s.pluginLast == pluginsMarketKey)
-			},
-		}.View(c, semantic)
-	})
-}
-
-// pluginsMarketPage is the market: the plugins the sources offer, filtered
-// by the field's own words, each with its install and its way to its full
-// page.
-func (s *State) pluginsMarketPage(c *ui.Context, semantic theme.Theme) {
+// pluginsMoreCard loads a developer plugin from a folder, and opens the
+// market where plugins can be browsed and installed.
+func (s *State) pluginsMoreCard(c *ui.Context, semantic theme.Theme, sec Section) {
 	data := s.Data.Plugins
 	scale := s.Theme.UIFontSize
 	inset := theme.Space16.DIPs(scale)
-	animate := s.motion(c)
-	s.pluginBack(c, semantic, "plugin-market-back", locales.CategoryPlugins(), animate, func() {
-		s.pluginLast = pluginsMarketKey
-		s.apply(appsettings.ClosePluginMarket())
+	approval := pluginApprovalOf(data.Pending, appsettings.PluginApprovalLoad)
+	notice := pluginNoticeOf(data.Notice, appsettings.PluginNoticeLoad)
+	s.section(c, semantic, sec, func() {
+		components.SettingRow{
+			Label:       locales.PluginsFolder(),
+			Description: locales.PluginsFolderDescription(),
+			Last:        false,
+			Footer: func() {
+				ui.Column(c).WidthPercent(100).MinWidth(0).
+					Padding(0, inset, theme.Space12.DIPs(scale), inset).
+					Gap(theme.Space08.DIPs(scale)).Children(func() {
+					components.TextField{
+						Key:         "plugin-folder",
+						Label:       locales.PluginsFolder(),
+						Placeholder: locales.PluginsFolderPlaceholder(),
+						Value:       &s.pluginPath,
+						ClearIcon:   components.IconClose.SVG(),
+						Animate:     s.motion(c),
+					}.View(c, semantic).MarginEnd(inset)
+					ui.Row(c).WidthPercent(100).MinWidth(0).Justify(ui.End).Children(func() {
+						components.Button{
+							Key:      "plugin-load",
+							Label:    locales.PluginsLoad(),
+							Style:    components.OutlinedButton,
+							Size:     components.MediumButton,
+							Disabled: strings.TrimSpace(s.pluginPath) == "",
+							Animate:  s.motion(c),
+							Action: func() {
+								s.apply(appsettings.LoadPluginDir(strings.TrimSpace(s.pluginPath)))
+							},
+						}.View(c, semantic)
+						ui.Box(c).Width(theme.Space32.DIPs(scale) + theme.Space16.DIPs(scale)).Shrink(0)
+					})
+				})
+			},
+		}.View(c, semantic)
+		if approval != nil {
+			s.pluginApproval(c, semantic, approval, false, data.Loading)
+		}
+		s.pluginNotice(c, semantic, notice)
+		s.pluginNavRow(c, semantic, "plugin-market-open", locales.PluginsMarketBrowse(),
+			locales.PluginsMarketDescription(), locales.PluginsMarketBrowse(), true, func() {
+				s.openScope(pluginMarketScope)
+			})
 	})
-	ui.Column(c).WidthPercent(100).PaddingX(inset).Gap(theme.Space04.DIPs(scale)).Children(func() {
-		ui.Text(c, locales.PluginsMarket()).Font(theme.UIFontFamily).
-			FontSize(theme.HeadlineXLarge.Size(scale)).
-			FixedLineHeight(theme.HeadlineXLarge.Size(scale) * theme.HeadlineLineHeight).
-			TextColor(semantic.Text.Heading).FontWeight(600).MinWidth(0)
-		components.Label(c, locales.PluginsMarketDescription(), theme.TextSmall, semantic.Text.Muted).
-			WidthPercent(100).MinWidth(0)
-	})
+}
+
+// pluginsMarketScope is the market: the plugins the sources offer, filtered
+// by the field's own words, each with its install and its way to its scope.
+func (s *State) pluginsMarketScope(c *ui.Context, semantic theme.Theme, sec Section) {
+	data := s.Data.Plugins
+	scale := s.Theme.UIFontSize
+	inset := theme.Space16.DIPs(scale)
+	components.SectionHeader{Label: sec.Title, Description: sec.Description}.View(c, semantic)
 	s.pluginRefreshRow(c, semantic, data)
 	s.pluginNotice(c, semantic, pluginNoticeOf(data.Notice,
 		appsettings.PluginNoticeBrowse, appsettings.PluginNoticeInstall,
@@ -311,23 +324,35 @@ func (s *State) pluginsMarketPage(c *ui.Context, semantic theme.Theme) {
 			}.View(c, semantic)
 		})
 	}
-	if c.Shortcut(0, ui.KeyEscape) {
-		s.pluginLast = pluginsMarketKey
-		s.apply(appsettings.ClosePluginMarket())
-	}
 }
 
 // pluginsMarketCard is one available plugin's card in the market: what it
-// is, its badges, its install or update, and its way to its full page.
+// is, its badges, its install or update, and its way to its scope.
 func (s *State) pluginsMarketCard(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, data appsettings.PluginsData) {
 	scale := s.Theme.UIFontSize
 	approval := pluginInstallApproval(data, listing)
+	open := func() { s.openPluginScope(listing) }
 	ui.Column(c).WidthPercent(100).MinWidth(0).Gap(theme.Space08.DIPs(scale)).Children(func() {
-		components.SectionHeader{Label: listing.Name()}.View(c, semantic)
+		s.pluginCardHeader(c, semantic, listing.Name(), listing.Entry.Description, open)
 		components.SettingGroup{
 			Key: "settings-group-" + pluginCardKey(listing), Label: listing.Name(),
 			Children: func() {
-				s.pluginCardRows(c, semantic, listing, data, true)
+				row := components.SettingRow{
+					Label:       locales.PluginsInfo(),
+					Description: pluginCardMeta(listing),
+					Footer: func() {
+						ui.Row(c).WidthPercent(100).MinWidth(0).
+							PaddingStart(theme.Space16.DIPs(scale)).Children(func() {
+							s.pluginInstallAction(c, semantic, listing, data)
+						})
+					},
+				}
+				if pluginCardHasBadges(listing, true) {
+					row.LabelText = func() { s.pluginCardBadges(c, semantic, listing, true) }
+				}
+				row.View(c, semantic)
+				s.pluginNavRow(c, semantic, "plugin-open-"+pluginCardKey(listing),
+					locales.PluginsDetails(), "", locales.PluginsOpenNamed(listing.Name()), approval == nil, open)
 				if approval != nil {
 					s.pluginApproval(c, semantic, approval, true, data.Loading)
 				}
@@ -337,56 +362,85 @@ func (s *State) pluginsMarketCard(c *ui.Context, semantic theme.Theme, listing a
 }
 
 // pluginsCard is one installed plugin's management card: what it is, its
-// badges, its switch, and the way to its full page.
+// badges, its switch over the facts about it, and its way to its scope.
 func (s *State) pluginsCard(c *ui.Context, semantic theme.Theme, sec Section, listing appsettings.PluginListing) {
 	data := s.Data.Plugins
 	approval := pluginInstallApproval(data, listing)
-	s.section(c, semantic, sec, func() {
-		s.pluginCardRows(c, semantic, listing, data, false)
-		if approval != nil {
-			s.pluginApproval(c, semantic, approval, true, data.Loading)
-		}
-	})
+	open := func() { s.openPluginScope(listing) }
+	s.pluginCardHeader(c, semantic, sec.Title, sec.Description, open)
+	components.SettingGroup{
+		Key: "settings-group-" + pluginCardKey(listing), Label: sec.Title,
+		Children: func() {
+			s.pluginCardInfoRow(c, semantic, listing, false, func() {
+				s.pluginSwitch(c, semantic, listing, data)
+			})
+			s.pluginNavRow(c, semantic, "plugin-open-"+pluginCardKey(listing),
+				locales.PluginsDetails(), "", locales.PluginsOpenNamed(listing.Name()), approval == nil, open)
+			if approval != nil {
+				s.pluginApproval(c, semantic, approval, true, data.Loading)
+			}
+		},
+	}.View(c, semantic)
 }
 
-// pluginCardRows is a plugin card's body, as management and market share
-// it: the badges and the description with the switch or the install, then
-// the facts and the way to the full page.
-func (s *State) pluginCardRows(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, data appsettings.PluginsData, market bool) {
-	components.SettingRow{
-		Label:       listing.Name(),
-		Description: listing.Entry.Description,
-		LabelText: func() {
-			s.pluginCardBadges(c, semantic, listing, market)
-		},
-		Control: func() {
-			if market {
-				s.pluginInstallAction(c, semantic, listing, data)
-				return
-			}
-			s.pluginSwitch(c, semantic, listing, data)
-		},
-	}.View(c, semantic)
-	components.SettingRow{
-		Label:       locales.PluginsDetails(),
+// pluginScope is one plugin's scope: its name and description over its
+// about, README, access, options and services cards.
+func (s *State) pluginScope(c *ui.Context, semantic theme.Theme, sec Section) {
+	listing, detail, ok := pluginScopeListing(s.Data.Plugins, sec.Category.Scope)
+	if !ok || detail == nil {
+		components.SectionHeader{Label: sec.Title, Description: sec.Description}.View(c, semantic)
+		components.SettingGroup{
+			Key: "settings-group-" + sec.ID(), Label: sec.Title,
+			Children: func() {
+				components.SettingRow{Label: locales.PluginsScopeMissing(), Last: true}.View(c, semantic)
+			},
+		}.View(c, semantic)
+		return
+	}
+	s.pluginScopeBody(c, semantic, listing, detail)
+}
+
+// pluginCardHeader is a plugin card's heading: its name and description,
+// pressed to open the plugin's scope.
+func (s *State) pluginCardHeader(c *ui.Context, semantic theme.Theme, title, description string, open func()) {
+	header := components.SectionHeader{Label: title, Description: description}.View(c, semantic)
+	if open != nil {
+		header.Cursor(ui.CursorPointer).OnClick(open)
+	}
+}
+
+// pluginCardInfoRow is a plugin card's first row: its badges over the
+// facts about it, the author, stars, update time and versions, and the
+// switch or the install beside them.
+func (s *State) pluginCardInfoRow(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, market bool, control func()) {
+	row := components.SettingRow{
+		Label:       locales.PluginsInfo(),
 		Description: pluginCardMeta(listing),
-		Last:        pluginInstallApproval(data, listing) == nil,
-		Control: func() {
-			s.pluginOpenAction(c, semantic, listing)
-		},
-	}.View(c, semantic)
+		Control:     control,
+	}
+	if pluginCardHasBadges(listing, market) {
+		row.LabelText = func() { s.pluginCardBadges(c, semantic, listing, market) }
+	}
+	row.View(c, semantic)
+}
+
+// pluginCardHasBadges reports whether a plugin card carries any badge.
+func pluginCardHasBadges(listing appsettings.PluginListing, market bool) bool {
+	return (market && listing.Installed) || (listing.Installed && !listing.Verified) ||
+		listing.Update || listing.Entry.Source == plugins.SourceGitHub || listing.Version.Yanked
 }
 
 // pluginCardBadges are a plugin card's badges. The market marks what is
-// installed; a management card is installed already.
-func (s *State) pluginCardBadges(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, market bool) {
+// installed; a management card is installed already. It reports whether
+// any stood.
+func (s *State) pluginCardBadges(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, market bool) bool {
 	scale := s.Theme.UIFontSize
 	installed := market && listing.Installed
 	developer := listing.Installed && !listing.Verified
 	unreviewed := listing.Entry.Source == plugins.SourceGitHub
 	withdrawn := listing.Version.Yanked
-	if !installed && !developer && !listing.Update && !unreviewed && !withdrawn {
-		return
+	if !pluginCardHasBadges(listing, market) {
+		return false
 	}
 	ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Wrap().
 		Gap(theme.Space04.DIPs(scale)).Children(func() {
@@ -409,6 +463,50 @@ func (s *State) pluginCardBadges(c *ui.Context, semantic theme.Theme, listing ap
 		if withdrawn {
 			s.pluginBadge(c, semantic, locales.PluginsWithdrawn(),
 				semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
+		}
+	})
+	return true
+}
+
+// pluginNavRow is a row that opens a scope: its title, what it holds, and
+// the chevron every settings row that opens another uses.
+func (s *State) pluginNavRow(c *ui.Context, semantic theme.Theme, key, label, description, accessLabel string, last bool, action func()) {
+	scale := s.Theme.UIFontSize
+	inset := theme.Space16.DIPs(scale)
+	lead := inset
+	if accessLabel == "" {
+		accessLabel = label
+	}
+	ui.Column(c).Shrink(0).WidthPercent(100).MinWidth(0).Children(func() {
+		btn := ui.ButtonBase(c.Key(key)).Role(ui.RoleButton).Label(accessLabel).
+			WidthPercent(100).MinWidth(0).
+			MinHeight(theme.DefaultControls.Scaled(scale).Row+theme.Space12.DIPs(scale)).
+			AlignItems(ui.Center).Wrap().Justify(ui.SpaceBetween).
+			Gap(theme.Space16.DIPs(scale)).
+			Padding(theme.Space12.DIPs(scale), inset, theme.Space12.DIPs(scale), lead).
+			FocusRing(false).KeepFocus().Cursor(ui.CursorPointer)
+		hover := components.HoverAmount(btn, btn.Hovered(), s.motion(c))
+		btn.Background(components.Blend(semantic.GhostElement.Background, semantic.GhostElement.Hover, hover))
+		btn.Children(func() {
+			ui.Column(c).Grow(1).MinWidth(180 * scale / theme.DefaultUIFontSize).
+				MaxWidthPercent(100).Gap(theme.Space02.DIPs(scale)).Children(func() {
+				components.Label(c, label, theme.TextDefault, semantic.Text.Default).MinWidth(0)
+				if description != "" {
+					components.Label(c, description, theme.TextSmall, semantic.Text.Muted).
+						WidthPercent(100).MinWidth(0)
+				}
+			})
+			ui.Icon(c, components.IconChevronRight.SVG()).
+				FontSize(12 * scale / theme.DefaultUIFontSize).
+				TextColor(semantic.Icon.Muted).Shrink(0)
+		})
+		if btn.Clicked() {
+			action()
+		}
+		if !last {
+			ui.Row(c).WidthPercent(100).PaddingStart(lead).Children(func() {
+				components.HorizontalDivider(c, semantic, components.VariantDivider)
+			})
 		}
 	})
 }
@@ -452,34 +550,46 @@ func (s *State) pluginInstallAction(c *ui.Context, semantic theme.Theme, listing
 	}.View(c, semantic)
 }
 
-// pluginOpenAction opens a plugin's full page, and takes the focus back
-// when the page closes.
-func (s *State) pluginOpenAction(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing) {
-	open := components.IconButton{
-		Key:     "plugin-open-" + pluginCardKey(listing),
-		Label:   locales.PluginsOpenNamed(listing.Name()),
-		Icon:    components.IconChevronRight.SVG(),
-		Style:   components.SubtleButton,
-		Size:    components.CompactButton,
-		Animate: s.motion(c),
-		Action: func() {
-			s.pluginLast = listing.Key()
-			s.apply(appsettings.OpenPlugin(listing.Key()))
-		},
-	}.View(c, semantic)
-	s.pluginFocus(open, s.pluginLast == listing.Key())
+// openPluginScope opens one plugin's scope, its README fetched as it comes.
+func (s *State) openPluginScope(listing appsettings.PluginListing) {
+	s.apply(appsettings.InspectPlugin(listing.Key()))
+	s.openScope(pluginScopeKey(listing))
 }
 
-// pluginFocus gives a returned-to control the keyboard once.
-func (s *State) pluginFocus(element ui.Element, wanted bool) {
-	if !wanted {
+// openScope narrows the settings to a scope, as a category row does.
+func (s *State) openScope(scope string) {
+	if s.Find == nil {
 		return
 	}
-	fresh := ui.Local(element, "focus", func() bool { return true })
-	if *fresh {
-		element.Focus()
-		*fresh = false
+	key, ok := query.KeyNamed("in")
+	if !ok {
+		return
 	}
+	s.Find((&query.Condition{Key: key, Value: scope}).String())
+}
+
+// pluginScopeKey names one publisher's plugin scope: $in:Plugin:<id>@<origin>.
+func pluginScopeKey(listing appsettings.PluginListing) string {
+	return pluginScopePrefix + listing.Entry.ID + "@" + listing.Entry.Origin
+}
+
+// pluginScopeListing is the listing a scope names, with its detail.
+func pluginScopeListing(data appsettings.PluginsData, scope string) (appsettings.PluginListing, *appsettings.PluginDetail, bool) {
+	for _, listing := range data.Listings {
+		if pluginScopeKey(listing) != scope {
+			continue
+		}
+		detail := data.Details[listing.Key()]
+		if detail == nil {
+			detail = &appsettings.PluginDetail{
+				Entry: listing.Entry, Release: listing.Version,
+				Installed: listing.Installed, InstalledVersion: listing.InstalledVersion,
+				Update: listing.Update, Enabled: listing.Enabled, Verified: listing.Verified,
+			}
+		}
+		return listing, detail, true
+	}
+	return appsettings.PluginListing{}, nil, false
 }
 
 func pluginInstallApproval(data appsettings.PluginsData, listing appsettings.PluginListing) *appsettings.PluginApproval {
@@ -490,55 +600,7 @@ func pluginInstallApproval(data appsettings.PluginsData, listing appsettings.Plu
 	return approval
 }
 
-// pluginsDeveloperCard loads a plugin from a folder on this computer.
-func (s *State) pluginsDeveloperCard(c *ui.Context, semantic theme.Theme, sec Section) {
-	data := s.Data.Plugins
-	scale := s.Theme.UIFontSize
-	inset := theme.Space16.DIPs(scale)
-	approval := pluginApprovalOf(data.Pending, appsettings.PluginApprovalLoad)
-	notice := pluginNoticeOf(data.Notice, appsettings.PluginNoticeLoad)
-	s.section(c, semantic, sec, func() {
-		components.SettingRow{
-			Label:       locales.PluginsFolder(),
-			Description: locales.PluginsFolderDescription(),
-			Last:        approval == nil && notice == nil,
-			Footer: func() {
-				ui.Row(c).WidthPercent(100).MinWidth(0).
-					Padding(0, inset, theme.Space12.DIPs(scale), inset).
-					AlignItems(ui.Center).Wrap().Gap(theme.Space08.DIPs(scale)).Children(func() {
-					ui.Box(c).Grow(1).Basis(220 * scale / theme.DefaultUIFontSize).MinWidth(0).Children(func() {
-						components.TextField{
-							Key:         "plugin-folder",
-							Label:       locales.PluginsFolder(),
-							Placeholder: locales.PluginsFolderPlaceholder(),
-							Value:       &s.pluginPath,
-							ClearIcon:   components.IconClose.SVG(),
-							Animate:     s.motion(c),
-						}.View(c, semantic)
-					})
-					components.Button{
-						Key:      "plugin-load",
-						Label:    locales.PluginsLoad(),
-						Style:    components.OutlinedButton,
-						Size:     components.MediumButton,
-						Disabled: strings.TrimSpace(s.pluginPath) == "",
-						Animate:  s.motion(c),
-						Action: func() {
-							s.apply(appsettings.LoadPluginDir(strings.TrimSpace(s.pluginPath)))
-						},
-					}.View(c, semantic)
-				})
-			},
-		}.View(c, semantic)
-		if approval != nil {
-			s.pluginApproval(c, semantic, approval, notice == nil, data.Loading)
-		}
-		s.pluginNotice(c, semantic, notice)
-	})
-}
-
-// pluginCardKey names one plugin's card among the sections, and its detail
-// page with it.
+// pluginCardKey names one plugin's management card among the sections.
 func pluginCardKey(listing appsettings.PluginListing) string {
 	return pluginsPanelPrefix + listing.Entry.ID + "@" + listing.Entry.Origin
 }
