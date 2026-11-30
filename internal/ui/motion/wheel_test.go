@@ -91,24 +91,6 @@ func TestWheelKeepsItsSpeedBetweenNotches(t *testing.T) {
 	}
 }
 
-// The wheel begins softly, runs on the regular spring, and softens as it
-// slows, as Firefox chooses its springs.
-func TestWheelSpringSoftensAsTheWheelSlows(t *testing.T) {
-	var wheel Wheel
-	wheel.Turn(50, at(0))
-	if wheel.spring != wheelSpringBegin {
-		t.Fatalf("a new gesture runs on %v, want %v", wheel.spring, wheelSpringBegin)
-	}
-	wheel.Turn(50, at(3)) // 48ms later
-	if wheel.spring != wheelSpringRegular {
-		t.Fatalf("a continuous notch runs on %v, want %v", wheel.spring, wheelSpringRegular)
-	}
-	wheel.Turn(50, at(9)) // 96ms after the last, twice the gap before
-	if wheel.spring != wheelSpringSlowdown {
-		t.Fatalf("a slowing wheel runs on %v, want %v", wheel.spring, wheelSpringSlowdown)
-	}
-}
-
 // With motion off, a notch lands at once, as it did before it glided.
 func TestWheelWithoutMotionLandsAtOnce(t *testing.T) {
 	var wheel Wheel

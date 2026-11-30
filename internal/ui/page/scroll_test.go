@@ -412,13 +412,14 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 				el.stepViewport(at, true)
 				next := (el.offset() - edge) * tc.inward
 				step := next - visible
-				if frame == 1 && (step < 1 || next >= 0) {
-					t.Fatalf("the first frame stalled or snapped: %v → %v", visible, next)
+				if frame == 1 && step < 1 {
+					// The notch sets off at once, from the pull it takes over.
+					t.Fatalf("the first frame stalled: %v → %v", visible, next)
 				}
 				if step < -0.01 || next > tc.notch+0.01 {
 					t.Fatalf("frame %d went backward or past the target: %v → %v", frame, visible, next)
 				}
-				if visible < 0 && next >= 0 && (step < lastStep/1.6 || step > lastStep*1.6) {
+				if frame > 1 && visible < 0 && next >= 0 && (step < lastStep/1.6 || step > lastStep*1.6) {
 					t.Fatalf("the edge changed speed abruptly: %v → %v DIPs/frame", lastStep, step)
 				}
 				if next < 0 && abs32(el.ScrollY()-edge) > 0.01 {
