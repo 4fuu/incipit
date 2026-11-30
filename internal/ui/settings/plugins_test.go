@@ -264,17 +264,6 @@ func clickPluginButton(t *testing.T, tester *ui.Tester, label string) {
 	tester.Frame()
 }
 
-func (v *pluginsView) refresh(t *testing.T) {
-	t.Helper()
-	v.openMarket(t)
-	if err := v.tester.Click(locales.PluginsRefresh()); err != nil {
-		t.Fatal(err)
-	}
-	v.tester.Advance(time.Second)
-	v.tester.Frame()
-	v.management(t)
-}
-
 func pluginSectionsOf(state *State, words string) []Section {
 	var out []Section
 	for _, sec := range state.Sections(words) {

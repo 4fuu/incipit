@@ -208,7 +208,6 @@ type PluginReadme struct {
 	Run  uint64
 	Key  string
 	Text string
-	Err  error
 }
 
 // PluginFetch is a browse-and-discover fetch's result: the entries each

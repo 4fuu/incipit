@@ -289,9 +289,6 @@ func mergeEntry(dst *Entry, src Entry) {
 	if dst.Repo == "" {
 		dst.Repo = src.Repo
 	}
-	if len(dst.Categories) == 0 {
-		dst.Categories = append([]string(nil), src.Categories...)
-	}
 	for _, version := range src.Versions {
 		if _, ok := findVersion(dst.Versions, version.Version); !ok {
 			dst.Versions = append(dst.Versions, version)
@@ -300,7 +297,6 @@ func mergeEntry(dst *Entry, src Entry) {
 }
 
 func cloneEntry(entry Entry) Entry {
-	entry.Categories = append([]string(nil), entry.Categories...)
 	entry.Versions = append([]Version(nil), entry.Versions...)
 	return entry
 }

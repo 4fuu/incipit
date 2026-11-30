@@ -38,11 +38,9 @@ type State struct {
 	// headless hosts do.
 	Deliver func(Change)
 	// pluginBrowse is the last registry fetch, pluginDiscovered the last
-	// GitHub scan, pluginBrowsed whether one ran, and pluginNotice the last
-	// failure the page reports.
+	// GitHub scan, and pluginNotice the last failure the page reports.
 	pluginBrowse     []plugins.Entry
 	pluginDiscovered []plugins.Entry
-	pluginBrowsed    bool
 	pluginNotice     *PluginNotice
 	// pluginRun numbers the plugin work in flight, so a result from work
 	// since cancelled or replaced changes nothing.
@@ -60,12 +58,11 @@ type State struct {
 	// pluginRiskAccepted records that the person has approved turning the
 	// plugin host on, so only the first enable asks.
 	pluginRiskAccepted bool
-	// pluginReadme is the inspected plugin's README, pluginReadmeFailed
-	// whether its fetch failed, and pluginReadmeKey the listing it belongs
-	// to; pluginReadmeRun makes a fetch for a listing since replaced stale.
+	// pluginReadme is the inspected plugin's README and pluginReadmeKey the
+	// listing it belongs to; pluginReadmeRun makes a fetch for a listing
+	// since replaced stale.
 	pluginReadme        string
 	pluginReadmeLoading bool
-	pluginReadmeFailed  bool
 	pluginReadmeKey     string
 	pluginReadmeRun     uint64
 	// pluginDecls caches the services each installed version declares, so a

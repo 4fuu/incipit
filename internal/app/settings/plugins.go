@@ -142,11 +142,9 @@ type PluginDetail struct {
 	RunsWhileHidden bool
 	// Homepage is the installed manifest's homepage, when it has one.
 	Homepage string
-	// README is the repository's README, and ReadmeFailed whether the
-	// fetch failed rather than finding none.
+	// README is the repository's README.
 	README        string
 	ReadmeLoading bool
-	ReadmeFailed  bool
 }
 
 // PluginService is one async service a plugin declares, as its panel
@@ -164,21 +162,16 @@ type PluginsData struct {
 	// Available is false when the build has no plugin host.
 	Available bool
 	Enabled   bool
-	Sources   int
 	Listings  []PluginListing
 	// Browse is the market entries among Listings, for callers that read
 	// the fetched entries apart from the plugins on disk.
-	Browse    []PluginListing
-	Installed int
+	Browse []PluginListing
 	// DiscoverNotice is the last GitHub scan's failure, or nil.
 	DiscoverNotice *PluginNotice
 	// Pending is the plugin the page asks the person to approve, or nil.
 	Pending *PluginApproval
 	// Details are every listing's detail, keyed by PluginListing.Key.
 	Details map[string]*PluginDetail
-	// Browsed is whether a fetch has run, so an empty list reads as "none
-	// found" rather than "not looked for".
-	Browsed bool
 	// Loading is true while a fetch or an install runs off the UI thread,
 	// so the page can offer to stop it and the rest of the window stays
 	// live.
@@ -357,7 +350,6 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			return s.startInstall(install), nil
 		}
 		entry := install.Entry
-		entry.Categories = append([]string(nil), entry.Categories...)
 		entry.Versions = append([]plugins.Version(nil), entry.Versions...)
 		s.pluginApproval = &PluginApproval{
 			Kind:    PluginApprovalInstall,
@@ -470,7 +462,6 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		}
 		s.pluginReadme = readme.Text
 		s.pluginReadmeLoading = false
-		s.pluginReadmeFailed = readme.Err != nil
 		return Outcome{Applied: true}, nil
 	}
 	return Outcome{}, ErrInvalidChange
@@ -514,7 +505,6 @@ func (s *State) fetchPlugins(ctx context.Context) (entries []plugins.Entry, brow
 // finishFetch puts a fetch's result on the page, each source's failure
 // beside the source it came from.
 func (s *State) finishFetch(entries []plugins.Entry, browseErr error, discovered []plugins.Entry, discoverErr error) Outcome {
-	s.pluginBrowsed = true
 	if browseErr != nil {
 		s.pluginBrowse = nil
 		s.noticePlugin(PluginNoticeBrowse, locales.PluginsBrowseFailed(), browseErr)
@@ -728,14 +718,11 @@ func (s State) pluginsData() PluginsData {
 	return PluginsData{
 		Available:      true,
 		Enabled:        config.Enabled,
-		Sources:        len(config.Sources),
 		Listings:       listings,
 		Browse:         browse,
-		Installed:      len(installed),
 		DiscoverNotice: s.pluginDiscoverNotice,
 		Pending:        pending,
 		Details:        details,
-		Browsed:        s.pluginBrowsed,
 		Loading:        s.pluginLoading,
 		Notice:         s.pluginNotice,
 	}
@@ -840,7 +827,6 @@ func (s State) pluginDetailOf(listing PluginListing, installed []plugins.Install
 	if s.pluginReadmeKey == listing.Key() {
 		detail.README = s.pluginReadme
 		detail.ReadmeLoading = s.pluginReadmeLoading
-		detail.ReadmeFailed = s.pluginReadmeFailed
 	}
 	if listing.Installed {
 		for _, item := range installed {
@@ -929,25 +915,23 @@ func (s *State) loadPluginReadme(listing PluginListing) {
 	s.pluginReadmeRun++
 	run, key, repo := s.pluginReadmeRun, s.pluginReadmeKey, listing.Entry.Repo
 	if s.Deliver == nil {
-		text, err := s.fetchPluginReadme(repo)
-		s.pluginReadme = text
-		s.pluginReadmeFailed = err != nil
+		s.pluginReadme = s.fetchPluginReadme(repo)
 		return
 	}
 	s.pluginReadmeLoading = true
 	go func() {
-		text, err := s.fetchPluginReadme(repo)
 		s.Deliver(Change{
 			Kind:         ChangePluginReadme,
-			PluginReadme: &PluginReadme{Run: run, Key: key, Text: text, Err: err},
+			PluginReadme: &PluginReadme{Run: run, Key: key, Text: s.fetchPluginReadme(repo)},
 		})
 	}()
 }
 
-func (s State) fetchPluginReadme(repo string) (string, error) {
+func (s State) fetchPluginReadme(repo string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), readmeTimeout)
 	defer cancel()
-	return s.Plugins.FetchREADME(ctx, repo)
+	text, _ := s.Plugins.FetchREADME(ctx, repo)
+	return text
 }
 
 // clearPluginReadme drops the inspected plugin's README and makes any
@@ -957,7 +941,6 @@ func (s *State) clearPluginReadme() {
 	s.pluginReadmeKey = ""
 	s.pluginReadme = ""
 	s.pluginReadmeLoading = false
-	s.pluginReadmeFailed = false
 }
 
 // pluginDeclCache remembers the services each installed version declares,

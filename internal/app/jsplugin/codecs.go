@@ -54,8 +54,6 @@ func kindNamedIn(s *doc.Schema, name string) (doc.Kind, bool) {
 	return 0, false
 }
 
-func markNamed(name string) (doc.MarkKind, bool) { return markNamedIn(profile.Schema(), name) }
-
 func markNamedIn(s *doc.Schema, name string) (doc.MarkKind, bool) {
 	for _, k := range s.MarkKinds() {
 		if spec, ok := s.Mark(k); ok && spec.Name == name {

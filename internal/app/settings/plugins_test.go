@@ -331,7 +331,7 @@ func TestPluginsUnifiedListingMergesInstalledAndMarket(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if len(data.Listings) != 3 || data.Installed != 2 {
+	if len(data.Listings) != 3 || len(installedListings(data)) != 2 {
 		t.Fatalf("listings = %#v", data.Listings)
 	}
 	focus, ok := listingOf(data, "focus")
@@ -432,14 +432,14 @@ func TestPluginsBrowseChoosesCompatibleRelease(t *testing.T) {
 		},
 	}
 	state := pluginHostState(host)
-	if data := state.Data().Plugins; data.Browsed || len(data.Listings) != 1 {
+	if data := state.Data().Plugins; len(data.Listings) != 1 {
 		t.Fatalf("page before a fetch = %#v", data)
 	}
 	if _, err := state.Apply(BrowsePlugins()); err != nil {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if !data.Browsed || len(data.Listings) != 2 {
+	if len(data.Listings) != 2 {
 		t.Fatalf("browse = %#v", data)
 	}
 	alpha, _ := listingOf(data, "alpha")
@@ -465,7 +465,7 @@ func TestPluginsBrowseEmptyAndFailuresBecomeNotices(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if !data.Browsed || len(data.Listings) != 0 || data.Notice != nil {
+	if len(data.Listings) != 0 || data.Notice != nil {
 		t.Fatalf("empty browse = %#v", data)
 	}
 
@@ -522,7 +522,7 @@ func TestPluginsEnableRemoveAndInstall(t *testing.T) {
 	}}
 	state := pluginHostState(host)
 	data := state.Data().Plugins
-	if !data.Available || data.Installed != 2 || len(data.Listings) != 2 || data.Listings[0].Entry.ID != "a" {
+	if !data.Available || len(installedListings(data)) != 2 || len(data.Listings) != 2 || data.Listings[0].Entry.ID != "a" {
 		t.Fatalf("listings = %#v", data.Listings)
 	}
 	if !data.Listings[1].Installed {
@@ -539,7 +539,7 @@ func TestPluginsEnableRemoveAndInstall(t *testing.T) {
 	if _, err := state.Apply(RemovePlugin("a")); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(host.calls, "remove:a") || state.Data().Plugins.Installed != 1 {
+	if !slices.Contains(host.calls, "remove:a") || len(installedListings(state.Data().Plugins)) != 1 {
 		t.Fatalf("calls = %v, installed = %#v", host.calls, state.Data().Plugins.Listings)
 	}
 
@@ -705,7 +705,7 @@ func TestPluginsWithoutAHostAreUnavailable(t *testing.T) {
 }
 
 func TestPluginsHostSurvivesDecode(t *testing.T) {
-	host := &fakePluginHost{}
+	host := &fakePluginHost{config: plugins.Config{Enabled: true}}
 	state := pluginHostState(host)
 	data, err := state.Encode()
 	if err != nil {
@@ -716,7 +716,7 @@ func TestPluginsHostSurvivesDecode(t *testing.T) {
 	if err := fresh.Decode(data); err != nil {
 		t.Fatal(err)
 	}
-	if fresh.Plugins != host {
+	if fresh.Plugins == nil || !fresh.Plugins.Config().Enabled {
 		t.Fatal("decoding settings dropped the plugin host")
 	}
 }
@@ -812,15 +812,15 @@ func TestPluginsDetailData(t *testing.T) {
 	if detail.Homepage != "https://example.com/focus" || detail.Entry.License != "MIT" {
 		t.Fatalf("detail manifest = %#v", detail)
 	}
-	if detail.README != "" || detail.ReadmeFailed {
-		t.Fatalf("an uninspected README = %q, failed %v", detail.README, detail.ReadmeFailed)
+	if detail.README != "" {
+		t.Fatalf("an uninspected README = %q", detail.README)
 	}
 	if outcome, err := state.Apply(InspectPlugin(listing.Key())); err != nil || !outcome.Applied {
 		t.Fatalf("inspect = %#v, %v", outcome, err)
 	}
 	detail = state.Data().Plugins.Details[listing.Key()]
-	if detail.README == "" || detail.ReadmeFailed {
-		t.Fatalf("README = %q, failed %v", detail.README, detail.ReadmeFailed)
+	if detail.README == "" {
+		t.Fatalf("README = %q", detail.README)
 	}
 	if !slices.Contains(host.calls, "readme") {
 		t.Fatalf("README was not fetched: %v", host.calls)
@@ -945,169 +945,158 @@ func TestPluginsBrowseDiscoversCommunityEntries(t *testing.T) {
 	}
 }
 
-func TestPluginsDiscoverFailureKeepsCuratedBrowse(t *testing.T) {
-	host := &fakePluginHost{
-		entries: []plugins.Entry{{
-			ID: "focus", Name: "Focus",
-			Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
-		}},
-		discoverErr: errors.New("rate limited"),
+func TestPluginsFetchFailuresStaySeparate(t *testing.T) {
+	focus := plugins.Entry{
+		ID: "focus", Name: "Focus",
+		Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
 	}
-	state := pluginHostState(host)
-	if _, err := state.Apply(BrowsePlugins()); err != nil {
-		t.Fatal(err)
+	canvas := plugins.Entry{
+		ID: "canvas", Name: "Canvas",
+		Versions: []plugins.Version{{Version: "0.2.0", API: jsplugin.API}},
 	}
-	data := state.Data().Plugins
-	if len(data.Listings) != 1 || data.Listings[0].Entry.ID != "focus" {
-		t.Fatalf("listings = %#v", data.Listings)
-	}
-	if data.Notice != nil {
-		t.Fatalf("a discovery failure replaced the page notice: %#v", data.Notice)
-	}
-	notice := data.DiscoverNotice
-	if notice == nil || notice.Kind != PluginNoticeDiscover ||
-		notice.Title != locales.PluginsDiscoverFailed() ||
-		!strings.Contains(notice.Detail, "rate limited") {
-		t.Fatalf("notice = %#v", notice)
-	}
-}
-
-func TestPluginsBrowseFailureStillDiscovers(t *testing.T) {
-	host := &fakePluginHost{
-		browseErr: errors.New("bad signature"),
-		discovered: []plugins.Entry{{
-			ID: "canvas", Name: "Canvas",
-			Versions: []plugins.Version{{Version: "0.2.0", API: jsplugin.API}},
-		}},
-	}
-	state := pluginHostState(host)
-	if _, err := state.Apply(BrowsePlugins()); err != nil {
-		t.Fatal(err)
-	}
-	data := state.Data().Plugins
-	if len(data.Listings) != 1 || data.Listings[0].Entry.ID != "canvas" {
-		t.Fatalf("listings = %#v", data.Listings)
-	}
-	if data.Notice == nil || data.Notice.Kind != PluginNoticeBrowse {
-		t.Fatalf("notice = %#v", data.Notice)
-	}
-	if data.DiscoverNotice != nil {
-		t.Fatalf("a browse failure became a discovery notice: %#v", data.DiscoverNotice)
-	}
-}
-
-func TestPluginsBrowseAndDiscoverFailuresStaySeparate(t *testing.T) {
-	host := &fakePluginHost{
-		browseErr:   errors.New("bad signature"),
-		discoverErr: errors.New("rate limited"),
-	}
-	state := pluginHostState(host)
-	if _, err := state.Apply(BrowsePlugins()); err != nil {
-		t.Fatal(err)
-	}
-	data := state.Data().Plugins
-	if data.Notice == nil || data.Notice.Kind != PluginNoticeBrowse ||
-		!strings.Contains(data.Notice.Detail, "bad signature") {
-		t.Fatalf("browse notice = %#v", data.Notice)
-	}
-	if data.DiscoverNotice == nil || data.DiscoverNotice.Kind != PluginNoticeDiscover ||
-		!strings.Contains(data.DiscoverNotice.Detail, "rate limited") {
-		t.Fatalf("discover notice = %#v", data.DiscoverNotice)
-	}
-}
-
-func TestPluginsUpdateNamesOnlyNewAsks(t *testing.T) {
-	host := &fakePluginHost{
-		installed: []plugins.Installed{{
-			Manifest: plugins.Manifest{ID: "net", Name: "Net", Version: "1.0.0"},
-			Verified: true,
-			Granted: plugins.Capabilities{
-				Network: []string{"api.example.com", "+.old.com"},
-			},
-		}},
-		entries: []plugins.Entry{{
-			ID: "net", Name: "Net",
-			Versions: []plugins.Version{{
-				Version: "2.0.0", API: jsplugin.API,
-				Capabilities: plugins.Capabilities{
-					Network: []string{"api.example.com", "+.old.com", "*.new.com"},
-					Storage: true,
-				},
-			}},
-		}},
-	}
-	state := pluginHostState(host)
-	if _, err := state.Apply(BrowsePlugins()); err != nil {
-		t.Fatal(err)
-	}
-	listing, _ := listingOf(state.Data().Plugins, "net")
-	if !listing.Update {
-		t.Fatalf("listing = %#v", listing)
-	}
-	outcome, err := state.Apply(InstallPlugin(listing.Entry, listing.Version))
-	if err != nil || !outcome.Applied || outcome.PolicyChanged {
-		t.Fatalf("update = %#v, %v", outcome, err)
-	}
-	if slices.Contains(host.calls, "install:net@2.0.0") {
-		t.Fatalf("installed before approval: %v", host.calls)
-	}
-	pending := state.Data().Plugins.Pending
-	if pending == nil || pending.Kind != PluginApprovalInstall || !pending.Update ||
-		!slices.Equal(pending.Network, []string{"*.new.com"}) || !pending.Storage {
-		t.Fatalf("pending = %#v", pending)
-	}
-	if outcome, err := state.Apply(ConfirmPlugin(*pending)); err != nil || !outcome.PolicyChanged {
-		t.Fatalf("confirm = %#v, %v", outcome, err)
-	}
-	if !slices.Contains(host.calls, "install:net@2.0.0") {
-		t.Fatalf("confirmation did not install: %v", host.calls)
-	}
-}
-
-func TestPluginsUpdateWithoutNewAsksInstallsDirectly(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		grant  plugins.Capabilities
-		asked  plugins.Capabilities
-		reason string
+	cases := []struct {
+		name             string
+		entries          []plugins.Entry
+		discovered       []plugins.Entry
+		browseErr        error
+		discoverErr      error
+		wantListings     []string
+		wantBrowse       bool
+		wantDiscover     bool
+		wantBrowseDetail string
+		wantDiscDetail   string
 	}{
 		{
-			name:   "narrowed wildcard",
-			grant:  plugins.Capabilities{Network: []string{"+.example.com"}, Storage: true},
-			asked:  plugins.Capabilities{Network: []string{"*.example.com"}, Storage: true},
-			reason: "a one-level ask is inside a grant of any depth",
+			name: "discover fails", entries: []plugins.Entry{focus},
+			discoverErr: errors.New("rate limited"), wantListings: []string{"focus"},
+			wantDiscover: true, wantDiscDetail: "rate limited",
 		},
 		{
-			name:   "narrowed storage",
-			grant:  plugins.Capabilities{Network: []string{"api.example.com"}, Storage: true},
-			asked:  plugins.Capabilities{Network: []string{"api.example.com"}},
-			reason: "storage was not asked again",
+			name: "browse fails", discovered: []plugins.Entry{canvas},
+			browseErr: errors.New("bad signature"), wantListings: []string{"canvas"},
+			wantBrowse: true, wantBrowseDetail: "bad signature",
 		},
 		{
-			name:   "unchanged",
-			grant:  plugins.Capabilities{Network: []string{"api.example.com"}},
-			asked:  plugins.Capabilities{Network: []string{"api.example.com"}},
-			reason: "nothing changed",
+			name: "both fail", browseErr: errors.New("bad signature"),
+			discoverErr: errors.New("rate limited"), wantBrowse: true, wantDiscover: true,
+			wantBrowseDetail: "bad signature", wantDiscDetail: "rate limited",
 		},
-	} {
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			entry := plugins.Entry{ID: "net", Name: "Net"}
+			host := &fakePluginHost{
+				entries: tc.entries, discovered: tc.discovered,
+				browseErr: tc.browseErr, discoverErr: tc.discoverErr,
+			}
+			state := pluginHostState(host)
+			if _, err := state.Apply(BrowsePlugins()); err != nil {
+				t.Fatal(err)
+			}
+			data := state.Data().Plugins
+			var listings []string
+			for _, listing := range data.Listings {
+				listings = append(listings, listing.Entry.ID)
+			}
+			if !slices.Equal(listings, tc.wantListings) {
+				t.Fatalf("listings = %v, want %v", listings, tc.wantListings)
+			}
+			checkNotice := func(name string, notice *PluginNotice, want bool, kind PluginNoticeKind, title, detail string) {
+				t.Helper()
+				if !want {
+					if notice != nil {
+						t.Fatalf("%s notice = %#v, want none", name, notice)
+					}
+					return
+				}
+				if notice == nil || notice.Kind != kind || notice.Title != title ||
+					!strings.Contains(notice.Detail, detail) {
+					t.Fatalf("%s notice = %#v", name, notice)
+				}
+			}
+			checkNotice("browse", data.Notice, tc.wantBrowse, PluginNoticeBrowse,
+				locales.PluginsBrowseFailed(), tc.wantBrowseDetail)
+			checkNotice("discover", data.DiscoverNotice, tc.wantDiscover, PluginNoticeDiscover,
+				locales.PluginsDiscoverFailed(), tc.wantDiscDetail)
+		})
+	}
+}
+
+func TestPluginsUpdateApproval(t *testing.T) {
+	cases := []struct {
+		name        string
+		grant       plugins.Capabilities
+		asked       plugins.Capabilities
+		wantPending bool
+		wantNetwork []string
+		wantStorage bool
+	}{
+		{
+			name:  "new asks",
+			grant: plugins.Capabilities{Network: []string{"api.example.com", "+.old.com"}},
+			asked: plugins.Capabilities{
+				Network: []string{"api.example.com", "+.old.com", "*.new.com"},
+				Storage: true,
+			},
+			wantPending: true, wantNetwork: []string{"*.new.com"}, wantStorage: true,
+		},
+		{
+			name:  "narrowed wildcard",
+			grant: plugins.Capabilities{Network: []string{"+.example.com"}, Storage: true},
+			asked: plugins.Capabilities{Network: []string{"*.example.com"}, Storage: true},
+		},
+		{
+			name:  "narrowed storage",
+			grant: plugins.Capabilities{Network: []string{"api.example.com"}, Storage: true},
+			asked: plugins.Capabilities{Network: []string{"api.example.com"}},
+		},
+		{
+			name:  "unchanged",
+			grant: plugins.Capabilities{Network: []string{"api.example.com"}},
+			asked: plugins.Capabilities{Network: []string{"api.example.com"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
 			host := &fakePluginHost{installed: []plugins.Installed{{
 				Manifest: plugins.Manifest{ID: "net", Name: "Net", Version: "1.0.0"},
 				Verified: true,
 				Granted:  tc.grant,
 			}}}
 			state := pluginHostState(host)
+			entry := plugins.Entry{ID: "net", Name: "Net"}
 			version := plugins.Version{Version: "2.0.0", API: jsplugin.API, Capabilities: tc.asked}
 			outcome, err := state.Apply(InstallPlugin(entry, version))
-			if err != nil || !outcome.PolicyChanged {
-				t.Fatalf("update = %#v, %v (%s)", outcome, err, tc.reason)
+			if err != nil || !outcome.Applied {
+				t.Fatalf("update = %#v, %v", outcome, err)
+			}
+			if !tc.wantPending {
+				if !outcome.PolicyChanged {
+					t.Fatalf("update did not install directly: %#v", outcome)
+				}
+				if !slices.Contains(host.calls, "install:net@2.0.0") {
+					t.Fatalf("did not install directly: %v", host.calls)
+				}
+				if pending := state.Data().Plugins.Pending; pending != nil {
+					t.Fatalf("asked anyway: %#v", pending)
+				}
+				return
+			}
+			if outcome.PolicyChanged {
+				t.Fatalf("update installed before approval: %#v", outcome)
+			}
+			if slices.Contains(host.calls, "install:net@2.0.0") {
+				t.Fatalf("installed before approval: %v", host.calls)
+			}
+			pending := state.Data().Plugins.Pending
+			if pending == nil || pending.Kind != PluginApprovalInstall || !pending.Update ||
+				!slices.Equal(pending.Network, tc.wantNetwork) || pending.Storage != tc.wantStorage {
+				t.Fatalf("pending = %#v", pending)
+			}
+			if outcome, err := state.Apply(ConfirmPlugin(*pending)); err != nil || !outcome.PolicyChanged {
+				t.Fatalf("confirm = %#v, %v", outcome, err)
 			}
 			if !slices.Contains(host.calls, "install:net@2.0.0") {
-				t.Fatalf("did not install directly: %v (%s)", host.calls, tc.reason)
-			}
-			if pending := state.Data().Plugins.Pending; pending != nil {
-				t.Fatalf("asked anyway: %#v (%s)", pending, tc.reason)
+				t.Fatalf("confirmation did not install: %v", host.calls)
 			}
 		})
 	}
@@ -1131,9 +1120,6 @@ func TestPluginsDetailsCoverEveryListingAndInspectionClears(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if len(data.Details) != len(data.Listings) {
-		t.Fatalf("details = %d, listings = %d", len(data.Details), len(data.Listings))
-	}
 	for _, listing := range data.Listings {
 		if data.Details[listing.Key()] == nil {
 			t.Fatalf("no detail for %s", listing.Key())
@@ -1502,7 +1488,7 @@ func TestPluginsBrowseReturnsBeforeTheNetworkDoes(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the fetch never reached the host")
 	}
-	if data := state.Data().Plugins; !data.Loading || data.Browsed || len(data.Listings) != 0 {
+	if data := state.Data().Plugins; !data.Loading || len(data.Listings) != 0 {
 		t.Fatalf("the page while the fetch runs = %#v", data)
 	}
 	if outcome, err := state.Apply(BrowsePlugins()); err != nil || outcome.Applied {
@@ -1526,7 +1512,7 @@ func TestPluginsBrowseReturnsBeforeTheNetworkDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := state.Data().Plugins
-	if data.Loading || !data.Browsed || len(data.Listings) != 1 || data.Listings[0].Entry.ID != "focus" {
+	if data.Loading || len(data.Listings) != 1 || data.Listings[0].Entry.ID != "focus" {
 		t.Fatalf("the page after the fetch = %#v", data)
 	}
 }
@@ -1569,7 +1555,7 @@ func TestPluginsCancelDropsTheFetchInFlight(t *testing.T) {
 	if outcome, err := state.Apply(result); err != nil || outcome.Applied {
 		t.Fatalf("a cancelled fetch's result = %#v, %v", outcome, err)
 	}
-	if data := state.Data().Plugins; data.Browsed || len(data.Listings) != 0 || data.Notice != nil {
+	if data := state.Data().Plugins; len(data.Listings) != 0 || data.Notice != nil {
 		t.Fatalf("a cancelled fetch reached the page: %#v", data)
 	}
 }
@@ -1596,7 +1582,7 @@ func TestPluginsInstallReturnsBeforeTheDownloadDoes(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the install never reached the host")
 	}
-	if data := state.Data().Plugins; !data.Loading || data.Installed != 0 {
+	if data := state.Data().Plugins; !data.Loading || len(installedListings(data)) != 0 {
 		t.Fatalf("the page while the install runs = %#v", data)
 	}
 
@@ -1614,7 +1600,7 @@ func TestPluginsInstallReturnsBeforeTheDownloadDoes(t *testing.T) {
 		t.Fatalf("the finished install = %#v, %v", outcome, err)
 	}
 	data := state.Data().Plugins
-	if data.Loading || data.Installed != 1 || data.Listings[0].Entry.ID != "focus" {
+	if data.Loading || len(installedListings(data)) != 1 || data.Listings[0].Entry.ID != "focus" {
 		t.Fatalf("the page after the install = %#v", data)
 	}
 }

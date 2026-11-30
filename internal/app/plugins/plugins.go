@@ -76,7 +76,6 @@ type Entry struct {
 	Author      string    `json:"author,omitempty"`
 	License     string    `json:"license,omitempty"`
 	Repo        string    `json:"repo,omitempty"`
-	Categories  []string  `json:"categories,omitempty"`
 	Versions    []Version `json:"versions"`
 	// Source names where the entry came from: SourceRegistry for the
 	// curated index, SourceGitHub for topic discovery (unreviewed).
@@ -114,7 +113,6 @@ type Version struct {
 	MinApp  string `json:"minApp,omitempty"`
 	URL     string `json:"url"`
 	SHA256  string `json:"sha256"`
-	Size    int64  `json:"size,omitempty"`
 	// Capabilities are what this release asks; the install flow shows
 	// them before the user approves, and the bundle must not exceed them.
 	Capabilities Capabilities `json:"capabilities,omitempty"`

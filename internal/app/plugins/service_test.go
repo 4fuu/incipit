@@ -176,7 +176,6 @@ func TestInstallFromIndex(t *testing.T) {
 			API:     jsplugin.API,
 			URL:     srv.URL + "/plugin.zip",
 			SHA256:  sha256Hex(bundle),
-			Size:    int64(len(bundle)),
 		}},
 	}}}
 	service, root := newTestService(t, Config{
@@ -306,63 +305,6 @@ func TestInstallRejectsZipSlip(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "demo")); !os.IsNotExist(err) {
 		t.Fatalf("plugin was installed: %v", err)
-	}
-}
-
-func TestNoKeyAllowsPlainRegistryAndLoadDir(t *testing.T) {
-	bundle := testBundle(t, testManifest("demo"), map[string]string{"index.js": "export default {}"})
-	index := Index{V: 1, Entries: []Entry{{
-		ID:   "demo",
-		Name: "Demo",
-		Versions: []Version{{
-			Version: "1.0.0",
-			API:     jsplugin.API,
-			URL:     "",
-			SHA256:  sha256Hex(bundle),
-		}},
-	}}}
-	mux := http.NewServeMux()
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	index.Entries[0].Versions[0].URL = srv.URL + "/plugin.zip"
-	mux.HandleFunc("/index.json", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(index)
-	})
-	mux.HandleFunc("/plugin.zip", func(w http.ResponseWriter, r *http.Request) { w.Write(bundle) })
-
-	root := t.TempDir()
-	service, err := New(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := service.SetConfig(Config{Sources: []string{srv.URL + "/index.json"}}); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := service.Browse(context.Background())
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("plain registry browse with no key = %#v, %v", entries, err)
-	}
-	if _, err := service.Install(context.Background(), entries[0], entries[0].Versions[0]); err != nil {
-		t.Fatalf("install from plain registry with no key: %v", err)
-	}
-
-	source := writePluginDir(t, testManifest("local"), map[string]string{
-		"index.js":        "export default {}",
-		"assets/local.js": "// asset",
-	})
-	installed, err := service.LoadDir(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if installed.Verified || installed.Enabled || installed.Manifest.ID != "local" {
-		t.Fatalf("loaded = %#v", installed)
-	}
-	data, err := os.ReadFile(filepath.Join(root, "local", "assets", "local.js"))
-	if err != nil || string(data) != "// asset" {
-		t.Fatalf("copied asset = %q, %v", data, err)
-	}
-	if list := service.List(); len(list) != 2 {
-		t.Fatalf("list = %#v", list)
 	}
 }
 

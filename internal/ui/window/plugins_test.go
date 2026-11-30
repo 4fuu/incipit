@@ -253,7 +253,7 @@ func TestPluginBrowseLeavesTheWindowLive(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the fetch never reached the host")
 	}
-	if data := app.Product.Data().Plugins; !data.Loading || data.Browsed {
+	if data := app.Product.Data().Plugins; !data.Loading || len(data.Browse) != 0 {
 		t.Fatalf("the page while the fetch runs = %#v", data)
 	}
 	// The window keeps taking changes while the fetch is out.
@@ -271,7 +271,7 @@ func TestPluginBrowseLeavesTheWindowLive(t *testing.T) {
 	}
 	app.Settings.Apply(result)
 	data := app.Product.Data().Plugins
-	if data.Loading || !data.Browsed || len(data.Browse) != 1 || data.Browse[0].Entry.ID != "focus" {
+	if data.Loading || len(data.Browse) != 1 || data.Browse[0].Entry.ID != "focus" {
 		t.Fatalf("the page after the fetch = %#v", data)
 	}
 }
