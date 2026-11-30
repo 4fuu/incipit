@@ -550,6 +550,9 @@ func (a *AppState) applySettings(change appsettings.Change) {
 	}
 	a.settingsChanged()
 	a.refreshSettingsData()
+	if outcome.PolicyChanged && isPluginChange(change.Kind) {
+		a.Shell.RefreshSettings()
+	}
 }
 
 // deliverSettings applies the change plugin work finished with, on the UI

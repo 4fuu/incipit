@@ -1,6 +1,7 @@
 package jsplugin
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -705,13 +706,17 @@ func (b *bridge) install(p *policy.P) {
 		b.factOrder = append(b.factOrder, k)
 	}
 
-	for _, d := range b.decls.Analyzers {
+	sourceHash := sha256.Sum256([]byte(b.plugin.Source))
+	for i, d := range b.decls.Analyzers {
 		g, _ := granularityOf(d.Scope)
 		kinds := make([]policy.FactID, 0, len(d.Produces))
 		for _, name := range d.Produces {
 			kinds = append(kinds, b.facts[name].Kind())
 		}
-		var opts []policy.AnalyzerOption
+		opts := []policy.AnalyzerOption{policy.Config(struct {
+			Source [32]byte
+			Index  int
+		}{sourceHash, i})}
 		if d.Where != nil {
 			opts = append(opts, policy.Where(whereOf(d.Where)))
 		}

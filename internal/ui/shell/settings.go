@@ -112,6 +112,13 @@ func (s *State) InSettings() bool {
 	return slices.ContainsFunc(s.field.conditions, func(text string) bool { return conditionKey(text) == "settings" })
 }
 
+// RefreshSettings recomputes the current settings results without changing the query.
+func (s *State) RefreshSettings() {
+	if inSettings(s.field.found.query) {
+		s.field.found.cards = nil
+	}
+}
+
 // settingsScope returns the settings category ($in) text narrows to, and
 // what it asks of them: its words, and the shortcut its $key names.
 func (s *State) settingsScope(text string) (scope string, find SettingsFind) {

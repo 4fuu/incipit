@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // writeTagsPlugin writes the bridge's tags port as a loadable plugin
@@ -185,6 +187,25 @@ func TestPluginLoadFlowsIntoTheEditor(t *testing.T) {
 	if facts := pluginTagFacts(app); len(facts) != 1 {
 		t.Fatalf("plugin tag facts = %v, want one", facts)
 	}
+	dir := writeTagsPlugin(t)
+	path := filepath.Join(dir, "index.js")
+	source, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(string(source), `ch === "#"`, `ch === "@"`, 1)
+	if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app.Settings.Apply(appsettings.LoadPluginDir(dir))
+	if facts := pluginTagFacts(app); len(facts) != 0 {
+		t.Fatalf("reloaded plugin still recognizes the old tag syntax: %v", facts)
+	}
+	tester.Type(" @moon")
+	tester.Frame()
+	if facts := pluginTagFacts(app); len(facts) != 1 || !strings.Contains(facts[0], "moon") {
+		t.Fatalf("reloaded plugin did not recognize the new tag syntax: %v", facts)
+	}
 
 	if _, err := app.Product.Apply(appsettings.SetPluginEnabled("tags", false)); err != nil {
 		t.Fatal(err)
@@ -193,6 +214,41 @@ func TestPluginLoadFlowsIntoTheEditor(t *testing.T) {
 	app.applyPolicy()
 	if hasPluginCard(app) {
 		t.Fatal("the disabled plugin still has a settings card")
+	}
+}
+
+func TestFirstPluginEnableRefreshesOpenSettings(t *testing.T) {
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close() })
+	service, err := plugins.New(filepath.Join(t.TempDir(), "store"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Product.Plugins = service
+	app.refreshSettingsData()
+	app.Shell.FindSettings(appsettings.Plugins.Title())
+	tester := ui.NewTester(app.View, 1260, 850)
+	run(tester, time.Second)
+	if tester.HasText(locales.PluginsMarketBrowse()) {
+		t.Fatal("market visible before enabling plugins")
+	}
+	master, ok := tester.AccessByRole(ui.RoleSwitch, locales.PluginsRuntime())
+	if !ok {
+		t.Fatalf("plugin switch missing: %v", tester.Texts())
+	}
+	tester.ClickAt(master.Bounds.X+master.Bounds.W/2, master.Bounds.Y+master.Bounds.H/2)
+	run(tester, time.Second)
+	if err := tester.Click(locales.PluginsRiskConfirm()); err != nil {
+		t.Fatal(err)
+	}
+	run(tester, time.Second)
+	for _, label := range []string{locales.PluginsMarketBrowse(), locales.PluginsLoad()} {
+		if !tester.HasText(label) {
+			t.Fatalf("%q did not appear in the still-open settings: %v", label, tester.Texts())
+		}
 	}
 }
 

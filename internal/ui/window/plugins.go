@@ -9,7 +9,6 @@ import (
 	"github.com/caelyreth/incipit/internal/app/plugins"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/locales"
-	"github.com/egoist/mygo"
 )
 
 // openPluginService opens the computer's plugin store. The manifest takes
@@ -62,8 +61,6 @@ func (a *AppState) syncPlugins() {
 		}
 	}
 	a.Product.Program = prog
-	a.Settings.Languages = mygo.App.Languages()
-	a.syncPluginServices()
 }
 
 func isPluginChange(kind appsettings.ChangeKind) bool {
