@@ -185,16 +185,18 @@ func validateManifest(dir string, manifest Manifest) error {
 	if manifest.API != jsplugin.API {
 		return fmt.Errorf("%s: plugin API %d, host supports %d", manifestName, manifest.API, jsplugin.API)
 	}
-	entry, err := containedPath(dir, manifest.Entry)
-	if err != nil {
-		return fmt.Errorf("%s: entry: %w", manifestName, err)
-	}
-	info, err := os.Stat(entry)
-	if err != nil {
-		return fmt.Errorf("%s: entry %q: %w", manifestName, manifest.Entry, err)
-	}
-	if info.IsDir() {
-		return fmt.Errorf("%s: entry %q is a directory", manifestName, manifest.Entry)
+	if !manifest.LanguagePack {
+		entry, err := containedPath(dir, manifest.Entry)
+		if err != nil {
+			return fmt.Errorf("%s: entry: %w", manifestName, err)
+		}
+		info, err := os.Stat(entry)
+		if err != nil {
+			return fmt.Errorf("%s: entry %q: %w", manifestName, manifest.Entry, err)
+		}
+		if info.IsDir() {
+			return fmt.Errorf("%s: entry %q is a directory", manifestName, manifest.Entry)
+		}
 	}
 	if _, err := readLocales(dir, manifest); err != nil {
 		return err
