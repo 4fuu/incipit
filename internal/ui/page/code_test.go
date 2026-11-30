@@ -99,3 +99,29 @@ func TestACodeBlockSelectedWholeIsRinged(t *testing.T) {
 	}
 	t.Fatal("no selection paint")
 }
+
+// Moving the caret in code presents the block as it was: what a guide
+// tries out, as Tab indenting the line, does not take the block's place in
+// the view's memo, so a move lays nothing out anew.
+func TestACaretMoveInCodeKeepsItsPresentation(t *testing.T) {
+	el := newElement(t)
+	write(el, "```go", "x := 1")
+	typeText(el, "y := 2")
+	code := func() *unitLayout {
+		for _, u := range el.Editor.layout.units {
+			if u.pres.Group == profile.GroupCode {
+				return u
+			}
+		}
+		t.Fatal("no code unit")
+		return nil
+	}
+	for i := range 3 {
+		before := code()
+		el.Editor.Do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, time.Unix(int64(400+i), 0))
+		el.relayout()
+		if after := code(); after.pres != before.pres || after != before {
+			t.Fatalf("move %d presented or laid the code anew", i)
+		}
+	}
+}
