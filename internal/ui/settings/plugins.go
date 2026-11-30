@@ -287,7 +287,7 @@ func (s *State) pluginOptionsCard(c *ui.Context, semantic theme.Theme, detail *a
 					row.Footer = func() {
 						ui.Box(c).WidthPercent(100).
 							Padding(0, inset, theme.Space16.DIPs(s.Theme.UIFontSize), inset).Children(func() {
-							s.optionControl(c, semantic, option, label, animate, false)
+							s.pluginTextOption(c, semantic, option, label, animate)
 						})
 					}
 				} else {
@@ -297,6 +297,48 @@ func (s *State) pluginOptionsCard(c *ui.Context, semantic theme.Theme, detail *a
 			}
 		},
 	}.View(c, semantic)
+}
+
+// pluginTextOption draws a text option's field and Save on one row, the
+// Save at the field's height.
+func (s *State) pluginTextOption(c *ui.Context, semantic theme.Theme, option appsettings.Option, label string, animate bool) {
+	value, _ := option.Value.(string)
+	if s.textDrafts == nil {
+		s.textDrafts = map[string]string{}
+	}
+	draft, ok := s.textDrafts[option.Key]
+	if !ok {
+		draft = value
+	}
+	save := func() {
+		s.textDrafts[option.Key] = draft
+		s.apply(appsettings.SetOption(option.Key, draft))
+	}
+	scale := components.UIFontSize(c)
+	key := "option-control-" + option.Key
+	ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).Children(func() {
+		ui.Box(c).Grow(1).MinWidth(0).Children(func() {
+			components.TextField{
+				Key:       key,
+				Label:     label,
+				Value:     &draft,
+				ClearIcon: components.IconClose.SVG(),
+				Animate:   animate,
+				Secret:    option.Secret,
+				Submit:    save,
+				Changed:   func() { s.textDrafts[option.Key] = draft },
+			}.View(c, semantic)
+		})
+		components.Button{
+			Key:      key + "-save",
+			Label:    locales.Save(),
+			Style:    components.OutlinedButton,
+			Size:     components.MediumButton,
+			Disabled: !option.Applies,
+			Animate:  animate,
+			Action:   save,
+		}.View(c, semantic)
+	})
 }
 
 // pluginServicesCard lists the async services an installed plugin declares,
