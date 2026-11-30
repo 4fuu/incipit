@@ -255,14 +255,11 @@ func (a *AppState) sheetInfoFor(session *sheetSession) serviceSheetInfo {
 }
 
 func (a *AppState) sessionSnapshot(session *sheetSession) (*doc.Snapshot, error) {
-	if session.engine == nil {
-		engine, err := a.openEngine(session)
-		if err != nil {
-			return nil, err
-		}
-		session.engine = engine
+	engine, err := a.sessionEngine(session)
+	if err != nil {
+		return nil, err
 	}
-	return session.engine.Snapshot(), nil
+	return engine.Snapshot(), nil
 }
 
 // replaceSessionDoc swaps a session's whole document for next's blocks.
@@ -451,34 +448,10 @@ func freshBlocks(root *doc.Node) []*doc.Node {
 			continue
 		}
 		for _, child := range slot.Children() {
-			out = append(out, freshNode(child))
+			out = append(out, vocab.Fresh(child))
 		}
 	}
 	return out
-}
-
-func freshNode(n *doc.Node) *doc.Node {
-	slots := make([]doc.Slot, len(n.Slots()))
-	for i, slot := range n.Slots() {
-		if slot.IsInline() {
-			var items []doc.Item
-			slot.Content().Each(func(_ int, item doc.Item) bool {
-				if item.Node != nil {
-					item.Node = freshNode(item.Node)
-				}
-				items = append(items, item)
-				return true
-			})
-			slots[i] = doc.InlineSlot(items...)
-			continue
-		}
-		var children []*doc.Node
-		for _, child := range slot.Children() {
-			children = append(children, freshNode(child))
-		}
-		slots[i] = doc.BlockSlot(children...)
-	}
-	return doc.NewNode(n.Kind(), n.Attrs(), slots...)
 }
 
 // jsonReady turns a Go value into what moejs carries: JSON's own shapes.

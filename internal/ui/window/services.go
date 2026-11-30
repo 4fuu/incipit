@@ -1141,15 +1141,11 @@ func (h *serviceHost) resultLive(p *servicePlugin) bool {
 }
 
 func (a *AppState) applyServiceEdits(host *serviceHost, id string, session *sheetSession, wire []jsplugin.Op) {
-	if session.engine == nil {
-		engine, err := a.openEngine(session)
-		if err != nil {
-			log.Printf("plugin %s: opening page %d: %v", id, session.key, err)
-			return
-		}
-		session.engine = engine
+	engine, err := a.sessionEngine(session)
+	if err != nil {
+		log.Printf("plugin %s: opening page %d: %v", id, session.key, err)
+		return
 	}
-	engine := session.engine
 	ops, err := host.decode(id, engine.Snapshot(), wire)
 	if err != nil {
 		log.Printf("plugin %s: edits: %v", id, err)
