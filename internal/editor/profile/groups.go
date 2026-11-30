@@ -46,6 +46,9 @@ var (
 	GroupCodeInserted    = vocab.NewGroup("code.inserted", 0)
 	GroupCodeDeleted     = vocab.NewGroup("code.deleted", 0)
 	GroupCodeError       = vocab.NewGroup("code.error", 0)
+	// GroupCodeHint is an inferred language shown beside an unlabeled code
+	// block's opening fence.
+	GroupCodeHint = vocab.NewGroup("code.hint", vocab.GroupGhost)
 )
 
 // MarkGroup is the group of a mark kind.

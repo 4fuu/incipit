@@ -54,8 +54,8 @@ github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/ebitengine/purego v0.11.1 h1:2zpWRSQNVKN4eKsKO9eM1ILDgWfYMY9GwqRmK6XeQ/0=
 github.com/ebitengine/purego v0.11.1/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
-github.com/ekesti/limn v0.1.1 h1:QXyAPpoBOuGhMkq3gMrJCXYqFD0Y1TFE0g0JSBskwOM=
-github.com/ekesti/limn v0.1.1/go.mod h1:c0wd7hCO74/XSr+D9FlufkEFa+9dZxYfV02iVuWbYt4=
+github.com/ekesti/limn v0.2.2-0.20261130165441-98998a280dee h1:lob9UDM1gZR3Ttn5E06ORIti1hdxL16Bj0McLj1fN04=
+github.com/ekesti/limn v0.2.2-0.20261130165441-98998a280dee/go.mod h1:c0wd7hCO74/XSr+D9FlufkEFa+9dZxYfV02iVuWbYt4=
 github.com/go-text/typesetting v0.3.5 h1:XZPUooClHY0Vf/rFyUyuPRNEkawARaFzLMQcXLSEyPk=
 github.com/go-text/typesetting v0.3.5/go.mod h1:XZO1hD+nQVyvVa5IicQk7FsCa4PFQaJ2soWAP1f//68=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2It5K75XkavhTiCKExUfVaVDS1feBnLCru5qeoY=

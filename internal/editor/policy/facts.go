@@ -102,10 +102,18 @@ type Glyph struct {
 	// Block marks a block's marker: the stop before it stands before the
 	// block's structure, so a range starting there covers the block whole.
 	Block bool
+	// Virtual draws a hint beside an existing marker without holding stops
+	// or taking text room, as an inferred language beside a code fence.
+	Virtual bool
 }
 
 // Stops is how many stops the glyph holds.
-func (g Glyph) Stops() int { return vocab.GraphemeCount(string(g.Spelling)) }
+func (g Glyph) Stops() int {
+	if g.Virtual {
+		return 0
+	}
+	return vocab.GraphemeCount(string(g.Spelling))
+}
 
 // GlyphRef names a glyph emitted in the unit being analyzed, for a span
 // between two glyphs.

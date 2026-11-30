@@ -54,6 +54,8 @@ func Theme(t theme.Theme) present.Theme {
 		profile.GroupCodeInserted:    {Set: present.SetColor, Color: pack(t.Code.Inserted)},
 		profile.GroupCodeDeleted:     {Set: present.SetColor, Color: pack(t.Code.Deleted)},
 		profile.GroupCodeError:       {Set: present.SetColor, Color: pack(t.Code.Error)},
+		profile.GroupCodeHint: {Set: present.SetColor | present.SetItalic | present.SetOpacity,
+			Color: pack(t.Prose.Notation), Italic: true, Opacity: 0.55},
 		// A caption is set smaller than the text, so it reads as the
 		// picture's and not as a paragraph's.
 		profile.GroupCaption: {Set: present.SetColor | present.SetSize, Color: pack(t.Text.Muted), Size: 0.8},

@@ -421,6 +421,13 @@ func (el *Element) paintGhosts(p *ui.Painter, s *surfaceLayout, sx, sy float32) 
 			paintGhostLine(p, s, l.u, l.shaped, sx, sy, ink, el.textMoving)
 		}
 	}
+	for _, h := range s.hints {
+		ink := styleColor(el.Editor.theme.Resolve(h.groups))
+		if ink == (ui.Color{}) {
+			ink = el.Theme.Prose.Notation
+		}
+		paintGhostLine(p, s, h.u, h.shaped, sx, sy, ink, el.textMoving)
+	}
 }
 
 // paintGhostLine draws a line of a ghost where the surface's text, at u,

@@ -7,7 +7,7 @@ require (
 	github.com/caelyreth/untie v0.5.1
 	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/egoist/mygo v0.10.0
-	github.com/ekesti/limn v0.1.1
+	github.com/ekesti/limn v0.2.2-0.20261130165441-98998a280dee
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/image v0.47.0
 	golang.org/x/net v0.62.0

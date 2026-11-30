@@ -157,6 +157,14 @@ func (d deco) same(o deco) bool {
 // invisible paints nothing; a zero color would take the layout's default.
 var invisible = ui.Color{R: 1}
 
+// surfaceHint is a virtual hint drawn beside a surface's marker without
+// holding stops or taking text room.
+type surfaceHint struct {
+	u      int
+	shaped *ui.TextLayout
+	groups []vocab.Group
+}
+
 // stopAt is a stop, the i-th of its presentation's, and the UTF-16
 // index it stands at in its surface. It names the stop rather than copying
 // its caret: a page holds one per grapheme.
@@ -187,6 +195,7 @@ type surfaceLayout struct {
 	decos       []decoSpec
 	text        string
 	segs        []seg
+	hints       []surfaceHint
 	stops       []stopAt
 	// x and y place the surface in its unit; w and h are its extent,
 	// fontSize its resolved base font size in DIPs, and reach how far right

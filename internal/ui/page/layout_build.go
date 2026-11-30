@@ -637,6 +637,12 @@ func (lc *layoutCache) laySurface(index int, s present.Surface, p *present.Prese
 			if cut < len(spelling) {
 				addGhost(it, spelling[cut:], compStop, it.StopTo-compStop, style)
 			}
+		case present.HintItem:
+			if n := len(sl.segs); n > 0 && sl.segs[n-1].kind == segGhost && strings.HasSuffix(sl.segs[n-1].text, "\n") {
+				face := span(string(it.Spelling), style, m)
+				shaped := ui.ShapeRichTextWith([]ui.Span{face}, ui.Font{Family: face.Font, Size: face.Size, Weight: face.Weight, Italic: face.Italic}, ui.TextShape{})
+				sl.hints = append(sl.hints, surfaceHint{u: sl.segs[n-1].u1 - 1, shaped: shaped, groups: it.Groups})
+			}
 		case present.BoxItem:
 			if !compGhost && compAt == it.From {
 				addComp(it.Groups)

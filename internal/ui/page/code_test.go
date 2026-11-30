@@ -11,6 +11,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -247,4 +248,71 @@ func TestADoubleClickInAFenceSelectsItsRun(t *testing.T) {
 	if info := profile.CodeInfo(n); info != "" || n.Kind() != profile.Code {
 		t.Fatalf("deleting the selected info string left %q in a %v", info, n.Kind())
 	}
+}
+
+// TestAnUnlabeledCodeBlockShowsAVirtualLanguageHint verifies that an unlabeled
+// code block lays out a virtual detected-language hint beside its opening fence
+// without adding stops, and drops the hint once an explicit language is typed.
+func TestAnUnlabeledCodeBlockShowsAVirtualLanguageHint(t *testing.T) {
+	render := func(name string, app theme.Appearance) {
+		el := newElement(t)
+		settings := theme.DefaultSettings()
+		settings.Appearance = app
+		el.Theme = settings.Semantic()
+		write(el, "```")
+		el.Editor.Do(vocab.Paste{Text: "package main\nfunc main() {\n    return\n}"}, time.Unix(300, 0))
+		// Add a second explicitly labeled code block for visual comparison.
+		el.Editor.Do(vocab.Break{}, time.Unix(301, 0))
+		el.Editor.Do(vocab.Break{}, time.Unix(302, 0))
+		el.Editor.Do(vocab.Break{}, time.Unix(303, 0))
+		write(el, "```go")
+		el.Editor.Do(vocab.Paste{Text: "package main\nfunc main() {\n    return\n}"}, time.Unix(304, 0))
+		el.relayout()
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Background(el.Theme.Surface.Page).Children(func() { el.View(c) })
+		}, 900, 460)
+		el.Focus()
+		tt.Frame()
+		tt.Advance(time.Second)
+		shoot(t, tt, name)
+
+		var unlabeled, labeled *unitLayout
+		for _, u := range el.Editor.layout.units {
+			if u.pres.Group != profile.GroupCode {
+				continue
+			}
+			if unlabeled == nil {
+				unlabeled = u
+			} else {
+				labeled = u
+			}
+		}
+		if unlabeled == nil || labeled == nil {
+			t.Fatalf("expected two code units, got unlabeled=%v labeled=%v", unlabeled != nil, labeled != nil)
+		}
+		s := unlabeled.surfaces[0]
+		if len(s.hints) != 1 {
+			t.Fatalf("unlabeled code surface has %d hints, want 1", len(s.hints))
+		}
+		if s.hints[0].u != 3 {
+			t.Fatalf("virtual hint anchored at u=%d, want 3 (after ```)", s.hints[0].u)
+		}
+		if len(labeled.surfaces[0].hints) != 0 {
+			t.Fatalf("explicitly labeled code surface has %d hints, want 0", len(labeled.surfaces[0].hints))
+		}
+		// Typing an explicit language into the opening fence replaces the virtual hint.
+		el.Editor.Do(vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Backward}, time.Unix(305, 0))
+		for range 3 {
+			el.Editor.Do(vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Forward}, time.Unix(306, 0))
+		}
+		typeText(el, "ts")
+		el.relayout()
+		for _, u := range el.Editor.layout.units {
+			if u.pres.Unit == unlabeled.pres.Unit && len(u.surfaces[0].hints) != 0 {
+				t.Fatalf("after writing explicit info, virtual hints = %d, want 0", len(u.surfaces[0].hints))
+			}
+		}
+	}
+	render("code-virtual-hint-dark", theme.Starfield)
+	render("code-virtual-hint-light", theme.Daybreak)
 }
