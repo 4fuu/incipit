@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/profile"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // writeTagsPlugin writes the bridge's tags port as a loadable plugin
@@ -46,6 +48,58 @@ func writeTagsPlugin(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// writeLanguagePack writes a language pack for tag as a loadable folder,
+// with the app's own keys among its words.
+func writeLanguagePack(t *testing.T, id, tag string) string {
+	t.Helper()
+	dir := t.TempDir()
+	manifestJSON, err := json.Marshal(plugins.Manifest{
+		ID: id, Name: "Deutsch", Version: "1.0.0", API: jsplugin.API, Locales: []string{tag}, LanguagePack: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plugin.json"), manifestJSON, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	words := `{"pluginsEnable":"Plugins aktivieren"}`
+	if err := os.WriteFile(filepath.Join(dir, "locales", tag+".json"), []byte(words), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Enabling a language pack adds its language to the settings picker in
+// the same pass, so it can be chosen without a restart.
+func TestLanguagePackJoinsTheLanguagePicker(t *testing.T) {
+	app, err := NewAppState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close() })
+	service, err := plugins.New(filepath.Join(t.TempDir(), "store"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Product.Plugins = service
+
+	if _, err := app.Product.Apply(appsettings.LoadPluginDir(writeLanguagePack(t, "deutsch", "de"))); err != nil {
+		t.Fatal(err)
+	}
+	app.Settings.Apply(appsettings.SetPluginsEnabled(true))
+	app.Settings.Apply(appsettings.SetPluginEnabled("deutsch", true))
+
+	if !slices.Contains(app.Settings.Languages, "de") {
+		t.Fatalf("picker languages = %v, want de", app.Settings.Languages)
+	}
+	if got := locales.In("de").PluginsEnable(); got != "Plugins aktivieren" {
+		t.Fatalf("de pluginsEnable = %q", got)
+	}
 }
 
 func hasPluginCard(app *AppState) bool {

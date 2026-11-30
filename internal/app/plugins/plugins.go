@@ -27,20 +27,28 @@ type Capabilities struct {
 // required, and the bundle holds a locales/<tag>.json of its keys' words
 // for each. The host resolves label keys through them in the app's
 // language, falling back to the plugin's default.
+//
+// A language pack translates the app itself. LanguagePack is set, Locales
+// lists new languages the app does not ship, and each locales/<tag>.json
+// holds the app's message keys and their words. Its languages join the
+// app's when it is enabled, and stay for the run after it is turned off.
 type Manifest struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Version     string   `json:"version"`
-	API         int      `json:"api"`
-	Locales     []string `json:"locales"`
-	MinApp      string   `json:"minApp,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Author      string   `json:"author,omitempty"`
-	License     string   `json:"license,omitempty"`
-	Homepage    string   `json:"homepage,omitempty"`
-	AuthorURL   string   `json:"authorUrl,omitempty"`
-	FundingURL  string   `json:"fundingUrl,omitempty"`
-	Entry       string   `json:"entry"`
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Version string   `json:"version"`
+	API     int      `json:"api"`
+	Locales []string `json:"locales"`
+	// LanguagePack marks a plugin that adds languages to the app rather
+	// than editor code. It needs no entry.
+	LanguagePack bool         `json:"languagePack,omitempty"`
+	MinApp       string       `json:"minApp,omitempty"`
+	Description  string       `json:"description,omitempty"`
+	Author       string       `json:"author,omitempty"`
+	License      string       `json:"license,omitempty"`
+	Homepage     string       `json:"homepage,omitempty"`
+	AuthorURL    string       `json:"authorUrl,omitempty"`
+	FundingURL   string       `json:"fundingUrl,omitempty"`
+	Entry        string       `json:"entry"`
 	Capabilities Capabilities `json:"capabilities,omitempty"`
 }
 

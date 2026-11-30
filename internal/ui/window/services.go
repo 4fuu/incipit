@@ -834,7 +834,7 @@ func (a *AppState) serviceSpecs(service plugins.Service) []serviceSpec {
 	installed := service.List()
 	specs := make([]serviceSpec, 0, len(installed))
 	for _, inst := range installed {
-		if !inst.Enabled {
+		if !inst.Enabled || inst.Manifest.LanguagePack {
 			continue
 		}
 		source, err := pluginEntrySource(inst)

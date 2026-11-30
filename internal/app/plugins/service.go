@@ -256,6 +256,12 @@ func (s *ServiceImpl) Policies() ([]*policy.Policy, []error) {
 	var errs []error
 	for _, installed := range list {
 		id := installed.Manifest.ID
+		if installed.Manifest.LanguagePack {
+			if err := registerLanguagePack(installed); err != nil {
+				errs = append(errs, fmt.Errorf("plugin %s: %w", id, err))
+			}
+			continue
+		}
 		words, err := readLocales(installed.Dir, installed.Manifest)
 		if err != nil {
 			phrases.UnregisterPlugin(pluginPrefix(id))
