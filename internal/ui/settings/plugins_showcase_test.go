@@ -10,7 +10,6 @@ import (
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
 	"github.com/caelyreth/incipit/internal/app/manifest"
 	"github.com/caelyreth/incipit/internal/app/plugins"
-	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/locales"
 	"github.com/egoist/mygo/i18n"
@@ -55,8 +54,8 @@ func aiPolicy() *policy.Policy {
 }
 
 // TestShowcaseChinesePlugins renders the real Plugins UI in Chinese with a
-// realistic scenario, for review: the one marketplace card, a plugin's full
-// page, and its access and options subpages. It only captures when
+// realistic scenario, for review: the management cards, the market under
+// its ribbon, and a plugin's scope under its own. It only captures when
 // INCIPIT_PLUGIN_SHOTS is set.
 func TestShowcaseChinesePlugins(t *testing.T) {
 	if os.Getenv("INCIPIT_PLUGIN_SHOTS") == "" {
@@ -145,15 +144,14 @@ export async function predict(req) { return { text: "" }; }`)
 			},
 		},
 	}
-	product, state := pluginsPage(t, host)
-	tester := ui.NewTester(state.cardsWidth(920, appsettings.Plugins), 960, 3200)
-	tester.Frame()
-	if !tester.HasText(locales.PluginsMarket()) || !tester.HasText("云同步") {
-		t.Fatalf("management is missing the market entry or the installed plugin: %v", tester.Texts())
+	view := newPluginsView(t, host, 920, 4800)
+	tester := view.tester
+	if !tester.HasText(locales.PluginsMore()) || !tester.HasText("云同步") {
+		t.Fatalf("management is missing the more card or the installed plugin: %v", tester.Texts())
 	}
 	shootPlugins(t, tester, "zh-plugins-management")
 
-	openPageMarket(t, tester)
+	view.openMarket(t)
 	shootPlugins(t, tester, "zh-plugins-market-empty")
 	if err := tester.Click(locales.PluginsRefresh()); err != nil {
 		t.Fatal(err)
@@ -167,84 +165,53 @@ export async function predict(req) { return { text: "" }; }`)
 	}
 	shootPlugins(t, tester, "zh-plugins-market")
 
-	state.Query = "同步"
+	view.state.Query = "同步"
 	tester.Frame()
 	if !slices.Contains(tester.Texts(), "云同步") || slices.Contains(tester.Texts(), "字数统计") {
 		t.Fatalf("market search did not narrow: %v", tester.Texts())
 	}
 	shootPlugins(t, tester, "zh-plugins-market-search")
-	state.Query = ""
+	view.state.Query = ""
 	tester.Frame()
 
-	openPagePlugin(t, tester, "大纲导航")
+	view.openPlugin(t, "大纲导航")
 	shootPlugins(t, tester, "zh-plugin-market-detail")
-	if !slices.Contains(tester.Texts(), locales.PluginsMarket()) {
-		t.Fatalf("the market detail has no way back to the market: %v", tester.Texts())
+	if slices.Contains(tester.Texts(), locales.PluginsAbout()) == false {
+		t.Fatalf("the market plugin scope has no about card: %v", tester.Texts())
 	}
-	clickPluginButton(t, tester, locales.PluginsMarket())
-	closePageMarket(t, tester)
 
-	openPagePlugin(t, tester, "云同步")
+	view.management(t)
+	view.openPlugin(t, "云同步")
 	texts := tester.Texts()
-	for _, want := range []string{locales.PluginsServices(), locales.PluginsRunNow()} {
+	for _, want := range []string{locales.PluginsServices(), locales.PluginsRunNow(), locales.PluginsOptions(),
+		locales.PluginsAccess(), "MCP token"} {
 		if !slices.Contains(texts, want) {
-			t.Fatalf("plugin detail is missing %q: %v", want, texts)
+			t.Fatalf("plugin scope is missing %q: %v", want, texts)
 		}
 	}
 	shootPlugins(t, tester, "zh-plugin-detail-sync")
 
-	if access, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsAccess()); ok {
-		tester.ClickAt(access.Bounds.X+access.Bounds.W/2, access.Bounds.Y+access.Bounds.H/2)
-		tester.Advance(time.Second)
-		tester.Frame()
-		shootPlugins(t, tester, "zh-plugin-access")
-		tester.Key(0, ui.KeyEscape)
-		tester.Advance(time.Second)
-		tester.Frame()
-	}
-	if options, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsOptions()); ok {
-		tester.ClickAt(options.Bounds.X+options.Bounds.W/2, options.Bounds.Y+options.Bounds.H/2)
-		tester.Advance(time.Second)
-		tester.Frame()
-		shootPlugins(t, tester, "zh-plugin-options")
-		if !slices.Contains(tester.Texts(), "MCP token") {
-			t.Fatalf("options page is missing the text option: %v", tester.Texts())
-		}
-		tester.Key(0, ui.KeyEscape)
-		tester.Advance(time.Second)
-		tester.Frame()
-	}
-
-	if err := tester.Click(locales.PluginsBackToList()); err != nil {
-		t.Fatal(err)
-	}
-	tester.Advance(time.Second)
-	tester.Frame()
-	if err := tester.Click(locales.PluginsOpenNamed("AI 续写")); err != nil {
-		t.Fatal(err)
-	}
-	tester.Advance(time.Second)
-	tester.Frame()
+	view.management(t)
+	view.openPlugin(t, "AI 续写")
 	shootPlugins(t, tester, "zh-plugin-detail-ai")
 
-	state.Apply(appsettings.ClosePlugin())
+	view.management(t)
 	host.config.Enabled = false
-	state.Data = product.Data()
-	riskTester := ui.NewTester(state.cardsWidth(920, appsettings.Plugins), 960, 3200)
-	riskTester.Frame()
-	if riskTester.HasText(locales.PluginsMarket()) || riskTester.HasText("云同步") {
-		t.Fatalf("the disabled category shows more than the master: %v", riskTester.Texts())
+	view.state.Data = view.product.Data()
+	tester.Frame()
+	if tester.HasText(locales.PluginsMore()) || tester.HasText("云同步") {
+		t.Fatalf("the disabled category shows more than the master: %v", tester.Texts())
 	}
-	master, ok := riskTester.AccessByRole(ui.RoleSwitch, locales.PluginsEnable())
+	master, ok := tester.AccessByRole(ui.RoleSwitch, locales.PluginsEnable())
 	if !ok {
-		t.Fatalf("no master switch: %#v", riskTester.AccessAll())
+		t.Fatalf("no master switch: %#v", tester.AccessAll())
 	}
-	riskTester.ClickAt(master.Bounds.X+master.Bounds.W/2, master.Bounds.Y+master.Bounds.H/2)
-	riskTester.Frame()
-	shootPlugins(t, riskTester, "zh-plugin-risk")
-	if err := riskTester.Click(locales.PluginsRiskConfirm()); err != nil {
+	tester.ClickAt(master.Bounds.X+master.Bounds.W/2, master.Bounds.Y+master.Bounds.H/2)
+	tester.Frame()
+	shootPlugins(t, tester, "zh-plugin-risk")
+	if err := tester.Click(locales.PluginsRiskConfirm()); err != nil {
 		t.Fatal(err)
 	}
-	riskTester.Frame()
-	shootPlugins(t, riskTester, "zh-plugin-risk-confirmed")
+	tester.Frame()
+	shootPlugins(t, tester, "zh-plugin-risk-confirmed")
 }

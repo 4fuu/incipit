@@ -154,30 +154,16 @@ const (
 	ChangePluginLoad
 	// ChangePluginCancel dismisses a pending plugin approval.
 	ChangePluginCancel
-	// ChangePluginOpen shows one installed plugin's panel, and
-	// ChangePluginClose returns to the list or the market.
-	ChangePluginOpen
-	ChangePluginClose
-	// ChangePluginMarketOpen shows the plugins available to install, and
-	// ChangePluginMarketClose returns to the Plugins category.
-	ChangePluginMarketOpen
-	ChangePluginMarketClose
-	// ChangePluginAccessOpen shows the selected plugin's access subpage,
-	// and ChangePluginAccessClose returns to its panel.
-	ChangePluginAccessOpen
-	ChangePluginAccessClose
 	// ChangePluginFetched carries a browse-and-discover fetch's result
 	// back from the work that ran off the UI thread, and
 	// ChangePluginInstalled carries a finished install back the same way.
 	ChangePluginFetched
 	ChangePluginInstalled
-	// ChangePluginReadme carries a detail page's README back from the
-	// work that fetched it.
+	// ChangePluginInspect fetches a plugin's README for its scope, and
+	// ChangePluginReadme carries the result back from the work that
+	// fetched it.
+	ChangePluginInspect
 	ChangePluginReadme
-	// ChangePluginOptionsOpen shows the selected plugin's options
-	// subpage, and ChangePluginOptionsClose returns to its detail page.
-	ChangePluginOptionsOpen
-	ChangePluginOptionsClose
 	// ChangePluginRun runs one of an installed plugin's services now.
 	ChangePluginRun
 )

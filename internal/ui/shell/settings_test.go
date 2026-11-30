@@ -569,3 +569,63 @@ func TestARibbonPressedAsItGlidesIsTaken(t *testing.T) {
 		t.Fatalf("one press on the × should take the settings away: %v", state.field.conditions)
 	}
 }
+
+// The plugin market and each plugin are scopes: their cards stand under an
+// $in ribbon, their titles title it, and the top lists only categories.
+// There is no back arrow; the ribbon's × is the way back.
+func TestSettingsScopesStandAsRibbons(t *testing.T) {
+	state, settings, tester := settingsState(t)
+	const pluginScope = "Plugin:focus@https://plugins.example/index.json"
+	settings.extra = []SettingsSection{
+		{ID: "Plugins/plugins", Category: "Plugins", CategoryTitle: "Plugins",
+			Title: "Enable plugins", Description: "Use the plugins installed on this computer."},
+		{ID: "PluginMarket/market", Category: "PluginMarket", CategoryTitle: "Plugin market",
+			Title: "Plugin market", Description: "Browse plugins."},
+		{ID: pluginScope + "/detail", Category: pluginScope, CategoryTitle: "Focus Mode",
+			Title: "Focus Mode", Description: "Dims everything else."},
+	}
+	state.FindSettings("$in:PluginMarket")
+	settle(tester)
+	if got := shownBlocks(state); !slices.Equal(got, []string{"settings:PluginMarket/market"}) {
+		t.Fatalf("The market scope should stand under its ribbon, but the field shows %v.", got)
+	}
+	if !tester.HasText("Plugin market") {
+		t.Fatalf("The market's ribbon should title it: %v", tester.Texts())
+	}
+	if slices.ContainsFunc(shownBlocks(state), scopeCategory) {
+		t.Fatalf("A scope stands as a top category: %v", shownBlocks(state))
+	}
+	if err := tester.Click("Remove Plugin market"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tester)
+	if slices.ContainsFunc(shownBlocks(state), func(id string) bool {
+		return strings.HasPrefix(id, "settings:PluginMarket")
+	}) {
+		t.Fatalf("Removing the ribbon should leave the market, but the field shows %v.", shownBlocks(state))
+	}
+
+	state.FindSettings("$in:" + pluginScope)
+	settle(tester)
+	if got := shownBlocks(state); !slices.Equal(got, []string{"settings:" + pluginScope + "/detail"}) {
+		t.Fatalf("The plugin scope should stand under its ribbon, but the field shows %v.", got)
+	}
+	if !tester.HasText("Focus Mode") {
+		t.Fatalf("The plugin's ribbon should title it: %v", tester.Texts())
+	}
+	if _, ok := tester.Find("All plugins"); ok {
+		t.Fatal("The plugin scope offers a back arrow.")
+	}
+	state.FindSettings("")
+	settle(tester)
+	if slices.ContainsFunc(shownBlocks(state), scopeCategory) {
+		t.Fatalf("A scope stands as a top category: %v", shownBlocks(state))
+	}
+	if !slices.Contains(shownBlocks(state), "settings-cat:Plugins") {
+		t.Fatalf("The Plugins category should stand at the top: %v", shownBlocks(state))
+	}
+}
+
+func scopeCategory(id string) bool {
+	return id == "settings-cat:PluginMarket" || strings.HasPrefix(id, "settings-cat:Plugin:")
+}

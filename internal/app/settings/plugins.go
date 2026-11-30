@@ -89,16 +89,6 @@ func (l PluginListing) Matches(words string) bool {
 	return strings.Contains(strings.ToLower(l.Entry.Name+" "+l.Entry.Author+" "+l.Entry.Description), query)
 }
 
-// PluginSubpage is one level below a plugin's detail page: its access or
-// its options.
-type PluginSubpage uint8
-
-const (
-	PluginSubpageNone PluginSubpage = iota
-	PluginSubpageAccess
-	PluginSubpageOptions
-)
-
 // PluginApprovalKind says what a pending plugin approval would do: install
 // a registry release, load a developer folder, or turn the plugin host on
 // for the first time.
@@ -131,8 +121,8 @@ type PluginApproval struct {
 	Storage bool
 }
 
-// PluginDetail is one listing's full page: what it is, the release this
-// build can install, the README its repository carries, and, when it is
+// PluginDetail is one listing's detail: what it is, the release this build
+// can install, the README its repository carries, and, when it is
 // installed, what it was granted and its own policy's options and
 // showcase.
 type PluginDetail struct {
@@ -167,8 +157,8 @@ type PluginService struct {
 }
 
 // PluginsData is the Plugins page's declarative snapshot: the management
-// cards for installed plugins, the market's available plugins, and the
-// market or detail page open over them.
+// cards for installed plugins, the market's available plugins, and every
+// listing's detail as a scope of its own.
 type PluginsData struct {
 	// Available is false when the build has no plugin host.
 	Available bool
@@ -183,13 +173,8 @@ type PluginsData struct {
 	DiscoverNotice *PluginNotice
 	// Pending is the plugin the page asks the person to approve, or nil.
 	Pending *PluginApproval
-	// Market is true while the page shows the plugins available to
-	// install, above a plugin's full page.
-	Market bool
-	// Detail is the listing whose full page the page shows, or nil.
-	Detail *PluginDetail
-	// Subpage is the level open below the list or the detail.
-	Subpage PluginSubpage
+	// Details are every listing's detail, keyed by PluginListing.Key.
+	Details map[string]*PluginDetail
 	// Browsed is whether a fetch has run, so an empty list reads as "none
 	// found" rather than "not looked for".
 	Browsed bool
@@ -260,44 +245,11 @@ func CancelPlugin() Change {
 	return Change{Kind: ChangePluginCancel}
 }
 
-// OpenPlugin shows one listing's full page, named by PluginListing.Key.
-func OpenPlugin(key string) Change {
-	return Change{Kind: ChangePluginOpen, PluginID: key}
-}
-
-// ClosePlugin returns the Plugins page to its list.
-func ClosePlugin() Change {
-	return Change{Kind: ChangePluginClose}
-}
-
-// OpenPluginMarket shows the plugins available to install.
-func OpenPluginMarket() Change {
-	return Change{Kind: ChangePluginMarketOpen}
-}
-
-// ClosePluginMarket returns to the Plugins category's cards.
-func ClosePluginMarket() Change {
-	return Change{Kind: ChangePluginMarketClose}
-}
-
-// OpenPluginAccess shows the selected plugin's access subpage.
-func OpenPluginAccess() Change {
-	return Change{Kind: ChangePluginAccessOpen}
-}
-
-// ClosePluginAccess returns from the access subpage to the plugin's page.
-func ClosePluginAccess() Change {
-	return Change{Kind: ChangePluginAccessClose}
-}
-
-// OpenPluginOptions shows the selected plugin's options subpage.
-func OpenPluginOptions() Change {
-	return Change{Kind: ChangePluginOptionsOpen}
-}
-
-// ClosePluginOptions returns from the options subpage to the plugin's page.
-func ClosePluginOptions() Change {
-	return Change{Kind: ChangePluginOptionsClose}
+// InspectPlugin fetches one listing's README for its scope, named by
+// PluginListing.Key. A plugin scope shows what is already known at once;
+// the README follows.
+func InspectPlugin(key string) Change {
+	return Change{Kind: ChangePluginInspect, PluginID: key}
 }
 
 // BrowsePlugins fetches every configured source.
@@ -320,7 +272,7 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		config := s.Plugins.Config()
 		if config.Enabled == change.Value {
 			if !change.Value {
-				s.closePluginPage()
+				s.clearPluginReadme()
 			}
 			s.pluginNotice = nil
 			return Outcome{Applied: true}, nil
@@ -344,7 +296,7 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			return Outcome{Applied: true}, nil
 		}
 		if !change.Value {
-			s.closePluginPage()
+			s.clearPluginReadme()
 		}
 		if change.Value {
 			s.pluginRiskAccepted = true
@@ -373,9 +325,7 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			s.noticePlugin(PluginNoticeRemove, locales.PluginsRemoveFailed(), err)
 			return Outcome{Applied: true}, nil
 		}
-		if hadInstalled && s.pluginSelected == pluginListingKey(removed.Origin, removed.Manifest.ID) {
-			s.pluginSelected = ""
-			s.pluginSubpage = PluginSubpageNone
+		if hadInstalled && s.pluginReadmeKey == pluginListingKey(removed.Origin, removed.Manifest.ID) {
 			s.clearPluginReadme()
 		}
 		s.pluginNotice = nil
@@ -499,7 +449,7 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		}
 		s.pluginApproval = nil
 		return Outcome{Applied: true}, nil
-	case ChangePluginOpen:
+	case ChangePluginInspect:
 		if change.PluginID == "" {
 			return Outcome{}, ErrInvalidChange
 		}
@@ -507,60 +457,10 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		if !ok {
 			return Outcome{}, nil
 		}
-		if s.pluginSelected == change.PluginID {
+		if s.pluginReadmeKey == change.PluginID {
 			return Outcome{Applied: true}, nil
 		}
-		s.pluginSelected = change.PluginID
-		s.pluginSubpage = PluginSubpageNone
 		s.loadPluginReadme(listing)
-		return Outcome{Applied: true}, nil
-	case ChangePluginClose:
-		if s.pluginSelected == "" {
-			return Outcome{}, nil
-		}
-		s.pluginSelected = ""
-		s.pluginSubpage = PluginSubpageNone
-		s.clearPluginReadme()
-		return Outcome{Applied: true}, nil
-	case ChangePluginMarketOpen:
-		if s.pluginMarket && s.pluginSelected == "" && s.pluginSubpage == PluginSubpageNone {
-			return Outcome{Applied: true}, nil
-		}
-		s.closePluginPage()
-		s.pluginMarket = true
-		return Outcome{Applied: true}, nil
-	case ChangePluginMarketClose:
-		if !s.pluginMarket {
-			return Outcome{}, nil
-		}
-		s.closePluginPage()
-		return Outcome{Applied: true}, nil
-	case ChangePluginAccessOpen:
-		if s.pluginSelected == "" || s.pluginSubpage == PluginSubpageAccess {
-			return Outcome{Applied: true}, nil
-		}
-		s.pluginSubpage = PluginSubpageAccess
-		return Outcome{Applied: true}, nil
-	case ChangePluginAccessClose:
-		if s.pluginSubpage != PluginSubpageAccess {
-			return Outcome{}, nil
-		}
-		s.pluginSubpage = PluginSubpageNone
-		return Outcome{Applied: true}, nil
-	case ChangePluginOptionsOpen:
-		if s.pluginSelected == "" || s.pluginSubpage == PluginSubpageOptions {
-			return Outcome{Applied: true}, nil
-		}
-		if detail := s.selectedPluginDetail(); detail == nil || len(detail.Options) == 0 {
-			return Outcome{}, nil
-		}
-		s.pluginSubpage = PluginSubpageOptions
-		return Outcome{Applied: true}, nil
-	case ChangePluginOptionsClose:
-		if s.pluginSubpage != PluginSubpageOptions {
-			return Outcome{}, nil
-		}
-		s.pluginSubpage = PluginSubpageNone
 		return Outcome{Applied: true}, nil
 	case ChangePluginReadme:
 		readme := change.PluginReadme
@@ -813,9 +713,9 @@ func (s State) pluginsData() PluginsData {
 		approval.Network = append([]string(nil), approval.Network...)
 		pending = &approval
 	}
-	var detail *PluginDetail
-	if s.pluginSelected != "" {
-		detail = s.pluginDetailOf(listings, installed)
+	details := make(map[string]*PluginDetail, len(listings))
+	for _, listing := range listings {
+		details[listing.Key()] = s.pluginDetailOf(listing, installed)
 	}
 	browse := make([]PluginListing, 0, len(listings))
 	for _, listing := range listings {
@@ -832,9 +732,7 @@ func (s State) pluginsData() PluginsData {
 		Installed:      len(installed),
 		DiscoverNotice: s.pluginDiscoverNotice,
 		Pending:        pending,
-		Market:         s.pluginMarket,
-		Detail:         detail,
-		Subpage:        s.pluginSubpage,
+		Details:        details,
 		Browsed:        s.pluginBrowsed,
 		Loading:        s.pluginLoading,
 		Notice:         s.pluginNotice,
@@ -926,81 +824,68 @@ func (s State) pluginListing(key string) (PluginListing, bool) {
 	return PluginListing{}, false
 }
 
-// selectedPluginDetail is the open listing's detail, for a change that
-// needs to know what it offers.
-func (s State) selectedPluginDetail() *PluginDetail {
-	if s.Plugins == nil || s.pluginSelected == "" {
-		return nil
+// pluginDetailOf is one listing's detail: its entry and release, its
+// README when it was inspected, and, installed, its grant and its own
+// policy's options.
+func (s State) pluginDetailOf(listing PluginListing, installed []plugins.Installed) *PluginDetail {
+	detail := PluginDetail{
+		Entry:            listing.Entry,
+		Release:          listing.Version,
+		Installed:        listing.Installed,
+		InstalledVersion: listing.InstalledVersion,
+		Update:           listing.Update,
 	}
-	installed := append([]plugins.Installed(nil), s.Plugins.List()...)
-	return s.pluginDetailOf(s.pluginListings(installed), installed)
-}
-
-// pluginDetailOf is one listing's full page: its entry and release, its
-// README, and, installed, its grant and its own policy's options.
-func (s State) pluginDetailOf(listings []PluginListing, installed []plugins.Installed) *PluginDetail {
-	for _, listing := range listings {
-		if listing.Key() != s.pluginSelected {
-			continue
-		}
-		detail := PluginDetail{
-			Entry:            listing.Entry,
-			Release:          listing.Version,
-			Installed:        listing.Installed,
-			InstalledVersion: listing.InstalledVersion,
-			Update:           listing.Update,
-		}
-		if s.pluginReadmeKey == listing.Key() {
-			detail.README = s.pluginReadme
-			detail.ReadmeFailed = s.pluginReadmeFailed
-		}
-		if listing.Installed {
-			for _, item := range installed {
-				if pluginListingKey(item.Origin, item.Manifest.ID) != listing.Key() {
-					continue
-				}
-				manifest := item.Manifest
-				detail.Verified = item.Verified
-				detail.Enabled = item.Enabled
-				detail.Homepage = manifest.Homepage
-				detail.Granted = plugins.Capabilities{
-					Network: append([]string(nil), item.Granted.Network...),
-					Storage: item.Granted.Storage,
-				}
-				detail.RunsWhileHidden = s.pluginRunsWhileHidden(item)
-				for _, decl := range pluginServiceList(item) {
-					label := phrases.Text(decl.Label)
-					if label == decl.Label {
-						label = strings.TrimPrefix(decl.Label, "js."+item.Manifest.ID+".")
-					}
-					detail.Services = append(detail.Services, PluginService{
-						Handler:         decl.Handler,
-						Label:           label,
-						RunsWhileHidden: decl.WhileHidden,
-					})
-				}
-				if detail.Entry.License == "" {
-					detail.Entry.License = manifest.License
-				}
-				if detail.Entry.Description == "" {
-					detail.Entry.Description = manifest.Description
-				}
-				if detail.Entry.Author == "" {
-					detail.Entry.Author = manifest.Author
-				}
-				if detail.Entry.AuthorURL == "" {
-					detail.Entry.AuthorURL = manifest.AuthorURL
-				}
-				if detail.Entry.FundingURL == "" {
-					detail.Entry.FundingURL = manifest.FundingURL
-				}
-				s.pluginOptions(&detail, manifest.ID)
-				break
+	if s.pluginReadmeKey == listing.Key() {
+		detail.README = s.pluginReadme
+		detail.ReadmeFailed = s.pluginReadmeFailed
+	}
+	if listing.Installed {
+		for _, item := range installed {
+			if pluginListingKey(item.Origin, item.Manifest.ID) != listing.Key() {
+				continue
 			}
+			manifest := item.Manifest
+			detail.Verified = item.Verified
+			detail.Enabled = item.Enabled
+			detail.Homepage = manifest.Homepage
+			detail.Granted = plugins.Capabilities{
+				Network: append([]string(nil), item.Granted.Network...),
+				Storage: item.Granted.Storage,
+			}
+			for _, decl := range s.pluginServiceDecls(item) {
+				if decl.WhileHidden {
+					detail.RunsWhileHidden = true
+				}
+				label := phrases.Text(decl.Label)
+				if label == decl.Label {
+					label = strings.TrimPrefix(decl.Label, "js."+item.Manifest.ID+".")
+				}
+				detail.Services = append(detail.Services, PluginService{
+					Handler:         decl.Handler,
+					Label:           label,
+					RunsWhileHidden: decl.WhileHidden,
+				})
+			}
+			if detail.Entry.License == "" {
+				detail.Entry.License = manifest.License
+			}
+			if detail.Entry.Description == "" {
+				detail.Entry.Description = manifest.Description
+			}
+			if detail.Entry.Author == "" {
+				detail.Entry.Author = manifest.Author
+			}
+			if detail.Entry.AuthorURL == "" {
+				detail.Entry.AuthorURL = manifest.AuthorURL
+			}
+			if detail.Entry.FundingURL == "" {
+				detail.Entry.FundingURL = manifest.FundingURL
+			}
+			s.pluginOptions(&detail, manifest.ID)
+			break
 		}
-		return &detail
 	}
-	return nil
+	return &detail
 }
 
 // pluginOptions adds the options and showcase of the plugin's own policy
@@ -1025,8 +910,8 @@ func (s State) pluginOptions(detail *PluginDetail, id string) {
 	}
 }
 
-// readmeTimeout bounds a README fetch, which is network work a detail page
-// waits for in the background.
+// readmeTimeout bounds a README fetch, which is network work a plugin
+// scope waits for in the background.
 const readmeTimeout = 30 * time.Second
 
 // loadPluginReadme clears the last README and fetches this listing's, off
@@ -1061,8 +946,8 @@ func (s State) fetchPluginReadme(repo string) (string, error) {
 	return s.Plugins.FetchREADME(ctx, repo)
 }
 
-// clearPluginReadme drops the open plugin's README and makes any fetch
-// still in flight for it stale.
+// clearPluginReadme drops the inspected plugin's README and makes any
+// fetch still in flight for it stale.
 func (s *State) clearPluginReadme() {
 	s.pluginReadmeRun++
 	s.pluginReadmeKey = ""
@@ -1070,54 +955,34 @@ func (s *State) clearPluginReadme() {
 	s.pluginReadmeFailed = false
 }
 
-// closePluginPage returns to the Plugins category's management cards.
-func (s *State) closePluginPage() {
-	s.pluginMarket = false
-	s.pluginSelected = ""
-	s.pluginSubpage = PluginSubpageNone
-	s.clearPluginReadme()
-}
-
-// pluginDeclCache remembers which installed versions declare a service
-// that keeps running while the window is hidden.
+// pluginDeclCache remembers the services each installed version declares,
+// so a detail built for every listing does not read the same source twice.
 type pluginDeclCache struct {
-	mu     sync.Mutex
-	hidden map[string]bool
+	mu    sync.Mutex
+	decls map[string][]jsplugin.ServiceDecl
 }
 
 func newPluginDeclCache() *pluginDeclCache {
-	return &pluginDeclCache{hidden: map[string]bool{}}
+	return &pluginDeclCache{decls: map[string][]jsplugin.ServiceDecl{}}
 }
 
-func (s State) pluginRunsWhileHidden(item plugins.Installed) bool {
+func (s State) pluginServiceDecls(item plugins.Installed) []jsplugin.ServiceDecl {
 	key := item.Manifest.ID + "\x00" + item.Manifest.Version
 	if cache := s.pluginDecls; cache != nil {
 		cache.mu.Lock()
-		hidden, ok := cache.hidden[key]
+		decls, ok := cache.decls[key]
 		cache.mu.Unlock()
 		if ok {
-			return hidden
+			return decls
 		}
 	}
-	hidden := false
-	if source, err := pluginSource(item); err == nil {
-		if decls, err := serviceDecls(jsplugin.Plugin{
-			ID: item.Manifest.ID, Name: item.Manifest.Name, Source: source,
-		}); err == nil {
-			for _, decl := range decls {
-				if decl.WhileHidden {
-					hidden = true
-					break
-				}
-			}
-		}
-	}
+	decls := pluginServiceList(item)
 	if cache := s.pluginDecls; cache != nil {
 		cache.mu.Lock()
-		cache.hidden[key] = hidden
+		cache.decls[key] = decls
 		cache.mu.Unlock()
 	}
-	return hidden
+	return decls
 }
 
 // pluginServiceList reads the services an installed plugin declares.
@@ -1162,7 +1027,7 @@ func serviceDecls(plugin jsplugin.Plugin) (decls []jsplugin.ServiceDecl, err err
 
 // pluginListingKey names one publisher's plugin: a registry or repository
 // and the id it publishes there. The same id from another source is another
-// plugin, so listings and selections are keyed by both.
+// plugin, so listings and their details are keyed by both.
 func pluginListingKey(origin, id string) string {
 	return origin + "\x00" + id
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/plugins"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
+	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
@@ -13,142 +14,139 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// pluginDetailPage is one listing's full page: its identity and versions,
-// the actions it offers, its README, and the way to its access and
-// options.
-func (s *State) pluginDetailPage(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
+// A plugin's scope is its card in the field: its name and description over
+// the cards that say what it is, its README, what it was granted, its own
+// options, and the services it declares. Nothing here opens another page;
+// the field's ribbon is the way in and out.
+
+// pluginScopeBody draws one plugin's scope: its heading, then its cards.
+func (s *State) pluginScopeBody(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, detail *appsettings.PluginDetail) {
+	scale := s.Theme.UIFontSize
+	components.SectionHeader{Label: pluginDetailName(detail), Description: detail.Entry.Description}.
+		View(c, semantic)
+	ui.Column(c).WidthPercent(100).MinWidth(0).
+		Padding(theme.Space12.DIPs(scale), 0, 0, 0).
+		Gap(theme.Space16.DIPs(scale)).Children(func() {
+		s.pluginAboutCard(c, semantic, listing, detail)
+		s.pluginReadmeCard(c, semantic, detail)
+		if detail.Installed {
+			s.pluginAccessCard(c, semantic, detail)
+		}
+		if len(detail.Options) > 0 {
+			s.pluginOptionsCard(c, semantic, detail)
+		}
+		if len(detail.Services) > 0 {
+			s.pluginServicesCard(c, semantic, detail)
+		}
+	})
+}
+
+// pluginAboutCard says what the plugin is: its badges, the actions it
+// offers, where it lives, and its story.
+func (s *State) pluginAboutCard(c *ui.Context, semantic theme.Theme, listing appsettings.PluginListing, detail *appsettings.PluginDetail) {
+	scale := s.Theme.UIFontSize
+	animate := s.motion(c)
+	approval := pluginInstallApproval(s.Data.Plugins, listing)
+	notice := pluginNoticeOf(s.Data.Plugins.Notice,
+		appsettings.PluginNoticeInstall, appsettings.PluginNoticeRemove, appsettings.PluginNoticeEnable)
+	actions := pluginHasActions(detail)
+	links := pluginHasLinks(detail)
+	components.SectionHeader{Label: locales.PluginsAbout(), Description: pluginDetailMetaText(detail)}.
+		View(c, semantic)
+	components.SettingGroup{
+		Key: "plugin-about-" + detailKey(detail), Label: locales.PluginsAbout(),
+		Children: func() {
+			if s.pluginScopeBadges(c, semantic, detail) {
+				ui.Row(c).WidthPercent(100).PaddingStart(theme.Space16.DIPs(scale)).Children(func() {
+					components.HorizontalDivider(c, semantic, components.VariantDivider)
+				})
+			}
+			if actions {
+				components.SettingRow{
+					Label:  locales.PluginsActions(),
+					Last:   !links,
+					Footer: func() { s.pluginScopeActions(c, semantic, detail, animate) },
+				}.View(c, semantic)
+			}
+			if links {
+				components.SettingRow{
+					Label:  locales.PluginsLinks(),
+					Last:   approval == nil,
+					Footer: func() { s.pluginScopeLinks(c, semantic, detail, animate) },
+				}.View(c, semantic)
+			}
+			if approval != nil {
+				s.pluginApproval(c, semantic, approval, true, s.Data.Plugins.Loading)
+			}
+			s.pluginNotice(c, semantic, notice)
+			if detail.Showcase != nil {
+				s.policyShowcase(c, semantic, appsettings.Policy{
+					ID: "js." + detail.Entry.ID, Enabled: detail.Enabled, Showcase: detail.Showcase,
+				})
+			}
+		},
+	}.View(c, semantic)
+}
+
+// pluginScopeBadges are the marks a plugin carries: installed, a developer
+// build, an update, unreviewed or withdrawn. It reports whether any stood.
+func (s *State) pluginScopeBadges(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) bool {
 	scale := s.Theme.UIFontSize
 	inset := theme.Space16.DIPs(scale)
-	animate := s.motion(c)
-	switch s.Data.Plugins.Subpage {
-	case appsettings.PluginSubpageAccess:
-		s.pluginAccessPage(c, semantic, detail, animate)
-		return
-	case appsettings.PluginSubpageOptions:
-		s.pluginOptionsPage(c, semantic, detail, animate)
-		return
+	developer := detail.Installed && !detail.Verified
+	unreviewed := detail.Entry.Source == plugins.SourceGitHub
+	withdrawn := detail.Release.Yanked
+	if !detail.Installed && !developer && !detail.Update && !unreviewed && !withdrawn {
+		return false
 	}
-	s.pluginBack(c, semantic, "plugin-back", pluginBackLabel(s.Data.Plugins), animate, func() {
-		s.apply(appsettings.ClosePlugin())
-	})
-	ui.Column(c).WidthPercent(100).MinWidth(0).PaddingX(inset).
-		Gap(theme.Space12.DIPs(scale)).Children(func() {
-		ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Wrap().
-			Gap(theme.Space08.DIPs(scale)).Children(func() {
-			ui.Text(c, pluginDetailName(detail)).Font(theme.UIFontFamily).
-				FontSize(theme.HeadlineXLarge.Size(scale)).
-				FixedLineHeight(theme.HeadlineXLarge.Size(scale) * theme.HeadlineLineHeight).
-				TextColor(semantic.Text.Heading).FontWeight(600).MinWidth(0)
-			if detail.Installed {
-				s.pluginBadge(c, semantic, locales.PluginsInstalledBadge(),
-					semantic.Accent.Foreground, semantic.Accent.Tint)
-			}
-			if detail.Entry.Source == plugins.SourceGitHub {
-				s.pluginBadge(c, semantic, locales.PluginsUnreviewed(),
-					semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
-			}
-			if detail.Installed && !detail.Verified {
-				s.pluginBadge(c, semantic, locales.PluginsDeveloper(),
-					semantic.Text.Muted, semantic.Surface.Inset)
-			}
-			if detail.Release.Yanked {
-				s.pluginBadge(c, semantic, locales.PluginsWithdrawn(),
-					semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
-			}
-		})
-		s.pluginDetailMeta(c, semantic, detail)
-		s.pluginDetailActions(c, semantic, detail, animate)
-		s.pluginDetailLinks(c, semantic, detail, animate)
-		if detail.Entry.Description != "" {
-			components.Label(c, detail.Entry.Description, theme.TextDefault, semantic.Text.Default).
-				WidthPercent(100).MinWidth(0)
+	ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Wrap().
+		Padding(theme.Space12.DIPs(scale), inset, 0, inset).
+		Gap(theme.Space04.DIPs(scale)).Children(func() {
+		if detail.Installed {
+			s.pluginBadge(c, semantic, locales.PluginsInstalledBadge(),
+				semantic.Accent.Foreground, semantic.Accent.Tint)
 		}
-		if s.Data.Plugins.Loading {
-			ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Wrap().
-				Gap(theme.Space08.DIPs(scale)).Busy(true).Children(func() {
-				components.Label(c, locales.PluginsFetching(), theme.TextSmall, semantic.Text.Muted).Shrink(0)
-				components.Button{
-					Key:     "plugin-detail-cancel",
-					Label:   locales.Cancel(),
-					Style:   components.OutlinedButton,
-					Size:    components.MediumButton,
-					Animate: animate,
-					Action:  func() { s.apply(appsettings.CancelPlugin()) },
-				}.View(c, semantic)
-			})
+		if developer {
+			s.pluginBadge(c, semantic, locales.PluginsDeveloper(),
+				semantic.Text.Muted, semantic.Surface.Inset)
+		}
+		if detail.Update {
+			s.pluginBadge(c, semantic, locales.PluginsUpdate(),
+				semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
+		}
+		if unreviewed {
+			s.pluginBadge(c, semantic, locales.PluginsUnreviewed(),
+				semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
+		}
+		if withdrawn {
+			s.pluginBadge(c, semantic, locales.PluginsWithdrawn(),
+				semantic.Status.Warning.Foreground, semantic.Status.Warning.Background)
 		}
 	})
-	s.pluginNotice(c, semantic, pluginNoticeOf(s.Data.Plugins.Notice,
-		appsettings.PluginNoticeInstall, appsettings.PluginNoticeRemove, appsettings.PluginNoticeEnable))
-	if approval := pluginApprovalOf(s.Data.Plugins.Pending, appsettings.PluginApprovalInstall); approval != nil &&
-		approval.Entry.Origin == detail.Entry.Origin && approval.ID == detail.Entry.ID {
-		ui.Column(c).WidthPercent(100).Padding(theme.Space12.DIPs(scale), inset, 0, inset).Children(func() {
-			s.pluginApproval(c, semantic, approval, false, s.Data.Plugins.Loading)
-		})
-	}
-	s.pluginReadme(c, semantic, detail)
-	s.pluginDetailNav(c, semantic, detail, animate)
-	s.pluginServices(c, semantic, detail, animate)
-	if detail.Showcase != nil {
-		ui.Column(c).WidthPercent(100).MinWidth(0).Padding(theme.Space16.DIPs(scale), inset, 0, inset).Children(func() {
-			s.policyShowcase(c, semantic, appsettings.Policy{
-				ID: "js." + detail.Entry.ID, Enabled: detail.Enabled, Showcase: detail.Showcase,
-			})
-		})
-	}
-	if c.Shortcut(0, ui.KeyEscape) {
-		s.apply(appsettings.ClosePlugin())
-	}
+	return true
 }
 
-// pluginBackLabel names where a detail page returns: the market it was
-// opened from, or the category's management cards.
-func pluginBackLabel(data appsettings.PluginsData) string {
-	if data.Market {
-		return locales.PluginsMarket()
+func pluginHasActions(detail *appsettings.PluginDetail) bool {
+	if detail.Installed {
+		return true
 	}
-	return locales.PluginsBackToList()
+	return detail.Release.Version != "" && !detail.Release.Yanked
 }
 
-// pluginDetailMeta is a detail page's author, stars, update time and both
-// versions, the available release beside the installed one.
-func (s *State) pluginDetailMeta(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
-	var parts []string
-	if detail.Entry.Author != "" {
-		parts = append(parts, locales.PluginsBy(detail.Entry.Author))
-	}
-	if detail.Entry.Stars > 0 || detail.Release.Version != "" {
-		parts = append(parts, locales.PluginsStars(detail.Entry.Stars))
-	}
-	if detail.Entry.License != "" {
-		parts = append(parts, detail.Entry.License)
-	}
-	if detail.Release.Version != "" {
-		parts = append(parts, locales.PluginsVersion(detail.Release.Version))
-	}
-	if detail.Installed && detail.InstalledVersion != "" {
-		parts = append(parts, locales.PluginsInstalledVersion(detail.InstalledVersion))
-	}
-	if len(parts) == 0 {
-		return
-	}
-	components.Label(c, strings.Join(parts, " · "), theme.TextSmall, semantic.Text.Muted).
-		WidthPercent(100).MinWidth(0)
-}
-
-// pluginDetailActions are the page's actions. Install, update and enable
+// pluginScopeActions are the plugin's actions. Install, update and enable
 // share the accent, one at a time; the rest stay quiet.
-func (s *State) pluginDetailActions(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
+func (s *State) pluginScopeActions(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
 	scale := s.Theme.UIFontSize
 	accented := false
-	ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Wrap().
+	ui.Row(c).AlignItems(ui.Center).Wrap().
+		PaddingStart(theme.Space16.DIPs(scale)).MarginEnd(theme.Space16.DIPs(scale)).
 		Gap(theme.Space08.DIPs(scale)).Children(func() {
 		if detail.Release.Version != "" && !detail.Release.Yanked && (!detail.Installed || detail.Update) {
 			label := locales.PluginsInstall()
-			key := "plugin-detail-install"
+			key := "plugin-scope-install"
 			if detail.Installed {
 				label = locales.PluginsUpdate()
-				key = "plugin-detail-update"
+				key = "plugin-scope-update"
 			}
 			components.Button{
 				Key:      key,
@@ -164,10 +162,10 @@ func (s *State) pluginDetailActions(c *ui.Context, semantic theme.Theme, detail 
 			accented = true
 		}
 		if detail.Installed {
-			label, key := locales.PluginsDisableAction(), "plugin-detail-disable"
+			label, key := locales.PluginsDisableAction(), "plugin-scope-disable"
 			style := components.OutlinedButton
 			if !detail.Enabled {
-				label, key = locales.PluginsEnableAction(), "plugin-detail-enable"
+				label, key = locales.PluginsEnableAction(), "plugin-scope-enable"
 				if !accented {
 					style = components.PrimaryButton
 					accented = true
@@ -184,36 +182,32 @@ func (s *State) pluginDetailActions(c *ui.Context, semantic theme.Theme, detail 
 					s.apply(appsettings.SetPluginEnabled(detail.Entry.ID, !detail.Enabled))
 				},
 			}.View(c, semantic)
-			if len(detail.Options) > 0 {
-				components.Button{
-					Key:     "plugin-detail-options",
-					Label:   locales.PluginsOptions(),
-					Style:   components.OutlinedButton,
-					Size:    components.MediumButton,
-					Animate: animate,
-					Action:  func() { s.apply(appsettings.OpenPluginOptions()) },
-				}.View(c, semantic)
-			}
 			components.Button{
-				Key:     "plugin-detail-uninstall",
+				Key:     "plugin-scope-uninstall",
 				Label:   locales.PluginsUninstall(),
 				Style:   components.DestructiveButton,
 				Size:    components.MediumButton,
 				Animate: animate,
 				Action: func() {
 					s.apply(appsettings.RemovePlugin(detail.Entry.ID))
+					s.openScope(appsettings.Plugins.Key())
 				},
 			}.View(c, semantic)
 		}
 	})
 }
 
-// pluginDetailLinks are the page's destinations, quiet beside the
-// actions: the author, repository, last update, homepage and funding.
-func (s *State) pluginDetailLinks(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
+func pluginHasLinks(detail *appsettings.PluginDetail) bool {
+	return detail.Entry.AuthorURL != "" || detail.Entry.Repo != "" ||
+		detail.Entry.UpdatedAt != "" || detail.Homepage != "" || detail.Entry.FundingURL != ""
+}
+
+// pluginScopeLinks are the plugin's destinations: the author, repository,
+// last update, homepage and funding.
+func (s *State) pluginScopeLinks(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
 	scale := s.Theme.UIFontSize
-	ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Center).Wrap().
-		Gap(theme.Space12.DIPs(scale)).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Wrap().
+		PaddingStart(theme.Space16.DIPs(scale)).Gap(theme.Space12.DIPs(scale)).Children(func() {
 		if detail.Entry.AuthorURL != "" && detail.Entry.Author != "" {
 			s.pluginLink(c, semantic, "plugin-author", locales.PluginsBy(detail.Entry.Author),
 				detail.Entry.AuthorURL, animate)
@@ -242,88 +236,101 @@ func (s *State) pluginDetailLinks(c *ui.Context, semantic theme.Theme, detail *a
 	})
 }
 
-// pluginReadme renders the repository's README, or says none is
+// pluginReadmeCard renders the repository's README, or says none is
 // available.
-func (s *State) pluginReadme(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
+func (s *State) pluginReadmeCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
 	scale := s.Theme.UIFontSize
 	inset := theme.Space16.DIPs(scale)
-	ui.Column(c).WidthPercent(100).MinWidth(0).Padding(theme.Space16.DIPs(scale), inset, 0, inset).
-		Gap(theme.Space08.DIPs(scale)).Children(func() {
-		components.SectionHeader{Label: locales.PluginsReadme()}.View(c, semantic)
-		components.SettingGroup{
-			Key: "plugin-readme-" + detailKey(detail), Label: locales.PluginsReadme(),
-			Children: func() {
-				ui.Column(c).WidthPercent(100).MinWidth(0).Padding(inset).Gap(theme.Space06.DIPs(scale)).
-					Children(func() {
-						if detail.README == "" {
-							components.Label(c, locales.PluginsReadmeEmpty(), theme.TextSmall,
-								semantic.Text.Muted).WidthPercent(100).MinWidth(0)
-							return
-						}
-						renderMarkdown(c, semantic, detail.README, scale)
-					})
-			},
-		}.View(c, semantic)
-	})
+	components.SectionHeader{Label: locales.PluginsReadme(), Description: locales.PluginsReadmeDescription()}.
+		View(c, semantic)
+	components.SettingGroup{
+		Key: "plugin-readme-" + detailKey(detail), Label: locales.PluginsReadme(),
+		Children: func() {
+			ui.Column(c).WidthPercent(100).MinWidth(0).Padding(inset).Gap(theme.Space06.DIPs(scale)).
+				Children(func() {
+					if detail.README == "" {
+						components.Label(c, locales.PluginsReadmeEmpty(), theme.TextSmall,
+							semantic.Text.Muted).WidthPercent(100).MinWidth(0)
+						return
+					}
+					renderMarkdown(c, semantic, detail.README, scale)
+				})
+		},
+	}.View(c, semantic)
 }
 
-// pluginDetailNav is the way from the detail page to its access.
-func (s *State) pluginDetailNav(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
-	scale := s.Theme.UIFontSize
-	inset := theme.Space16.DIPs(scale)
-	ui.Column(c).WidthPercent(100).MinWidth(0).Padding(theme.Space16.DIPs(scale), inset, 0, inset).
-		Gap(theme.Space08.DIPs(scale)).Children(func() {
-		components.SectionHeader{Label: locales.PluginsAccess()}.View(c, semantic)
-		components.SettingGroup{
-			Key: "plugin-detail-nav-" + detailKey(detail), Label: locales.PluginsAccess(),
-			Children: func() {
-				components.SettingRow{
-					Label:       locales.PluginsAccess(),
-					Description: pluginAccessSummary(detail),
-					Last:        true,
-					Control: func() {
-						components.IconButton{
-							Key:     "plugin-access-open-" + detailKey(detail),
-							Label:   locales.PluginsAccess(),
-							Icon:    components.IconChevronRight.SVG(),
-							Style:   components.SubtleButton,
-							Size:    components.CompactButton,
-							Animate: animate,
-							Action:  func() { s.apply(appsettings.OpenPluginAccess()) },
-						}.View(c, semantic)
+// pluginAccessCard says what the installed plugin was granted.
+func (s *State) pluginAccessCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
+	components.SectionHeader{Label: locales.PluginsAccess(), Description: pluginAccessSummary(detail)}.
+		View(c, semantic)
+	components.SettingGroup{
+		Key: "plugin-access-" + detailKey(detail), Label: locales.PluginsAccess(),
+		Children: func() {
+			rows := pluginAccessRows(detail)
+			for i, row := range rows {
+				components.SettingRow{Label: row, Last: i == len(rows)-1}.View(c, semantic)
+			}
+		},
+	}.View(c, semantic)
+}
+
+// pluginOptionsCard draws the options the plugin's own policy declares, as
+// the Editor's card draws them.
+func (s *State) pluginOptionsCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
+	animate := s.motion(c)
+	components.SectionHeader{Label: locales.PluginsOptions(), Description: locales.PluginsOptionsDescription()}.
+		View(c, semantic)
+	components.SettingGroup{
+		Key: "plugin-options-" + detailKey(detail), Label: locales.PluginsOptions(),
+		Children: func() {
+			for i, option := range detail.Options {
+				host := "option-" + option.Key
+				label := s.spell(option.Label)
+				row := components.SettingRow{
+					Label: label, Last: i == len(detail.Options)-1,
+					LabelText: func() {
+						s.phrase(c, semantic, host, option.Label, theme.TextDefault, semantic.Text.Default)
 					},
-				}.View(c, semantic)
-			},
-		}.View(c, semantic)
-	})
+					DescriptionText: func() {
+						if option.Description != "" {
+							s.phrase(c, semantic, host, option.Description, theme.TextSmall, semantic.Text.Muted)
+						}
+					},
+				}
+				if option.Kind == policy.OptionText {
+					row.Footer = func() { s.optionControl(c, semantic, option, label, animate, true) }
+				} else {
+					row.Control = func() { s.optionControl(c, semantic, option, label, animate, false) }
+				}
+				row.View(c, semantic)
+			}
+		},
+	}.View(c, semantic)
 }
 
-// pluginServices lists the async services an installed plugin declares,
+// pluginServicesCard lists the async services an installed plugin declares,
 // each with a Run now action.
-func (s *State) pluginServices(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
-	if len(detail.Services) == 0 {
-		return
-	}
-	scale := s.Theme.UIFontSize
-	inset := theme.Space16.DIPs(scale)
-	ui.Column(c).WidthPercent(100).MinWidth(0).Padding(theme.Space16.DIPs(scale), inset, 0, inset).
-		Gap(theme.Space08.DIPs(scale)).Children(func() {
-		components.SectionHeader{Label: locales.PluginsServices()}.View(c, semantic)
-		components.SettingGroup{
-			Key: "plugin-services-" + detailKey(detail), Label: locales.PluginsServices(),
-			Children: func() {
-				for i, service := range detail.Services {
-					label := service.Label
-					if label == "" {
-						label = service.Handler
-					}
-					description := ""
-					if service.RunsWhileHidden {
-						description = locales.PluginsRunsWhileHidden()
-					}
-					components.SettingRow{
-						Label: label, Description: description, Last: i == len(detail.Services)-1,
-						Control: func() {
+func (s *State) pluginServicesCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
+	animate := s.motion(c)
+	components.SectionHeader{Label: locales.PluginsServices(), Description: locales.PluginsServicesDescription()}.
+		View(c, semantic)
+	components.SettingGroup{
+		Key: "plugin-services-" + detailKey(detail), Label: locales.PluginsServices(),
+		Children: func() {
+			for i, service := range detail.Services {
+				label := service.Label
+				if label == "" {
+					label = service.Handler
+				}
+				description := ""
+				if service.RunsWhileHidden {
+					description = locales.PluginsRunsWhileHidden()
+				}
+				components.SettingRow{
+					Label: label, Description: description, Last: i == len(detail.Services)-1,
+					Footer: func() {
+						ui.Row(c).WidthPercent(100).MinWidth(0).
+							PaddingStart(theme.Space16.DIPs(s.Theme.UIFontSize)).Children(func() {
 							components.Button{
 								Key:      "plugin-service-run-" + detailKey(detail) + "-" + service.Handler,
 								Label:    locales.PluginsRunNow(),
@@ -335,115 +342,34 @@ func (s *State) pluginServices(c *ui.Context, semantic theme.Theme, detail *apps
 									s.apply(appsettings.RunPluginService(detail.Entry.ID, service.Handler))
 								},
 							}.View(c, semantic)
-						},
-					}.View(c, semantic)
-				}
-			},
-		}.View(c, semantic)
-	})
+						})
+					},
+				}.View(c, semantic)
+			}
+		},
+	}.View(c, semantic)
 }
 
-// pluginAccessPage is the selected plugin's access subpage: a back action
-// to its page, the access heading, and the granted capabilities as rows.
-func (s *State) pluginAccessPage(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
-	scale := s.Theme.UIFontSize
-	inset := theme.Space16.DIPs(scale)
-	s.pluginBack(c, semantic, "plugin-access-back", detail.Entry.Name, animate, func() {
-		s.apply(appsettings.ClosePluginAccess())
-	})
-	ui.Column(c).WidthPercent(100).PaddingX(inset).Gap(theme.Space04.DIPs(scale)).Children(func() {
-		ui.Text(c, locales.PluginsAccess()).Font(theme.UIFontFamily).
-			FontSize(theme.HeadlineXLarge.Size(scale)).
-			FixedLineHeight(theme.HeadlineXLarge.Size(scale) * theme.HeadlineLineHeight).
-			TextColor(semantic.Text.Heading).FontWeight(600).MinWidth(0)
-		components.Label(c, pluginDetailName(detail), theme.TextSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
-	})
-	ui.Column(c).WidthPercent(100).Padding(theme.Space16.DIPs(scale), inset, 0, inset).Children(func() {
-		components.SettingGroup{
-			Key: "plugin-access-page-" + detailKey(detail), Label: locales.PluginsAccess(),
-			Children: func() {
-				rows := pluginAccessRows(detail)
-				for i, row := range rows {
-					components.SettingRow{Label: row, Last: i == len(rows)-1}.View(c, semantic)
-				}
-			},
-		}.View(c, semantic)
-	})
-	if c.Shortcut(0, ui.KeyEscape) {
-		s.apply(appsettings.ClosePluginAccess())
+// pluginDetailMetaText is a plugin's author, stars, license and both
+// versions, in one quiet line.
+func pluginDetailMetaText(detail *appsettings.PluginDetail) string {
+	var parts []string
+	if detail.Entry.Author != "" {
+		parts = append(parts, locales.PluginsBy(detail.Entry.Author))
 	}
-}
-
-// pluginOptionsPage is the selected plugin's options subpage: the options
-// its policy declares, drawn as the Editor's card draws them.
-func (s *State) pluginOptionsPage(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail, animate bool) {
-	scale := s.Theme.UIFontSize
-	inset := theme.Space16.DIPs(scale)
-	s.pluginBack(c, semantic, "plugin-options-back", detail.Entry.Name, animate, func() {
-		s.apply(appsettings.ClosePluginOptions())
-	})
-	ui.Column(c).WidthPercent(100).PaddingX(inset).Gap(theme.Space04.DIPs(scale)).Children(func() {
-		ui.Text(c, locales.PluginsOptions()).Font(theme.UIFontFamily).
-			FontSize(theme.HeadlineXLarge.Size(scale)).
-			FixedLineHeight(theme.HeadlineXLarge.Size(scale) * theme.HeadlineLineHeight).
-			TextColor(semantic.Text.Heading).FontWeight(600).MinWidth(0)
-		components.Label(c, pluginDetailName(detail), theme.TextSmall, semantic.Text.Muted).WidthPercent(100).MinWidth(0)
-	})
-	ui.Column(c).WidthPercent(100).Padding(theme.Space16.DIPs(scale), inset, 0, inset).Children(func() {
-		components.SettingGroup{
-			Key: "plugin-options-page-" + detailKey(detail), Label: locales.PluginsOptions(),
-			Children: func() {
-				for i, option := range detail.Options {
-					host := "option-" + option.Key
-					label := s.spell(option.Label)
-					components.SettingRow{
-						Label: label, Last: i == len(detail.Options)-1,
-						LabelText: func() {
-							s.phrase(c, semantic, host, option.Label, theme.TextDefault, semantic.Text.Default)
-						},
-						DescriptionText: func() {
-							if option.Description != "" {
-								s.phrase(c, semantic, host, option.Description, theme.TextSmall, semantic.Text.Muted)
-							}
-						},
-						Control: func() { s.optionControl(c, semantic, option, label, animate) },
-					}.View(c, semantic)
-				}
-			},
-		}.View(c, semantic)
-	})
-	if c.Shortcut(0, ui.KeyEscape) {
-		s.apply(appsettings.ClosePluginOptions())
+	if detail.Entry.Stars > 0 {
+		parts = append(parts, locales.PluginsStars(detail.Entry.Stars))
 	}
-}
-
-// pluginBack is a level's way back: a chevron and the level's name. It
-// takes the keyboard as the level opens, so Escape and Return are near.
-func (s *State) pluginBack(c *ui.Context, semantic theme.Theme, key, label string, animate bool, action func()) {
-	scale := s.Theme.UIFontSize
-	metrics := theme.DefaultControls.Scaled(scale)
-	inset := theme.Space16.DIPs(scale)
-	ui.Row(c).WidthPercent(100).MinWidth(0).PaddingX(inset).Children(func() {
-		button := ui.ButtonBase(c.Key(key)).Role(ui.RoleButton).Label(label).
-			Height(metrics.Height).Padding(0, theme.Space12.DIPs(scale), 0, theme.Space04.DIPs(scale)).
-			AlignItems(ui.Center).Gap(theme.Space06.DIPs(scale)).
-			Radius(metrics.Radius).KeepFocus().Cursor(ui.CursorPointer)
-		hover := components.HoverAmount(button, button.Hovered(), animate)
-		button.Background(components.Blend(semantic.GhostElement.Background, semantic.GhostElement.Hover, hover))
-		fresh := ui.Local(button, "focus", func() bool { return true })
-		if *fresh {
-			button.Focus()
-			*fresh = false
-		}
-		button.Children(func() {
-			ui.Icon(c, components.IconBack.SVG()).FontSize(14 * scale / theme.DefaultUIFontSize).
-				TextColor(semantic.Icon.Muted).Shrink(0)
-			components.CenteredLabel(c, label, theme.TextSmall, semantic.Text.Default).Shrink(0)
-		})
-		if button.Clicked() {
-			action()
-		}
-	})
+	if detail.Entry.License != "" {
+		parts = append(parts, detail.Entry.License)
+	}
+	if detail.Release.Version != "" {
+		parts = append(parts, locales.PluginsVersion(detail.Release.Version))
+	}
+	if detail.Installed && detail.InstalledVersion != "" {
+		parts = append(parts, locales.PluginsInstalledVersion(detail.InstalledVersion))
+	}
+	return strings.Join(parts, " · ")
 }
 
 // pluginLink is a quiet external link beside the actions.
@@ -498,12 +424,12 @@ func pluginUpdatedAt(updatedAt string) string {
 	return i18n.FormatRelativeTime(i18n.Locale(), -value, unit, i18n.RelativeTimeOptions{Auto: true})
 }
 
-// detailKey names a detail page's elements by its publisher and id.
+// detailKey names a plugin scope's elements by its publisher and id.
 func detailKey(detail *appsettings.PluginDetail) string {
 	return detail.Entry.ID + "@" + detail.Entry.Origin
 }
 
-// pluginDetailName is the page's name, its id where it has none.
+// pluginDetailName is the scope's name, its id where it has none.
 func pluginDetailName(detail *appsettings.PluginDetail) string {
 	if detail.Entry.Name != "" {
 		return detail.Entry.Name
@@ -613,7 +539,7 @@ func pluginAccessRows(detail *appsettings.PluginDetail) []string {
 	return rows
 }
 
-// pluginAccessSummary is the short value beside the access row.
+// pluginAccessSummary is the short value beside the access heading.
 func pluginAccessSummary(detail *appsettings.PluginDetail) string {
 	if len(detail.Granted.Network) > 0 {
 		return strings.Join(detail.Granted.Network, ", ")

@@ -180,7 +180,7 @@ func (s *State) policyOptions(
 					}
 				},
 				Footer:  func() { s.recorder(c, semantic, host, theme.Space16.DIPs(scale)+indent) },
-				Control: func() { s.optionControl(c, semantic, option, label, animate) },
+				Control: func() { s.optionControl(c, semantic, option, label, animate, false) },
 			}.View(c, semantic)
 		}
 		for index, shortcut := range shortcuts {
@@ -191,7 +191,7 @@ func (s *State) policyOptions(
 
 // optionControl is an option's control by its kind: a switch, a choice of
 // segments or a stepped number.
-func (s *State) optionControl(c *ui.Context, semantic theme.Theme, option appsettings.Option, label string, animate bool) {
+func (s *State) optionControl(c *ui.Context, semantic theme.Theme, option appsettings.Option, label string, animate bool, stacked bool) {
 	key := "option-control-" + option.Key
 	switch option.Kind {
 	case policy.OptionBool:
@@ -231,7 +231,37 @@ func (s *State) optionControl(c *ui.Context, semantic theme.Theme, option appset
 			s.textDrafts[option.Key] = draft
 			s.apply(appsettings.SetOption(option.Key, draft))
 		}
-		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(components.UIFontSize(c))).Children(func() {
+		scale := components.UIFontSize(c)
+		inset := theme.Space16.DIPs(scale)
+		if stacked {
+			ui.Column(c).WidthPercent(100).MinWidth(0).
+				PaddingStart(inset).Gap(theme.Space08.DIPs(scale)).Children(func() {
+				components.TextField{
+					Key:       key,
+					Label:     label,
+					Value:     &draft,
+					ClearIcon: components.IconClose.SVG(),
+					Animate:   animate,
+					Secret:    option.Secret,
+					Submit:    save,
+					Changed:   func() { s.textDrafts[option.Key] = draft },
+				}.View(c, semantic).MarginEnd(inset)
+				ui.Row(c).WidthPercent(100).MinWidth(0).Justify(ui.End).Children(func() {
+					components.Button{
+						Key:      key + "-save",
+						Label:    locales.Save(),
+						Style:    components.OutlinedButton,
+						Size:     components.CompactButton,
+						Disabled: !option.Applies,
+						Animate:  animate,
+						Action:   save,
+					}.View(c, semantic)
+					ui.Box(c).Width(theme.Space32.DIPs(scale) + theme.Space16.DIPs(scale)).Shrink(0)
+				})
+			})
+			return
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space08.DIPs(scale)).Children(func() {
 			ui.Box(c).Grow(1).MinWidth(0).Children(func() {
 				components.TextField{
 					Key:       key,

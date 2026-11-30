@@ -847,6 +847,106 @@ func (msgs Messages) PluginsEnableDescription() string {
 	return Catalog.Format(msgs.locale, "pluginsEnableDescription", nil)
 }
 
+// PluginsInfo says "Plugin info"
+// in the language the app shows.
+//
+// A plugin card's row carrying its facts and its switch or install.
+func PluginsInfo() string { return In(i18n.Locale()).PluginsInfo() }
+
+// PluginsInfo says "Plugin info"
+// in the language of msgs.
+//
+// A plugin card's row carrying its facts and its switch or install.
+func (msgs Messages) PluginsInfo() string {
+	return Catalog.Format(msgs.locale, "pluginsInfo", nil)
+}
+
+// PluginsRuntime says "Plugin runtime"
+// in the language the app shows.
+//
+// The master card's switch row: whether the plugin runtime runs.
+func PluginsRuntime() string { return In(i18n.Locale()).PluginsRuntime() }
+
+// PluginsRuntime says "Plugin runtime"
+// in the language of msgs.
+//
+// The master card's switch row: whether the plugin runtime runs.
+func (msgs Messages) PluginsRuntime() string {
+	return Catalog.Format(msgs.locale, "pluginsRuntime", nil)
+}
+
+// PluginsMore says "More plugins"
+// in the language the app shows.
+//
+// The Plugins category's card that loads a folder or opens the market.
+func PluginsMore() string { return In(i18n.Locale()).PluginsMore() }
+
+// PluginsMore says "More plugins"
+// in the language of msgs.
+//
+// The Plugins category's card that loads a folder or opens the market.
+func (msgs Messages) PluginsMore() string {
+	return Catalog.Format(msgs.locale, "pluginsMore", nil)
+}
+
+// PluginsMoreDescription says "Load a plugin from a folder, or browse the market."
+// in the language the app shows.
+//
+// The more-plugins card's explanation, under its title.
+func PluginsMoreDescription() string { return In(i18n.Locale()).PluginsMoreDescription() }
+
+// PluginsMoreDescription says "Load a plugin from a folder, or browse the market."
+// in the language of msgs.
+//
+// The more-plugins card's explanation, under its title.
+func (msgs Messages) PluginsMoreDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsMoreDescription", nil)
+}
+
+// PluginsAbout says "About"
+// in the language the app shows.
+//
+// A plugin scope's card: what the plugin is and the actions it offers.
+func PluginsAbout() string { return In(i18n.Locale()).PluginsAbout() }
+
+// PluginsAbout says "About"
+// in the language of msgs.
+//
+// A plugin scope's card: what the plugin is and the actions it offers.
+func (msgs Messages) PluginsAbout() string {
+	return Catalog.Format(msgs.locale, "pluginsAbout", nil)
+}
+
+// PluginsActions says "Actions"
+// in the language the app shows.
+//
+// A plugin scope's row holding its install, update, enable and remove
+// actions.
+func PluginsActions() string { return In(i18n.Locale()).PluginsActions() }
+
+// PluginsActions says "Actions"
+// in the language of msgs.
+//
+// A plugin scope's row holding its install, update, enable and remove
+// actions.
+func (msgs Messages) PluginsActions() string {
+	return Catalog.Format(msgs.locale, "pluginsActions", nil)
+}
+
+// PluginsLinks says "Links"
+// in the language the app shows.
+//
+// A plugin scope's row holding its author, repository and funding links.
+func PluginsLinks() string { return In(i18n.Locale()).PluginsLinks() }
+
+// PluginsLinks says "Links"
+// in the language of msgs.
+//
+// A plugin scope's row holding its author, repository and funding links.
+func (msgs Messages) PluginsLinks() string {
+	return Catalog.Format(msgs.locale, "pluginsLinks", nil)
+}
+
 // PluginsRiskTitle says "Turn on plugins?"
 // in the language the app shows.
 //
@@ -916,29 +1016,15 @@ func (msgs Messages) PluginsUnavailableDescription() string {
 // PluginsOpenNamed says "Open {name} settings"
 // in the language the app shows.
 //
-// Assistive technology: a plugin card's action that opens its full page.
+// Assistive technology: a plugin card's row that opens its scope.
 func PluginsOpenNamed(name string) string { return In(i18n.Locale()).PluginsOpenNamed(name) }
 
 // PluginsOpenNamed says "Open {name} settings"
 // in the language of msgs.
 //
-// Assistive technology: a plugin card's action that opens its full page.
+// Assistive technology: a plugin card's row that opens its scope.
 func (msgs Messages) PluginsOpenNamed(name string) string {
 	return Catalog.Format(msgs.locale, "pluginsOpenNamed", map[string]any{"name": name})
-}
-
-// PluginsBackToList says "All plugins"
-// in the language the app shows.
-//
-// The action that closes a plugin's full page and returns to the cards.
-func PluginsBackToList() string { return In(i18n.Locale()).PluginsBackToList() }
-
-// PluginsBackToList says "All plugins"
-// in the language of msgs.
-//
-// The action that closes a plugin's full page and returns to the cards.
-func (msgs Messages) PluginsBackToList() string {
-	return Catalog.Format(msgs.locale, "pluginsBackToList", nil)
 }
 
 // PluginsMarket says "Plugin market"
@@ -1053,6 +1139,20 @@ func (msgs Messages) PluginsReadme() string {
 	return Catalog.Format(msgs.locale, "pluginsReadme", nil)
 }
 
+// PluginsReadmeDescription says "From the plugin's repository."
+// in the language the app shows.
+//
+// The README card's explanation, under its title.
+func PluginsReadmeDescription() string { return In(i18n.Locale()).PluginsReadmeDescription() }
+
+// PluginsReadmeDescription says "From the plugin's repository."
+// in the language of msgs.
+//
+// The README card's explanation, under its title.
+func (msgs Messages) PluginsReadmeDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsReadmeDescription", nil)
+}
+
 // PluginsReadmeEmpty says "No README available for this plugin."
 // in the language the app shows.
 //
@@ -1153,44 +1253,16 @@ func (msgs Messages) PluginsInstalledVersion(version string) string {
 	return Catalog.Format(msgs.locale, "pluginsInstalledVersion", map[string]any{"version": version})
 }
 
-// PluginsLoadFromFolder says "Load from folder"
-// in the language the app shows.
-//
-// The Plugins category's card that loads a developer plugin from a folder.
-func PluginsLoadFromFolder() string { return In(i18n.Locale()).PluginsLoadFromFolder() }
-
-// PluginsLoadFromFolder says "Load from folder"
-// in the language of msgs.
-//
-// The Plugins category's card that loads a developer plugin from a folder.
-func (msgs Messages) PluginsLoadFromFolder() string {
-	return Catalog.Format(msgs.locale, "pluginsLoadFromFolder", nil)
-}
-
-// PluginsDetailDescription says "About this plugin, its README, and its access."
-// in the language the app shows.
-//
-// The description of one plugin's full page.
-func PluginsDetailDescription() string { return In(i18n.Locale()).PluginsDetailDescription() }
-
-// PluginsDetailDescription says "About this plugin, its README, and its access."
-// in the language of msgs.
-//
-// The description of one plugin's full page.
-func (msgs Messages) PluginsDetailDescription() string {
-	return Catalog.Format(msgs.locale, "pluginsDetailDescription", nil)
-}
-
 // PluginsDetails says "Details, README and access"
 // in the language the app shows.
 //
-// A plugin card's row that opens its full page.
+// A plugin card's row that opens its scope.
 func PluginsDetails() string { return In(i18n.Locale()).PluginsDetails() }
 
 // PluginsDetails says "Details, README and access"
 // in the language of msgs.
 //
-// A plugin card's row that opens its full page.
+// A plugin card's row that opens its scope.
 func (msgs Messages) PluginsDetails() string {
 	return Catalog.Format(msgs.locale, "pluginsDetails", nil)
 }
@@ -1376,15 +1448,57 @@ func (msgs Messages) PluginsAccess() string {
 // PluginsOptions says "Options"
 // in the language the app shows.
 //
-// A plugin panel's section heading for its declared options.
+// A plugin scope's card heading for its declared options.
 func PluginsOptions() string { return In(i18n.Locale()).PluginsOptions() }
 
 // PluginsOptions says "Options"
 // in the language of msgs.
 //
-// A plugin panel's section heading for its declared options.
+// A plugin scope's card heading for its declared options.
 func (msgs Messages) PluginsOptions() string {
 	return Catalog.Format(msgs.locale, "pluginsOptions", nil)
+}
+
+// PluginsOptionsDescription says "Settings this plugin declares."
+// in the language the app shows.
+//
+// The options card's explanation, under its title.
+func PluginsOptionsDescription() string { return In(i18n.Locale()).PluginsOptionsDescription() }
+
+// PluginsOptionsDescription says "Settings this plugin declares."
+// in the language of msgs.
+//
+// The options card's explanation, under its title.
+func (msgs Messages) PluginsOptionsDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsOptionsDescription", nil)
+}
+
+// PluginsServicesDescription says "Background work this plugin declares."
+// in the language the app shows.
+//
+// The services card's explanation, under its title.
+func PluginsServicesDescription() string { return In(i18n.Locale()).PluginsServicesDescription() }
+
+// PluginsServicesDescription says "Background work this plugin declares."
+// in the language of msgs.
+//
+// The services card's explanation, under its title.
+func (msgs Messages) PluginsServicesDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsServicesDescription", nil)
+}
+
+// PluginsScopeMissing says "This plugin is no longer available."
+// in the language the app shows.
+//
+// A plugin scope whose plugin was removed, with its ribbon still on.
+func PluginsScopeMissing() string { return In(i18n.Locale()).PluginsScopeMissing() }
+
+// PluginsScopeMissing says "This plugin is no longer available."
+// in the language of msgs.
+//
+// A plugin scope whose plugin was removed, with its ribbon still on.
+func (msgs Messages) PluginsScopeMissing() string {
+	return Catalog.Format(msgs.locale, "pluginsScopeMissing", nil)
 }
 
 // PluginsAccessNetwork says "This plugin will be able to reach: {hosts}"
@@ -1647,16 +1761,6 @@ func PluginsSettingsFailed() string { return In(i18n.Locale()).PluginsSettingsFa
 // saved.
 func (msgs Messages) PluginsSettingsFailed() string {
 	return Catalog.Format(msgs.locale, "pluginsSettingsFailed", nil)
-}
-
-// PluginsDeveloperDescription says "Load a plugin from a folder on this computer."
-// in the language the app shows.
-func PluginsDeveloperDescription() string { return In(i18n.Locale()).PluginsDeveloperDescription() }
-
-// PluginsDeveloperDescription says "Load a plugin from a folder on this computer."
-// in the language of msgs.
-func (msgs Messages) PluginsDeveloperDescription() string {
-	return Catalog.Format(msgs.locale, "pluginsDeveloperDescription", nil)
 }
 
 // PluginsFolder says "Plugin folder"

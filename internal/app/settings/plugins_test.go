@@ -843,10 +843,7 @@ func TestPluginsDetailData(t *testing.T) {
 	if !ok {
 		t.Fatal("no focus listing")
 	}
-	if outcome, err := state.Apply(OpenPlugin(listing.Key())); err != nil || !outcome.Applied {
-		t.Fatalf("open = %#v, %v", outcome, err)
-	}
-	detail := state.Data().Plugins.Detail
+	detail := state.Data().Plugins.Details[listing.Key()]
 	if detail == nil {
 		t.Fatal("no detail")
 	}
@@ -862,6 +859,13 @@ func TestPluginsDetailData(t *testing.T) {
 	if detail.Homepage != "https://example.com/focus" || detail.Entry.License != "MIT" {
 		t.Fatalf("detail manifest = %#v", detail)
 	}
+	if detail.README != "" || detail.ReadmeFailed {
+		t.Fatalf("an uninspected README = %q, failed %v", detail.README, detail.ReadmeFailed)
+	}
+	if outcome, err := state.Apply(InspectPlugin(listing.Key())); err != nil || !outcome.Applied {
+		t.Fatalf("inspect = %#v, %v", outcome, err)
+	}
+	detail = state.Data().Plugins.Details[listing.Key()]
 	if detail.README == "" || detail.ReadmeFailed {
 		t.Fatalf("README = %q, failed %v", detail.README, detail.ReadmeFailed)
 	}
@@ -874,45 +878,23 @@ func TestPluginsDetailData(t *testing.T) {
 	if len(detail.Granted.Network) != 1 || !detail.Granted.Storage {
 		t.Fatalf("grant = %#v", detail.Granted)
 	}
-
-	if outcome, err := state.Apply(OpenPluginAccess()); err != nil || !outcome.Applied {
-		t.Fatalf("access = %#v, %v", outcome, err)
-	}
-	if state.Data().Plugins.Subpage != PluginSubpageAccess {
-		t.Fatalf("subpage = %v", state.Data().Plugins.Subpage)
-	}
-	if outcome, err := state.Apply(ClosePluginAccess()); err != nil || !outcome.Applied {
-		t.Fatalf("close access = %#v, %v", outcome, err)
-	}
-	if state.Data().Plugins.Subpage != PluginSubpageNone {
-		t.Fatalf("subpage = %v", state.Data().Plugins.Subpage)
-	}
-	if outcome, err := state.Apply(OpenPluginOptions()); err != nil || !outcome.Applied {
-		t.Fatalf("options = %#v, %v", outcome, err)
-	}
-	if state.Data().Plugins.Subpage != PluginSubpageOptions {
-		t.Fatalf("subpage = %v", state.Data().Plugins.Subpage)
-	}
-	if outcome, err := state.Apply(ClosePluginOptions()); err != nil || !outcome.Applied {
-		t.Fatalf("close options = %#v, %v", outcome, err)
-	}
-	if _, err := state.Apply(ClosePlugin()); err != nil {
-		t.Fatal(err)
-	}
-	if state.Data().Plugins.Detail != nil {
-		t.Fatal("the detail survives the close")
-	}
 }
 
-// A README fetched off the UI thread lands on the detail page only while
-// that plugin is open.
+// A README fetched off the UI thread lands on the inspected plugin's
+// detail, and a result for a plugin since replaced changes nothing.
 func TestPluginsReadmeFetchDelivers(t *testing.T) {
 	host := &fakePluginHost{
 		readme: "hello",
-		entries: []plugins.Entry{{
-			ID: "focus", Name: "Focus", Repo: "https://github.com/ada/focus",
-			Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
-		}},
+		entries: []plugins.Entry{
+			{
+				ID: "focus", Name: "Focus", Repo: "https://github.com/ada/focus",
+				Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
+			},
+			{
+				ID: "canvas", Name: "Canvas", Repo: "https://github.com/ada/canvas",
+				Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}},
+			},
+		},
 	}
 	state := pluginHostState(host)
 	if _, err := state.Apply(BrowsePlugins()); err != nil {
@@ -921,7 +903,7 @@ func TestPluginsReadmeFetchDelivers(t *testing.T) {
 	delivered := make(chan Change, 1)
 	state.Deliver = func(change Change) { delivered <- change }
 	listing, _ := listingOf(state.Data().Plugins, "focus")
-	if _, err := state.Apply(OpenPlugin(listing.Key())); err != nil {
+	if _, err := state.Apply(InspectPlugin(listing.Key())); err != nil {
 		t.Fatal(err)
 	}
 	var result Change
@@ -936,14 +918,18 @@ func TestPluginsReadmeFetchDelivers(t *testing.T) {
 	if _, err := state.Apply(result); err != nil {
 		t.Fatal(err)
 	}
-	if detail := state.Data().Plugins.Detail; detail == nil || detail.README != "hello" {
+	if detail := state.Data().Plugins.Details[listing.Key()]; detail == nil || detail.README != "hello" {
 		t.Fatalf("detail = %#v", detail)
 	}
-	if _, err := state.Apply(ClosePlugin()); err != nil {
+	canvas, _ := listingOf(state.Data().Plugins, "canvas")
+	if _, err := state.Apply(InspectPlugin(canvas.Key())); err != nil {
 		t.Fatal(err)
 	}
 	if outcome, err := state.Apply(result); err != nil || outcome.Applied {
 		t.Fatalf("a stale README = %#v, %v", outcome, err)
+	}
+	if detail := state.Data().Plugins.Details[listing.Key()]; detail.README != "" {
+		t.Fatalf("the replaced plugin's README = %q", detail.README)
 	}
 }
 
@@ -1174,74 +1160,51 @@ func TestPluginsUpdateWithoutNewAsksInstallsDirectly(t *testing.T) {
 	}
 }
 
-func TestPluginsMarketOpensClosesAndClearsWhenDisabled(t *testing.T) {
+func TestPluginsDetailsCoverEveryListingAndInspectionClears(t *testing.T) {
 	host := &fakePluginHost{
 		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+		readme: "hello",
 		installed: []plugins.Installed{{
 			Manifest: plugins.Manifest{ID: "focus", Name: "Focus", Version: "1.0.0"},
 			Enabled:  true,
 		}},
 		entries: []plugins.Entry{
-			{ID: "focus", Name: "Focus", Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}}},
-			{ID: "canvas", Name: "Canvas", Versions: []plugins.Version{{Version: "0.3.0", API: jsplugin.API}}},
+			{ID: "focus", Name: "Focus", Repo: "https://github.com/ada/focus", Versions: []plugins.Version{{Version: "1.0.0", API: jsplugin.API}}},
+			{ID: "canvas", Name: "Canvas", Repo: "https://github.com/ada/canvas", Versions: []plugins.Version{{Version: "0.3.0", API: jsplugin.API}}},
 		},
 	}
 	state := pluginHostState(host)
 	if _, err := state.Apply(BrowsePlugins()); err != nil {
 		t.Fatal(err)
 	}
-	canvas, ok := listingOf(state.Data().Plugins, "canvas")
+	data := state.Data().Plugins
+	if len(data.Details) != len(data.Listings) {
+		t.Fatalf("details = %d, listings = %d", len(data.Details), len(data.Listings))
+	}
+	for _, listing := range data.Listings {
+		if data.Details[listing.Key()] == nil {
+			t.Fatalf("no detail for %s", listing.Key())
+		}
+	}
+
+	canvas, ok := listingOf(data, "canvas")
 	if !ok {
 		t.Fatal("no canvas listing")
 	}
-
-	if outcome, err := state.Apply(OpenPluginMarket()); err != nil || !outcome.Applied {
-		t.Fatalf("open market = %#v, %v", outcome, err)
+	if outcome, err := state.Apply(InspectPlugin(canvas.Key())); err != nil || !outcome.Applied {
+		t.Fatalf("inspect = %#v, %v", outcome, err)
 	}
-	data := state.Data().Plugins
-	if !data.Market || data.Detail != nil {
-		t.Fatalf("market = %#v", data)
+	if detail := state.Data().Plugins.Details[canvas.Key()]; detail == nil || detail.README != "hello" {
+		t.Fatalf("inspected detail = %#v", detail)
 	}
-
-	// A plugin's full page sits above the market, and closing it returns
-	// there.
-	if outcome, err := state.Apply(OpenPlugin(canvas.Key())); err != nil || !outcome.Applied {
-		t.Fatalf("open plugin = %#v, %v", outcome, err)
-	}
-	if data := state.Data().Plugins; !data.Market || data.Detail == nil {
-		t.Fatalf("market detail = %#v", data)
-	}
-	if outcome, err := state.Apply(ClosePlugin()); err != nil || !outcome.Applied {
-		t.Fatalf("close plugin = %#v, %v", outcome, err)
-	}
-	if data := state.Data().Plugins; !data.Market || data.Detail != nil {
-		t.Fatalf("after closing the detail = %#v", data)
-	}
-
-	if outcome, err := state.Apply(ClosePluginMarket()); err != nil || !outcome.Applied {
-		t.Fatalf("close market = %#v, %v", outcome, err)
-	}
-	if state.Data().Plugins.Market {
-		t.Fatal("the market survives its close")
-	}
-	if outcome, err := state.Apply(ClosePluginMarket()); err != nil || outcome.Applied {
-		t.Fatalf("closing a closed market = %#v, %v", outcome, err)
-	}
-
-	// Turning the host off returns the category to the master switch
-	// alone, so no market or detail stays open behind it.
-	if _, err := state.Apply(OpenPluginMarket()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := state.Apply(OpenPlugin(canvas.Key())); err != nil {
-		t.Fatal(err)
+	if _, err := state.Apply(InspectPlugin("")); !errors.Is(err, ErrInvalidChange) {
+		t.Fatalf("empty inspect = %v", err)
 	}
 	if _, err := state.Apply(SetPluginsEnabled(false)); err != nil {
 		t.Fatal(err)
 	}
-	data = state.Data().Plugins
-	if data.Enabled || data.Market || data.Detail != nil {
-		t.Fatalf("the disabled page keeps a level open: %#v", data)
+	if detail := state.Data().Plugins.Details[canvas.Key()]; detail == nil || detail.README != "" {
+		t.Fatalf("the disabled page kept the README: %#v", detail)
 	}
 }
 
@@ -1312,7 +1275,7 @@ func TestPluginsMarketBrowseListsOnlyAvailable(t *testing.T) {
 	}
 }
 
-func TestPluginsDetailOpensClosesAndRemoves(t *testing.T) {
+func TestPluginsDetailFallsBackToInstalledCopy(t *testing.T) {
 	host := &fakePluginHost{installed: []plugins.Installed{{
 		Manifest: plugins.Manifest{
 			ID: "focus", Name: "Focus Mode", Version: "1.2.0", Author: "Ada",
@@ -1328,13 +1291,9 @@ func TestPluginsDetailOpensClosesAndRemoves(t *testing.T) {
 	if !ok {
 		t.Fatal("no focus listing")
 	}
-	outcome, err := state.Apply(OpenPlugin(listing.Key()))
-	if err != nil || !outcome.Applied {
-		t.Fatalf("open = %#v, %v", outcome, err)
-	}
-	detail := state.Data().Plugins.Detail
+	detail := state.Data().Plugins.Details[listing.Key()]
 	if detail == nil {
-		t.Fatal("no detail opened")
+		t.Fatal("no detail")
 	}
 	if detail.Entry.ID != "focus" || detail.Entry.Name != "Focus Mode" || detail.InstalledVersion != "1.2.0" ||
 		detail.Entry.Author != "Ada" || detail.Entry.License != "MIT" ||
@@ -1347,29 +1306,20 @@ func TestPluginsDetailOpensClosesAndRemoves(t *testing.T) {
 		t.Fatalf("options without a policy = %#v", detail.Options)
 	}
 
-	if _, err := state.Apply(OpenPlugin("missing\x00plugin")); err != nil {
+	if _, err := state.Apply(InspectPlugin("missing\x00plugin")); err != nil {
 		t.Fatal(err)
 	}
-	if state.Data().Plugins.Detail == nil {
-		t.Fatal("opening an unknown plugin closed the detail")
+	if state.Data().Plugins.Details[listing.Key()] == nil {
+		t.Fatal("inspecting an unknown plugin dropped a detail")
 	}
-	if _, err := state.Apply(ClosePlugin()); err != nil {
-		t.Fatal(err)
-	}
-	if state.Data().Plugins.Detail != nil {
-		t.Fatal("the detail survives the close")
-	}
-	if _, err := state.Apply(OpenPlugin("")); !errors.Is(err, ErrInvalidChange) {
-		t.Fatalf("empty open = %v", err)
+	if _, err := state.Apply(InspectPlugin("")); !errors.Is(err, ErrInvalidChange) {
+		t.Fatalf("empty inspect = %v", err)
 	}
 
-	if _, err := state.Apply(OpenPlugin(listing.Key())); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := state.Apply(RemovePlugin("focus")); err != nil {
 		t.Fatal(err)
 	}
-	if state.Data().Plugins.Detail != nil {
+	if state.Data().Plugins.Details[listing.Key()] != nil {
 		t.Fatal("the detail survives the plugin's removal")
 	}
 }
@@ -1393,10 +1343,7 @@ func TestPluginsDetailOptionsRouteToSetOption(t *testing.T) {
 	}}}
 	state := pluginHostState(host)
 	listing, _ := listingOf(state.Data().Plugins, "focus")
-	if _, err := state.Apply(OpenPlugin(listing.Key())); err != nil {
-		t.Fatal(err)
-	}
-	detail := state.Data().Plugins.Detail
+	detail := state.Data().Plugins.Details[listing.Key()]
 	if detail == nil || len(detail.Options) != 1 {
 		t.Fatalf("detail = %#v", detail)
 	}
@@ -1414,7 +1361,7 @@ func TestPluginsDetailOptionsRouteToSetOption(t *testing.T) {
 	if state.Policy["js.focus.mode"] != false {
 		t.Fatalf("policy = %#v", state.Policy)
 	}
-	option = state.Data().Plugins.Detail.Options[0]
+	option = state.Data().Plugins.Details[listing.Key()].Options[0]
 	if option.Value != false {
 		t.Fatalf("detail option = %#v", option)
 	}
@@ -1437,10 +1384,7 @@ export async function sync() {}`
 	}}}
 	state := pluginHostState(host)
 	listing, _ := listingOf(state.Data().Plugins, "sync")
-	if _, err := state.Apply(OpenPlugin(listing.Key())); err != nil {
-		t.Fatal(err)
-	}
-	if detail := state.Data().Plugins.Detail; detail == nil || !detail.RunsWhileHidden {
+	if detail := state.Data().Plugins.Details[listing.Key()]; detail == nil || !detail.RunsWhileHidden {
 		t.Fatalf("detail = %#v", detail)
 	}
 
@@ -1451,11 +1395,11 @@ export async function sync() {}`
 	if err := os.WriteFile(filepath.Join(dir, "index.js"), []byte(quiet), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if detail := state.Data().Plugins.Detail; detail == nil || !detail.RunsWhileHidden {
+	if detail := state.Data().Plugins.Details[listing.Key()]; detail == nil || !detail.RunsWhileHidden {
 		t.Fatalf("the detail rebuilt the service declarations: %#v", detail)
 	}
 	host.installed[0].Manifest.Version = "1.1.0"
-	if detail := state.Data().Plugins.Detail; detail == nil || detail.RunsWhileHidden {
+	if detail := state.Data().Plugins.Details[listing.Key()]; detail == nil || detail.RunsWhileHidden {
 		t.Fatalf("a new version kept the old declarations: %#v", detail)
 	}
 }

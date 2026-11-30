@@ -218,6 +218,34 @@
   "@pluginsEnableDescription": {
     "description": "The master switch's description."
   },
+  "pluginsInfo": "Plugin info",
+  "@pluginsInfo": {
+    "description": "A plugin card's row carrying its facts and its switch or install."
+  },
+  "pluginsRuntime": "Plugin runtime",
+  "@pluginsRuntime": {
+    "description": "The master card's switch row: whether the plugin runtime runs."
+  },
+  "pluginsMore": "More plugins",
+  "@pluginsMore": {
+    "description": "The Plugins category's card that loads a folder or opens the market."
+  },
+  "pluginsMoreDescription": "Load a plugin from a folder, or browse the market.",
+  "@pluginsMoreDescription": {
+    "description": "The more-plugins card's explanation, under its title."
+  },
+  "pluginsAbout": "About",
+  "@pluginsAbout": {
+    "description": "A plugin scope's card: what the plugin is and the actions it offers."
+  },
+  "pluginsActions": "Actions",
+  "@pluginsActions": {
+    "description": "A plugin scope's row holding its install, update, enable and remove actions."
+  },
+  "pluginsLinks": "Links",
+  "@pluginsLinks": {
+    "description": "A plugin scope's row holding its author, repository and funding links."
+  },
   "pluginsRiskTitle": "Turn on plugins?",
   "@pluginsRiskTitle": {
     "description": "The first enable's warning: plugins run code of their own."
@@ -237,11 +265,7 @@
   "pluginsUnavailableDescription": "This build was made without the plugin host.",
   "pluginsOpenNamed": "Open {name} settings",
   "@pluginsOpenNamed": {
-    "description": "Assistive technology: a plugin card's action that opens its full page."
-  },
-  "pluginsBackToList": "All plugins",
-  "@pluginsBackToList": {
-    "description": "The action that closes a plugin's full page and returns to the cards."
+    "description": "Assistive technology: a plugin card's row that opens its scope."
   },
   "pluginsMarket": "Plugin market",
   "@pluginsMarket": {
@@ -275,6 +299,10 @@
   "@pluginsReadme": {
     "description": "The heading over a plugin's README."
   },
+  "pluginsReadmeDescription": "From the plugin's repository.",
+  "@pluginsReadmeDescription": {
+    "description": "The README card's explanation, under its title."
+  },
   "pluginsReadmeEmpty": "No README available for this plugin.",
   "@pluginsReadmeEmpty": {
     "description": "The fallback when a plugin's repository has no README."
@@ -303,17 +331,9 @@
   "@pluginsInstalledVersion": {
     "description": "The version installed beside the release a plugin offers."
   },
-  "pluginsLoadFromFolder": "Load from folder",
-  "@pluginsLoadFromFolder": {
-    "description": "The Plugins category's card that loads a developer plugin from a folder."
-  },
-  "pluginsDetailDescription": "About this plugin, its README, and its access.",
-  "@pluginsDetailDescription": {
-    "description": "The description of one plugin's full page."
-  },
   "pluginsDetails": "Details, README and access",
   "@pluginsDetails": {
-    "description": "A plugin card's row that opens its full page."
+    "description": "A plugin card's row that opens its scope."
   },
   "pluginsOpenHomepage": "Homepage",
   "@pluginsOpenHomepage": {
@@ -362,7 +382,19 @@
   "pluginsAccess": "Access",
   "pluginsOptions": "Options",
   "@pluginsOptions": {
-    "description": "A plugin panel's section heading for its declared options."
+    "description": "A plugin scope's card heading for its declared options."
+  },
+  "pluginsOptionsDescription": "Settings this plugin declares.",
+  "@pluginsOptionsDescription": {
+    "description": "The options card's explanation, under its title."
+  },
+  "pluginsServicesDescription": "Background work this plugin declares.",
+  "@pluginsServicesDescription": {
+    "description": "The services card's explanation, under its title."
+  },
+  "pluginsScopeMissing": "This plugin is no longer available.",
+  "@pluginsScopeMissing": {
+    "description": "A plugin scope whose plugin was removed, with its ribbon still on."
   },
   "@pluginsAccess": {
     "description": "A badge: the plugin is asking for the capabilities listed beside it."
@@ -439,7 +471,6 @@
   "@pluginsSettingsFailed": {
     "description": "The Plugins page's notice when the plugin configuration could not be saved."
   },
-  "pluginsDeveloperDescription": "Load a plugin from a folder on this computer.",
   "pluginsFolder": "Plugin folder",
   "@pluginsFolder": {
     "description": "The label of the field naming the folder to load a plugin from."
