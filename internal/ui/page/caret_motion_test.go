@@ -86,3 +86,26 @@ func TestEveryPlaceMovesOneLineUpOrDown(t *testing.T) {
 		}
 	}
 }
+
+// Every stop's place in its surface's text, as laid out walking the
+// surface once, is where u16Of finds it on its own: through a code block's
+// fences and highlighted tokens, a list's markers and a mark's spelling.
+func TestStopsAreFoundWhereTheirOffsetsAre(t *testing.T) {
+	el := motionPage(t)
+	typeText(el, " and **bold** text")
+	checked := 0
+	for _, u := range el.Editor.layout.units {
+		for _, sl := range u.surfaces {
+			for _, st := range sl.stops {
+				ps := st.pres.Stops[st.i]
+				if want := sl.u16Of(ps.Offset(), ps.Caret.Stop); st.u != want {
+					t.Fatalf("stop %d of %q stands at %d, not %d", st.i, sl.text, st.u, want)
+				}
+				checked++
+			}
+		}
+	}
+	if checked < 200 {
+		t.Fatalf("only %d stops checked", checked)
+	}
+}
