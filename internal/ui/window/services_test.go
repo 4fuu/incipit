@@ -18,6 +18,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/caelyreth/incipit/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -436,7 +437,7 @@ func TestManualServiceReportsItsOutcome(t *testing.T) {
 	}}
 	host := fakeServiceHost(app, fake, nil)
 	app.services = host
-	host.sync([]serviceSpec{{id: "example"}})
+	host.sync([]serviceSpec{{id: "example", name: "Example"}})
 	change := appsettings.RunPluginService("example", "test")
 	app.applySettings(change)
 	app.applySettings(change)
@@ -447,15 +448,24 @@ func TestManualServiceReportsItsOutcome(t *testing.T) {
 		t.Fatalf("a different handler should still be idle, got %+v", run)
 	}
 	close(gate)
+	var notice string
 	waitForService(t, "failed manual test", func() bool {
 		run := app.Settings.PluginRun("example", "test")
-		return run != nil && !run.Running && run.Err == failure
+		notice = app.Notices.takeShort()
+		return run != nil && !run.Running && run.Err == failure && notice != ""
 	})
+	if !strings.Contains(notice, locales.PluginsServiceRunFailed()) {
+		t.Fatalf("failure notification = %q", notice)
+	}
 	app.applySettings(appsettings.RunPluginService("example", "sync"))
 	waitForService(t, "successful manual sync", func() bool {
 		run := app.Settings.PluginRun("example", "sync")
-		return run != nil && !run.Running && run.Err == nil
+		notice = app.Notices.takeShort()
+		return run != nil && !run.Running && run.Err == nil && notice != ""
 	})
+	if !strings.Contains(notice, locales.PluginsServiceSucceeded()) {
+		t.Fatalf("success notification = %q", notice)
+	}
 	if got := len(serviceCalls(fake, "test")); got != 1 {
 		t.Fatalf("manual test was dispatched %d times, want 1", got)
 	}
@@ -502,12 +512,14 @@ export async function sync() {
   host.notify("Synced 2 up");
 }`}})
 	app.applySettings(appsettings.RunPluginService("example", "sync"))
-	waitForService(t, "manual sync", func() bool {
+	var notice string
+	waitForService(t, "manual sync notification", func() bool {
 		run := app.Settings.PluginRun("example", "sync")
-		return run != nil && !run.Running
+		notice = app.Notices.takeShort()
+		return run != nil && !run.Running && notice != ""
 	})
-	if got := app.Notices.takeShort(); got != "Example: Synced 2 up" {
-		t.Fatalf("notification = %q, want the plugin's own message", got)
+	if notice != "Example: Synced 2 up" {
+		t.Fatalf("notification = %q, want the plugin's own message", notice)
 	}
 }
 
