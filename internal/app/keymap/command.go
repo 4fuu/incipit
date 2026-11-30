@@ -6,7 +6,9 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/phrases"
 	"github.com/caelyreth/incipit/internal/editor/policy"
+	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // CommandID is a command's stable identity: how menus, the palette, the
@@ -119,9 +121,9 @@ const (
 	Home       CommandID = "go.home"
 	ShowTrash  CommandID = "go.trash"
 
-	Typewriter CommandID = "window.typewriter"
-	Motion     CommandID = "window.motion"
-	Field      CommandID = "window.field"
+	Typewriter   CommandID = "window.typewriter"
+	Motion       CommandID = "window.motion"
+	Field        CommandID = "window.field"
 	Commands     CommandID = "app.commands"
 	Settings     CommandID = "app.settings"
 	Shortcuts    CommandID = "app.shortcuts"
@@ -143,29 +145,130 @@ type Command struct {
 	// message of the app's catalog; Label reads them.
 	Words string
 	Scope Scope
-	// Default is the key the command starts with; a zero chord is none.
+	// Default is the primary key the command starts with; a zero chord is none.
 	Default Chord
+	// Alternates are additional default keys that also run this command when it
+	// has not been overridden (such as Home alongside Cmd+Left on macOS).
+	Alternates []Chord
 	// Policy is the editor policy declaring an editing command.
 	Policy string
 }
 
-// Declared is every command: the editing commands the program's policies
-// declare (§9.1), in manifest order, each with its label's words and
-// default key, then the app's own. Editing commands sharing a key are
-// tried in this order, as Tab leaves a scope or, with none to leave,
+// Declared is every command for the current platform: the editing commands the
+// program's policies declare (§9.1), in manifest order, each with its label's
+// words and platform default keys, then the app's own. Editing commands sharing
+// a key are tried in this order, as Tab leaves a scope or, with none to leave,
 // nests. A command the platform's key runs, such as undo, is not listed.
 func Declared(catalog policy.Catalog) []Command {
+	return DeclaredFor(catalog, PlatformCurrent)
+}
+
+// DeclaredFor is Declared resolved for platform's keyboard conventions.
+func DeclaredFor(catalog policy.Catalog, platform Platform) []Command {
+	platform = platform.resolved()
 	app := appCommands()
 	out := make([]Command, 0, len(catalog.Commands)+len(app))
 	for _, c := range catalog.Commands {
 		if c.System {
 			continue
 		}
-		chord, _ := ParseChord(c.Key)
-		out = append(out, Command{ID: CommandID(c.ID), Words: c.Label, Scope: ScopeEditing,
-			Default: chord, Policy: c.Policy})
+		primary, alternates := defaultChordsFor(c, platform)
+		out = append(out, Command{
+			ID:         CommandID(c.ID),
+			Words:      c.Label,
+			Scope:      ScopeEditing,
+			Default:    primary,
+			Alternates: alternates,
+			Policy:     c.Policy,
+		})
 	}
 	return append(out, app...)
+}
+
+// textActionsFor maps standard editing intents to MyGo's platform text actions.
+func textActionsFor(intent vocab.Intent) []ui.TextAction {
+	switch in := intent.(type) {
+	case vocab.Move:
+		back := in.Dir == vocab.Backward
+		switch in.Unit {
+		case vocab.ByGrapheme:
+			return pickAction(back, ui.TextMoveLeft, ui.TextMoveRight)
+		case vocab.ByWord:
+			return pickAction(back, ui.TextMoveWordLeft, ui.TextMoveWordRight)
+		case vocab.ByParagraph:
+			return pickAction(back, ui.TextMoveParagraphUp, ui.TextMoveParagraphDown)
+		case vocab.ToPageEdge:
+			return pickAction(back, ui.TextMoveDocStart, ui.TextMoveDocEnd)
+		}
+	case vocab.VisualMove:
+		switch in.Dir {
+		case vocab.Up:
+			return []ui.TextAction{ui.TextMoveUp}
+		case vocab.Down:
+			return []ui.TextAction{ui.TextMoveDown}
+		case vocab.LineStart:
+			return []ui.TextAction{ui.TextMoveLineStart}
+		case vocab.LineEnd:
+			return []ui.TextAction{ui.TextMoveLineEnd}
+		case vocab.PageUp:
+			return []ui.TextAction{ui.TextMovePageUp}
+		case vocab.PageDown:
+			return []ui.TextAction{ui.TextMovePageDown}
+		}
+	case vocab.Delete:
+		back := in.Dir == vocab.Backward
+		switch in.Unit {
+		case vocab.ByGrapheme:
+			return pickAction(back, ui.TextDeleteBackward, ui.TextDeleteForward)
+		case vocab.ByWord:
+			return pickAction(back, ui.TextDeleteWordBackward, ui.TextDeleteWordForward)
+		case vocab.ToSlotEdge:
+			if back {
+				return []ui.TextAction{ui.TextDeleteLineStart}
+			}
+			return []ui.TextAction{ui.TextDeleteLineEnd, ui.TextDeleteParagraphEnd}
+		}
+	case vocab.Break:
+		return []ui.TextAction{ui.TextInsertNewline}
+	case vocab.SoftBreak:
+		return []ui.TextAction{ui.TextInsertSoftBreak}
+	}
+	return nil
+}
+
+func pickAction(first bool, a, b ui.TextAction) []ui.TextAction {
+	if first {
+		return []ui.TextAction{a}
+	}
+	return []ui.TextAction{b}
+}
+
+func defaultChordsFor(c policy.Command, platform Platform) (Chord, []Chord) {
+	if actions := textActionsFor(c.Intent); len(actions) > 0 {
+		style := platform.style()
+		var all []Chord
+		for _, action := range actions {
+			for _, native := range style.TextBindings(action) {
+				name, ok := native.Key.Name()
+				if !ok {
+					panic("keymap: unnamed key in TextBindings")
+				}
+				all = append(all, NewChord(name, NormalizeModifiers(native.Mods, platform)))
+			}
+		}
+		return all[0], all[1:]
+	}
+	primary, _ := ParseChord(c.Key)
+	var alternates []Chord
+	if platform == PlatformOther {
+		switch c.ID {
+		case "find.next":
+			alternates = []Chord{NewChord("f3", ModifiersNone)}
+		case "find.previous":
+			alternates = []Chord{NewChord("f3", ModifiersShift)}
+		}
+	}
+	return primary, alternates
 }
 
 // Label is the command's name in the language the app shows now: read
@@ -217,8 +320,10 @@ func appCommands() []Command {
 		{ID: EmptyTrash, Words: "commandEmptyTrash", Scope: ScopeLibrary,
 			Default: NewChord("backspace", ModifiersPrimary|ModifiersShift)},
 		{ID: ViewList, Words: "commandViewAsList", Scope: ScopeLibrary, Default: NewChord("l", ModifiersPrimary)},
-		{ID: Back, Words: "commandBack", Scope: ScopeLibrary, Default: NewChord("[", ModifiersPrimary)},
-		{ID: Forward, Words: "commandForward", Scope: ScopeLibrary, Default: NewChord("]", ModifiersPrimary)},
+		{ID: Back, Words: "commandBack", Scope: ScopeLibrary, Default: NewChord("[", ModifiersPrimary),
+			Alternates: []Chord{NewChord("back", ModifiersNone)}},
+		{ID: Forward, Words: "commandForward", Scope: ScopeLibrary, Default: NewChord("]", ModifiersPrimary),
+			Alternates: []Chord{NewChord("forward", ModifiersNone)}},
 		{ID: Home, Words: "commandHome", Scope: ScopeWindow, Default: NewChord("h", ModifiersPrimary|ModifiersShift)},
 		{ID: ShowTrash, Words: "commandTrash", Scope: ScopeWindow},
 		{ID: Field, Words: "commandShowField", Scope: ScopeWindow, Default: NewChord("0", ModifiersPrimary)},

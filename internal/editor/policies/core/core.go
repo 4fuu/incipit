@@ -65,7 +65,11 @@ var Policy = policy.Define(policy.CoreID, func(p *policy.P) {
 	policy.On(p, "command", policy.Intent[vocab.Command](), in, swallow).Any()
 
 	for _, c := range commands {
-		p.Command(c.id, c.label, c.intent, c.key)
+		if c.key != nil {
+			p.Command(c.id, c.label, c.intent, c.key)
+		} else {
+			p.Command(c.id, c.label, c.intent)
+		}
 	}
 
 	// The card's demonstration, played by the engine itself.
@@ -85,35 +89,37 @@ type command struct {
 	key    policy.CommandSetting
 }
 
-// The core commands: keymaps store these ids.
+// The core commands: keymaps store these ids. Standard text motion, deletion,
+// and line-break commands leave their default keys to the platform's text
+// conventions in internal/app/keymap (backed by MyGo's ui.KeyStyle).
 var commands = []command{
 	{"core.undo", "commands.undo", vocab.Undo{}, policy.SystemKey("primary+z")},
 	{"core.redo", "commands.redo", vocab.Redo{}, policy.SystemKey("shift+primary+z")},
 	{"core.selectAll", "commands.selectAll", vocab.SelectScope{}, policy.SystemKey("primary+a")},
 
-	{"core.left", "commands.left", vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, policy.Key("left")},
-	{"core.right", "commands.right", vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Forward}, policy.Key("right")},
-	{"core.wordLeft", "commands.wordLeft", vocab.Move{Unit: vocab.ByWord, Dir: vocab.Backward}, policy.Key("alt+left")},
-	{"core.wordRight", "commands.wordRight", vocab.Move{Unit: vocab.ByWord, Dir: vocab.Forward}, policy.Key("alt+right")},
-	{"core.lineStart", "commands.lineStart", vocab.VisualMove{Dir: vocab.LineStart}, policy.Key("primary+left")},
-	{"core.lineEnd", "commands.lineEnd", vocab.VisualMove{Dir: vocab.LineEnd}, policy.Key("primary+right")},
+	{"core.left", "commands.left", vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, nil},
+	{"core.right", "commands.right", vocab.Move{Unit: vocab.ByGrapheme, Dir: vocab.Forward}, nil},
+	{"core.wordLeft", "commands.wordLeft", vocab.Move{Unit: vocab.ByWord, Dir: vocab.Backward}, nil},
+	{"core.wordRight", "commands.wordRight", vocab.Move{Unit: vocab.ByWord, Dir: vocab.Forward}, nil},
+	{"core.lineStart", "commands.lineStart", vocab.VisualMove{Dir: vocab.LineStart}, nil},
+	{"core.lineEnd", "commands.lineEnd", vocab.VisualMove{Dir: vocab.LineEnd}, nil},
 	{"core.selectLine", "commands.selectLine", vocab.SelectLine{}, policy.Key("primary+l")},
-	{"core.up", "commands.up", vocab.VisualMove{Dir: vocab.Up}, policy.Key("up")},
-	{"core.down", "commands.down", vocab.VisualMove{Dir: vocab.Down}, policy.Key("down")},
-	{"core.paragraphUp", "commands.paragraphUp", vocab.Move{Unit: vocab.ByParagraph, Dir: vocab.Backward}, policy.Key("alt+up")},
-	{"core.paragraphDown", "commands.paragraphDown", vocab.Move{Unit: vocab.ByParagraph, Dir: vocab.Forward}, policy.Key("alt+down")},
-	{"core.pageStart", "commands.pageStart", vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Backward}, policy.Key("primary+up")},
-	{"core.pageEnd", "commands.pageEnd", vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Forward}, policy.Key("primary+down")},
-	{"core.pageUp", "commands.pageUp", vocab.VisualMove{Dir: vocab.PageUp}, policy.Key("pageup")},
-	{"core.pageDown", "commands.pageDown", vocab.VisualMove{Dir: vocab.PageDown}, policy.Key("pagedown")},
-	{"core.deleteBackward", "commands.deleteBackward", vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, policy.Key("backspace")},
-	{"core.deleteForward", "commands.deleteForward", vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Forward}, policy.Key("delete")},
-	{"core.deleteWordBackward", "commands.deleteWordBackward", vocab.Delete{Unit: vocab.ByWord, Dir: vocab.Backward}, policy.Key("alt+backspace")},
-	{"core.deleteWordForward", "commands.deleteWordForward", vocab.Delete{Unit: vocab.ByWord, Dir: vocab.Forward}, policy.Key("alt+delete")},
-	{"core.deleteToStart", "commands.deleteToStart", vocab.Delete{Unit: vocab.ToSlotEdge, Dir: vocab.Backward}, policy.Key("primary+backspace")},
-	{"core.deleteToEnd", "commands.deleteToEnd", vocab.Delete{Unit: vocab.ToSlotEdge, Dir: vocab.Forward}, policy.Key("primary+delete")},
-	{"core.break", "commands.break", vocab.Break{}, policy.Key("enter")},
-	{"core.softBreak", "commands.softBreak", vocab.SoftBreak{}, policy.Key("shift+enter")},
+	{"core.up", "commands.up", vocab.VisualMove{Dir: vocab.Up}, nil},
+	{"core.down", "commands.down", vocab.VisualMove{Dir: vocab.Down}, nil},
+	{"core.paragraphUp", "commands.paragraphUp", vocab.Move{Unit: vocab.ByParagraph, Dir: vocab.Backward}, nil},
+	{"core.paragraphDown", "commands.paragraphDown", vocab.Move{Unit: vocab.ByParagraph, Dir: vocab.Forward}, nil},
+	{"core.pageStart", "commands.pageStart", vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Backward}, nil},
+	{"core.pageEnd", "commands.pageEnd", vocab.Move{Unit: vocab.ToPageEdge, Dir: vocab.Forward}, nil},
+	{"core.pageUp", "commands.pageUp", vocab.VisualMove{Dir: vocab.PageUp}, nil},
+	{"core.pageDown", "commands.pageDown", vocab.VisualMove{Dir: vocab.PageDown}, nil},
+	{"core.deleteBackward", "commands.deleteBackward", vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, nil},
+	{"core.deleteForward", "commands.deleteForward", vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Forward}, nil},
+	{"core.deleteWordBackward", "commands.deleteWordBackward", vocab.Delete{Unit: vocab.ByWord, Dir: vocab.Backward}, nil},
+	{"core.deleteWordForward", "commands.deleteWordForward", vocab.Delete{Unit: vocab.ByWord, Dir: vocab.Forward}, nil},
+	{"core.deleteToStart", "commands.deleteToStart", vocab.Delete{Unit: vocab.ToSlotEdge, Dir: vocab.Backward}, nil},
+	{"core.deleteToEnd", "commands.deleteToEnd", vocab.Delete{Unit: vocab.ToSlotEdge, Dir: vocab.Forward}, nil},
+	{"core.break", "commands.break", vocab.Break{}, nil},
+	{"core.softBreak", "commands.softBreak", vocab.SoftBreak{}, nil},
 	{"core.leave", "commands.leave", vocab.Leave{}, policy.Key("tab")},
 	{"core.return", "commands.return", vocab.Return{}, policy.Key("shift+tab")},
 	{"core.dismiss", "commands.dismiss", vocab.Dismiss{}, policy.Key("escape")},

@@ -92,7 +92,7 @@ func (m Modifiers) String() string {
 }
 
 // Chord is one key pressed with a set of modifiers. Key is the key's stable
-// name (KeyName): a lowercase letter or digit, a US-layout punctuation
+// name (ui.Key.Name): a lowercase letter or digit, a US-layout punctuation
 // character, or a word such as "enter" or "left".
 type Chord struct {
 	Key       string

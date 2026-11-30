@@ -147,10 +147,20 @@ func TestClickAndArrowsMoveTheCaret(t *testing.T) {
 	tester.Key(0, ui.KeyLeft)
 	tester.Frame()
 	at := head().Pos.Offset
-	tester.Key(ui.Cmd, ui.KeyLeft)
+	tester.Key(0, ui.KeyHome)
 	tester.Frame()
 	if head().Pos.Offset != 0 || at == 0 {
-		t.Fatalf("line start: %v (was %d)", head(), at)
+		t.Fatalf("line start (Home): %v (was %d)", head(), at)
+	}
+	tester.Key(0, ui.KeyEnd)
+	tester.Frame()
+	if head().Pos.Offset != len("first") {
+		t.Fatalf("line end (End): %v", head())
+	}
+	tester.Key(0, ui.KeyHome)
+	tester.Frame()
+	if head().Pos.Offset != 0 {
+		t.Fatalf("line start again (Home): %v", head())
 	}
 	r, ok := tester.TextCaret()
 	if !ok {

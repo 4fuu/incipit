@@ -130,9 +130,7 @@ func (s State) Data() Data {
 				Policy:     command.Policy,
 				Overridden: keys.Overridden(command.ID),
 			}
-			if chord, ok := keys.ChordFor(command.ID); ok {
-				shortcut.Bindings = []keymap.Chord{chord}
-			}
+			shortcut.Bindings = keys.ChordsFor(command.ID)
 			data.Shortcuts = append(data.Shortcuts, shortcut)
 		}
 	}
