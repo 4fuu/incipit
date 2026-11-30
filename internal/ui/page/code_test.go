@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/egoist/mygo/ui"
@@ -181,5 +182,61 @@ func TestACodeBlockScrollsAcrossItsLongLines(t *testing.T) {
 	}
 	if code().surfaces[0].x >= left {
 		t.Fatal("the caret at the line's end did not glide the code along")
+	}
+}
+
+// A double click in a code block's opening fence selects the fence's run
+// it lands in, its backticks or its info string, not the code below; typed
+// text then takes the selected info string's place.
+func TestADoubleClickInAFenceSelectsItsRun(t *testing.T) {
+	el := newElement(t)
+	write(el, "```go", "x := 1")
+	typeText(el, "y := 2")
+	code := func() (*unitLayout, *surfaceLayout) {
+		for _, u := range el.Editor.layout.units {
+			if u.pres.Group == profile.GroupCode {
+				return u, u.surfaces[0]
+			}
+		}
+		t.Fatal("no code unit")
+		return nil, nil
+	}
+	// The fence's stops at the code's start: before its backticks (-6),
+	// after them (-3), and at its line's end (-1).
+	between := func(a, b int) (float32, float32) {
+		u, s := code()
+		ra, rb := s.caretRect(s.u16Of(0, a)), s.caretRect(s.u16Of(0, b))
+		x, y := u.origin(s)
+		return (ra.X+rb.X)/2 + x + el.column, ra.Y + y + ra.H/2 + el.Top - el.offset()
+	}
+	at := time.Unix(1000, 0)
+	doubleClick := func(x, y float32) doc.Selection {
+		for clicks := 1; clicks <= 2; clicks++ {
+			for _, kind := range []ui.InputKind{ui.InputPointerDown, ui.InputPointerUp} {
+				at = at.Add(time.Millisecond)
+				el.handle(ui.InputEvent{Kind: kind, X: x, Y: y, Clicks: clicks, Time: at}, ui.Services{})
+			}
+		}
+		return el.Editor.Selection()
+	}
+	if s := doubleClick(between(-6, -5)); s.Anchor.Stop != -6 || s.Head.Stop != -3 || s.Head.Offset != 0 {
+		t.Fatalf("a double click on the backticks selected %v..%v", s.Anchor, s.Head)
+	}
+	if s := doubleClick(between(-3, -2)); s.Anchor.Stop != -3 || s.Head.Stop != -1 || s.Head.Offset != 0 {
+		t.Fatalf("a double click on the info string selected %v..%v", s.Anchor, s.Head)
+	}
+	typeText(el, "rust")
+	s := el.Editor.Selection()
+	n, _ := el.Editor.Engine.Snapshot().Node(s.Head.Pos.Node)
+	if info := profile.CodeInfo(n); info != "rust" || s.Head.Stop != -1 {
+		t.Fatalf("typing over the selected info string left %q, the caret at stop %d", info, s.Head.Stop)
+	}
+	// The fence's stops now run from -8: its backticks to -5, "rust" to -1.
+	doubleClick(between(-5, -4))
+	el.Editor.Do(vocab.Delete{Unit: vocab.ByGrapheme, Dir: vocab.Backward}, at.Add(time.Millisecond))
+	s = el.Editor.Selection()
+	n, _ = el.Editor.Engine.Snapshot().Node(s.Head.Pos.Node)
+	if info := profile.CodeInfo(n); info != "" || n.Kind() != profile.Code {
+		t.Fatalf("deleting the selected info string left %q in a %v", info, n.Kind())
 	}
 }

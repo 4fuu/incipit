@@ -46,6 +46,9 @@ var Manifest = policy.Manifest{
 		// Return in a code block's closing fence leaves the block before
 		// the code's indents its new line.
 		policy.Over(notation.Policy, code.Policy, vocab.IntentBreak),
+		// A double click in a code block's opening fence selects the fence's
+		// run, its backticks or info string, not a word of the code.
+		policy.Over(notation.Policy, words.Policy, vocab.IntentPlace),
 		// Autocorrect finishes a word before typography shapes trailing
 		// punctuation.
 		policy.RunsBefore(spelling.Policy, typography.Policy, policy.PhaseCharacters),
