@@ -57,6 +57,9 @@ type State struct {
 	// pluginApproval is the install or developer load waiting for the
 	// person to approve the capabilities it asks.
 	pluginApproval *PluginApproval
+	// pluginMarket is true while the page shows the plugins available to
+	// install, the level above a plugin's full page.
+	pluginMarket bool
 	// pluginSelected is the listing whose full page the page shows.
 	pluginSelected string
 	// pluginSubpage is the level open below the detail.
@@ -142,7 +145,8 @@ func (s *State) Apply(change Change) (Outcome, error) {
 	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
 		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
 		ChangePluginFetched, ChangePluginInstalled, ChangePluginReadme,
-		ChangePluginOpen, ChangePluginClose, ChangePluginAccessOpen, ChangePluginAccessClose,
+		ChangePluginOpen, ChangePluginClose, ChangePluginMarketOpen, ChangePluginMarketClose,
+		ChangePluginAccessOpen, ChangePluginAccessClose,
 		ChangePluginOptionsOpen, ChangePluginOptionsClose:
 		return s.applyPlugins(change)
 	case ChangePluginRun:

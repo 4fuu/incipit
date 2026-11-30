@@ -209,7 +209,7 @@
     "description": "A category of Settings: plugins that add editing behavior."
   },
   "categoryPluginsDescription": "Extend Incipit with plugins.",
-  "pluginsKeywords": "Plugins Extensions Add-ons Install Update Remove Enable Disable Browse Refresh Stars Installed Sources Developer Folder Trust Risk",
+  "pluginsKeywords": "Plugins Extensions Add-ons Install Update Remove Enable Disable Browse Market Discover Refresh Stars Installed Sources Developer Folder Trust Risk",
   "pluginsEnable": "Enable plugins",
   "@pluginsEnable": {
     "description": "The Plugins category's master switch, and its card's title."
@@ -242,6 +242,18 @@
   "pluginsBackToList": "All plugins",
   "@pluginsBackToList": {
     "description": "The action that closes a plugin's full page and returns to the cards."
+  },
+  "pluginsMarket": "Plugin market",
+  "@pluginsMarket": {
+    "description": "The Plugins category's entry to the plugins available to install."
+  },
+  "pluginsMarketDescription": "Browse plugins from the registry and GitHub, and install the ones you want.",
+  "@pluginsMarketDescription": {
+    "description": "The market page's explanation, under its title."
+  },
+  "pluginsMarketBrowse": "Browse available plugins",
+  "@pluginsMarketBrowse": {
+    "description": "The Plugins category's action that opens the market."
   },
   "pluginsStars": "{count, plural, one {# star} other {# stars}}",
   "@pluginsStars": {
@@ -293,19 +305,15 @@
   },
   "pluginsLoadFromFolder": "Load from folder",
   "@pluginsLoadFromFolder": {
-    "description": "The marketplace action that opens the developer folder loader."
+    "description": "The Plugins category's card that loads a developer plugin from a folder."
   },
   "pluginsDetailDescription": "About this plugin, its README, and its access.",
   "@pluginsDetailDescription": {
     "description": "The description of one plugin's full page."
   },
-  "pluginsCardAbout": "About, README and access",
-  "@pluginsCardAbout": {
+  "pluginsDetails": "Details, README and access",
+  "@pluginsDetails": {
     "description": "A plugin card's row that opens its full page."
-  },
-  "pluginsTurnOnToEnable": "Turn on plugins to enable this one.",
-  "@pluginsTurnOnToEnable": {
-    "description": "An installed plugin card while the plugin host is off."
   },
   "pluginsOpenHomepage": "Homepage",
   "@pluginsOpenHomepage": {
@@ -327,11 +335,18 @@
   "@pluginsGrantedStorage": {
     "description": "An installed plugin's granted access to the notebook."
   },
-  "pluginsNone": "No plugins yet.",
-  "@pluginsNone": {
-    "description": "The Plugins category's empty state when no plugin is installed or fetched."
+  "pluginsMarketEmpty": "No plugins available.",
+  "@pluginsMarketEmpty": {
+    "description": "The market's empty state when the sources offer nothing to install."
   },
-  "pluginsNoneDescription": "Refresh to look for plugins, or load one from a folder.",
+  "pluginsMarketEmptyDescription": "Refresh to look for plugins.",
+  "@pluginsMarketEmptyDescription": {
+    "description": "The market's empty state explains how to look for plugins."
+  },
+  "pluginsMarketNoMatches": "No plugins match these words.",
+  "@pluginsMarketNoMatches": {
+    "description": "The market's empty state when the field's words find none of the available plugins."
+  },
   "pluginsVersion": "v{version}",
   "@pluginsVersion": {
     "description": "A plugin's release number, as in v1.2.0."

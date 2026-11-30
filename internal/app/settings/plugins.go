@@ -55,10 +55,10 @@ const (
 	PluginNoticeLoad
 )
 
-// PluginListing is one plugin the unified page lists: a market entry, an
-// installed plugin, or both, with the release this build can install. A
-// listing whose Version is zero is installed only, as a developer folder
-// load or a plugin whose publisher offers no compatible release.
+// PluginListing is one plugin the page lists: a market entry, an installed
+// plugin, or both, with the release this build can install. A listing whose
+// Version is zero is installed only, as a developer folder load or a plugin
+// whose publisher offers no compatible release.
 type PluginListing struct {
 	Entry   plugins.Entry
 	Version plugins.Version
@@ -166,9 +166,9 @@ type PluginService struct {
 	RunsWhileHidden bool
 }
 
-// PluginsData is the Plugins page's declarative snapshot: one list of
-// installed and market plugins, each drawn as its own card, and the detail
-// page or subpage open over it.
+// PluginsData is the Plugins page's declarative snapshot: the management
+// cards for installed plugins, the market's available plugins, and the
+// market or detail page open over them.
 type PluginsData struct {
 	// Available is false when the build has no plugin host.
 	Available bool
@@ -183,6 +183,9 @@ type PluginsData struct {
 	DiscoverNotice *PluginNotice
 	// Pending is the plugin the page asks the person to approve, or nil.
 	Pending *PluginApproval
+	// Market is true while the page shows the plugins available to
+	// install, above a plugin's full page.
+	Market bool
 	// Detail is the listing whose full page the page shows, or nil.
 	Detail *PluginDetail
 	// Subpage is the level open below the list or the detail.
@@ -267,6 +270,16 @@ func ClosePlugin() Change {
 	return Change{Kind: ChangePluginClose}
 }
 
+// OpenPluginMarket shows the plugins available to install.
+func OpenPluginMarket() Change {
+	return Change{Kind: ChangePluginMarketOpen}
+}
+
+// ClosePluginMarket returns to the Plugins category's cards.
+func ClosePluginMarket() Change {
+	return Change{Kind: ChangePluginMarketClose}
+}
+
 // OpenPluginAccess shows the selected plugin's access subpage.
 func OpenPluginAccess() Change {
 	return Change{Kind: ChangePluginAccessOpen}
@@ -306,6 +319,9 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 	case ChangePluginsEnabled:
 		config := s.Plugins.Config()
 		if config.Enabled == change.Value {
+			if !change.Value {
+				s.closePluginPage()
+			}
 			s.pluginNotice = nil
 			return Outcome{Applied: true}, nil
 		}
@@ -326,6 +342,9 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		if err := s.Plugins.SetConfig(config); err != nil {
 			s.noticePlugin(PluginNoticeSettings, locales.PluginsSettingsFailed(), err)
 			return Outcome{Applied: true}, nil
+		}
+		if !change.Value {
+			s.closePluginPage()
 		}
 		if change.Value {
 			s.pluginRiskAccepted = true
@@ -502,6 +521,19 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		s.pluginSelected = ""
 		s.pluginSubpage = PluginSubpageNone
 		s.clearPluginReadme()
+		return Outcome{Applied: true}, nil
+	case ChangePluginMarketOpen:
+		if s.pluginMarket && s.pluginSelected == "" && s.pluginSubpage == PluginSubpageNone {
+			return Outcome{Applied: true}, nil
+		}
+		s.closePluginPage()
+		s.pluginMarket = true
+		return Outcome{Applied: true}, nil
+	case ChangePluginMarketClose:
+		if !s.pluginMarket {
+			return Outcome{}, nil
+		}
+		s.closePluginPage()
 		return Outcome{Applied: true}, nil
 	case ChangePluginAccessOpen:
 		if s.pluginSelected == "" || s.pluginSubpage == PluginSubpageAccess {
@@ -800,6 +832,7 @@ func (s State) pluginsData() PluginsData {
 		Installed:      len(installed),
 		DiscoverNotice: s.pluginDiscoverNotice,
 		Pending:        pending,
+		Market:         s.pluginMarket,
 		Detail:         detail,
 		Subpage:        s.pluginSubpage,
 		Browsed:        s.pluginBrowsed,
@@ -1035,6 +1068,14 @@ func (s *State) clearPluginReadme() {
 	s.pluginReadmeKey = ""
 	s.pluginReadme = ""
 	s.pluginReadmeFailed = false
+}
+
+// closePluginPage returns to the Plugins category's management cards.
+func (s *State) closePluginPage() {
+	s.pluginMarket = false
+	s.pluginSelected = ""
+	s.pluginSubpage = PluginSubpageNone
+	s.clearPluginReadme()
 }
 
 // pluginDeclCache remembers which installed versions declare a service

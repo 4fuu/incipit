@@ -809,11 +809,11 @@ func (msgs Messages) CategoryPluginsDescription() string {
 	return Catalog.Format(msgs.locale, "categoryPluginsDescription", nil)
 }
 
-// PluginsKeywords says "Plugins Extensions Add-ons Install Update Remove Enable Disable Browse Refresh Stars Installed Sources Developer Fold…"
+// PluginsKeywords says "Plugins Extensions Add-ons Install Update Remove Enable Disable Browse Market Discover Refresh Stars Installed Source…"
 // in the language the app shows.
 func PluginsKeywords() string { return In(i18n.Locale()).PluginsKeywords() }
 
-// PluginsKeywords says "Plugins Extensions Add-ons Install Update Remove Enable Disable Browse Refresh Stars Installed Sources Developer Fold…"
+// PluginsKeywords says "Plugins Extensions Add-ons Install Update Remove Enable Disable Browse Market Discover Refresh Stars Installed Source…"
 // in the language of msgs.
 func (msgs Messages) PluginsKeywords() string {
 	return Catalog.Format(msgs.locale, "pluginsKeywords", nil)
@@ -939,6 +939,48 @@ func PluginsBackToList() string { return In(i18n.Locale()).PluginsBackToList() }
 // The action that closes a plugin's full page and returns to the cards.
 func (msgs Messages) PluginsBackToList() string {
 	return Catalog.Format(msgs.locale, "pluginsBackToList", nil)
+}
+
+// PluginsMarket says "Plugin market"
+// in the language the app shows.
+//
+// The Plugins category's entry to the plugins available to install.
+func PluginsMarket() string { return In(i18n.Locale()).PluginsMarket() }
+
+// PluginsMarket says "Plugin market"
+// in the language of msgs.
+//
+// The Plugins category's entry to the plugins available to install.
+func (msgs Messages) PluginsMarket() string {
+	return Catalog.Format(msgs.locale, "pluginsMarket", nil)
+}
+
+// PluginsMarketDescription says "Browse plugins from the registry and GitHub, and install the ones you want."
+// in the language the app shows.
+//
+// The market page's explanation, under its title.
+func PluginsMarketDescription() string { return In(i18n.Locale()).PluginsMarketDescription() }
+
+// PluginsMarketDescription says "Browse plugins from the registry and GitHub, and install the ones you want."
+// in the language of msgs.
+//
+// The market page's explanation, under its title.
+func (msgs Messages) PluginsMarketDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsMarketDescription", nil)
+}
+
+// PluginsMarketBrowse says "Browse available plugins"
+// in the language the app shows.
+//
+// The Plugins category's action that opens the market.
+func PluginsMarketBrowse() string { return In(i18n.Locale()).PluginsMarketBrowse() }
+
+// PluginsMarketBrowse says "Browse available plugins"
+// in the language of msgs.
+//
+// The Plugins category's action that opens the market.
+func (msgs Messages) PluginsMarketBrowse() string {
+	return Catalog.Format(msgs.locale, "pluginsMarketBrowse", nil)
 }
 
 // PluginsStars says "{count, plural, one {# star} other {# stars}}"
@@ -1114,13 +1156,13 @@ func (msgs Messages) PluginsInstalledVersion(version string) string {
 // PluginsLoadFromFolder says "Load from folder"
 // in the language the app shows.
 //
-// The marketplace action that opens the developer folder loader.
+// The Plugins category's card that loads a developer plugin from a folder.
 func PluginsLoadFromFolder() string { return In(i18n.Locale()).PluginsLoadFromFolder() }
 
 // PluginsLoadFromFolder says "Load from folder"
 // in the language of msgs.
 //
-// The marketplace action that opens the developer folder loader.
+// The Plugins category's card that loads a developer plugin from a folder.
 func (msgs Messages) PluginsLoadFromFolder() string {
 	return Catalog.Format(msgs.locale, "pluginsLoadFromFolder", nil)
 }
@@ -1139,32 +1181,18 @@ func (msgs Messages) PluginsDetailDescription() string {
 	return Catalog.Format(msgs.locale, "pluginsDetailDescription", nil)
 }
 
-// PluginsCardAbout says "About, README and access"
+// PluginsDetails says "Details, README and access"
 // in the language the app shows.
 //
 // A plugin card's row that opens its full page.
-func PluginsCardAbout() string { return In(i18n.Locale()).PluginsCardAbout() }
+func PluginsDetails() string { return In(i18n.Locale()).PluginsDetails() }
 
-// PluginsCardAbout says "About, README and access"
+// PluginsDetails says "Details, README and access"
 // in the language of msgs.
 //
 // A plugin card's row that opens its full page.
-func (msgs Messages) PluginsCardAbout() string {
-	return Catalog.Format(msgs.locale, "pluginsCardAbout", nil)
-}
-
-// PluginsTurnOnToEnable says "Turn on plugins to enable this one."
-// in the language the app shows.
-//
-// An installed plugin card while the plugin host is off.
-func PluginsTurnOnToEnable() string { return In(i18n.Locale()).PluginsTurnOnToEnable() }
-
-// PluginsTurnOnToEnable says "Turn on plugins to enable this one."
-// in the language of msgs.
-//
-// An installed plugin card while the plugin host is off.
-func (msgs Messages) PluginsTurnOnToEnable() string {
-	return Catalog.Format(msgs.locale, "pluginsTurnOnToEnable", nil)
+func (msgs Messages) PluginsDetails() string {
+	return Catalog.Format(msgs.locale, "pluginsDetails", nil)
 }
 
 // PluginsOpenHomepage says "Homepage"
@@ -1241,30 +1269,48 @@ func (msgs Messages) PluginsGrantedStorage() string {
 	return Catalog.Format(msgs.locale, "pluginsGrantedStorage", nil)
 }
 
-// PluginsNone says "No plugins yet."
+// PluginsMarketEmpty says "No plugins available."
 // in the language the app shows.
 //
-// The Plugins category's empty state when no plugin is installed or
-// fetched.
-func PluginsNone() string { return In(i18n.Locale()).PluginsNone() }
+// The market's empty state when the sources offer nothing to install.
+func PluginsMarketEmpty() string { return In(i18n.Locale()).PluginsMarketEmpty() }
 
-// PluginsNone says "No plugins yet."
+// PluginsMarketEmpty says "No plugins available."
 // in the language of msgs.
 //
-// The Plugins category's empty state when no plugin is installed or
-// fetched.
-func (msgs Messages) PluginsNone() string {
-	return Catalog.Format(msgs.locale, "pluginsNone", nil)
+// The market's empty state when the sources offer nothing to install.
+func (msgs Messages) PluginsMarketEmpty() string {
+	return Catalog.Format(msgs.locale, "pluginsMarketEmpty", nil)
 }
 
-// PluginsNoneDescription says "Refresh to look for plugins, or load one from a folder."
+// PluginsMarketEmptyDescription says "Refresh to look for plugins."
 // in the language the app shows.
-func PluginsNoneDescription() string { return In(i18n.Locale()).PluginsNoneDescription() }
+//
+// The market's empty state explains how to look for plugins.
+func PluginsMarketEmptyDescription() string { return In(i18n.Locale()).PluginsMarketEmptyDescription() }
 
-// PluginsNoneDescription says "Refresh to look for plugins, or load one from a folder."
+// PluginsMarketEmptyDescription says "Refresh to look for plugins."
 // in the language of msgs.
-func (msgs Messages) PluginsNoneDescription() string {
-	return Catalog.Format(msgs.locale, "pluginsNoneDescription", nil)
+//
+// The market's empty state explains how to look for plugins.
+func (msgs Messages) PluginsMarketEmptyDescription() string {
+	return Catalog.Format(msgs.locale, "pluginsMarketEmptyDescription", nil)
+}
+
+// PluginsMarketNoMatches says "No plugins match these words."
+// in the language the app shows.
+//
+// The market's empty state when the field's words find none of the
+// available plugins.
+func PluginsMarketNoMatches() string { return In(i18n.Locale()).PluginsMarketNoMatches() }
+
+// PluginsMarketNoMatches says "No plugins match these words."
+// in the language of msgs.
+//
+// The market's empty state when the field's words find none of the
+// available plugins.
+func (msgs Messages) PluginsMarketNoMatches() string {
+	return Catalog.Format(msgs.locale, "pluginsMarketNoMatches", nil)
 }
 
 // PluginsVersion says "v{version}"

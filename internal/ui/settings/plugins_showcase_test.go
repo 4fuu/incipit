@@ -148,24 +148,43 @@ export async function predict(req) { return { text: "" }; }`)
 	product, state := pluginsPage(t, host)
 	tester := ui.NewTester(state.cardsWidth(920, appsettings.Plugins), 960, 3200)
 	tester.Frame()
+	if !tester.HasText(locales.PluginsMarket()) || !tester.HasText("云同步") {
+		t.Fatalf("management is missing the market entry or the installed plugin: %v", tester.Texts())
+	}
+	shootPlugins(t, tester, "zh-plugins-management")
+
+	openPageMarket(t, tester)
+	shootPlugins(t, tester, "zh-plugins-market-empty")
 	if err := tester.Click(locales.PluginsRefresh()); err != nil {
 		t.Fatal(err)
 	}
 	tester.Advance(time.Second)
 	tester.Frame()
-	shootPlugins(t, tester, "zh-plugins-native-cards")
+	for _, want := range []string{"字数统计", "大纲导航", "每日笔记", locales.PluginsInstalledBadge()} {
+		if !slices.Contains(tester.Texts(), want) {
+			t.Fatalf("market is missing %q: %v", want, tester.Texts())
+		}
+	}
+	shootPlugins(t, tester, "zh-plugins-market")
 
 	state.Query = "同步"
 	tester.Frame()
-	shootPlugins(t, tester, "zh-plugins-native-search")
+	if !slices.Contains(tester.Texts(), "云同步") || slices.Contains(tester.Texts(), "字数统计") {
+		t.Fatalf("market search did not narrow: %v", tester.Texts())
+	}
+	shootPlugins(t, tester, "zh-plugins-market-search")
 	state.Query = ""
 	tester.Frame()
 
-	if err := tester.Click(locales.PluginsOpenNamed("云同步")); err != nil {
-		t.Fatal(err)
+	openPagePlugin(t, tester, "大纲导航")
+	shootPlugins(t, tester, "zh-plugin-market-detail")
+	if !slices.Contains(tester.Texts(), locales.PluginsMarket()) {
+		t.Fatalf("the market detail has no way back to the market: %v", tester.Texts())
 	}
-	tester.Advance(time.Second)
-	tester.Frame()
+	clickPluginButton(t, tester, locales.PluginsMarket())
+	closePageMarket(t, tester)
+
+	openPagePlugin(t, tester, "云同步")
 	texts := tester.Texts()
 	for _, want := range []string{locales.PluginsServices(), locales.PluginsRunNow()} {
 		if !slices.Contains(texts, want) {
@@ -213,6 +232,9 @@ export async function predict(req) { return { text: "" }; }`)
 	state.Data = product.Data()
 	riskTester := ui.NewTester(state.cardsWidth(920, appsettings.Plugins), 960, 3200)
 	riskTester.Frame()
+	if riskTester.HasText(locales.PluginsMarket()) || riskTester.HasText("云同步") {
+		t.Fatalf("the disabled category shows more than the master: %v", riskTester.Texts())
+	}
 	master, ok := riskTester.AccessByRole(ui.RoleSwitch, locales.PluginsEnable())
 	if !ok {
 		t.Fatalf("no master switch: %#v", riskTester.AccessAll())

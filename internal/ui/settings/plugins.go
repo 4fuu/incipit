@@ -28,7 +28,7 @@ func (s *State) pluginDetailPage(c *ui.Context, semantic theme.Theme, detail *ap
 		s.pluginOptionsPage(c, semantic, detail, animate)
 		return
 	}
-	s.pluginBack(c, semantic, "plugin-back", locales.PluginsBackToList(), animate, func() {
+	s.pluginBack(c, semantic, "plugin-back", pluginBackLabel(s.Data.Plugins), animate, func() {
 		s.apply(appsettings.ClosePlugin())
 	})
 	ui.Column(c).WidthPercent(100).MinWidth(0).PaddingX(inset).
@@ -99,6 +99,15 @@ func (s *State) pluginDetailPage(c *ui.Context, semantic theme.Theme, detail *ap
 	if c.Shortcut(0, ui.KeyEscape) {
 		s.apply(appsettings.ClosePlugin())
 	}
+}
+
+// pluginBackLabel names where a detail page returns: the market it was
+// opened from, or the category's management cards.
+func pluginBackLabel(data appsettings.PluginsData) string {
+	if data.Market {
+		return locales.PluginsMarket()
+	}
+	return locales.PluginsBackToList()
 }
 
 // pluginDetailMeta is a detail page's author, stars, update time and both
