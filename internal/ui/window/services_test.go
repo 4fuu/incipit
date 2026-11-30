@@ -492,6 +492,25 @@ export async function sync() {
 	}
 }
 
+func TestManualServiceKeepsPluginNotification(t *testing.T) {
+	app := serviceTestApp(t)
+	host := newServiceHost(app)
+	app.services = host
+	host.sync([]serviceSpec{{id: "example", name: "Example", source: `
+export function build(host) { host.service({handler: "sync"}); }
+export async function sync() {
+  host.notify("Synced 2 up");
+}`}})
+	app.applySettings(appsettings.RunPluginService("example", "sync"))
+	waitForService(t, "manual sync", func() bool {
+		run := app.Settings.PluginRun("example", "sync")
+		return run != nil && !run.Running
+	})
+	if got := app.Notices.takeShort(); got != "Example: Synced 2 up" {
+		t.Fatalf("notification = %q, want the plugin's own message", got)
+	}
+}
+
 func TestHiddenRunsOneHeartbeatForWhileHiddenServices(t *testing.T) {
 	app := serviceTestApp(t)
 	app.pageElement()

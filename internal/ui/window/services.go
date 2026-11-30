@@ -232,6 +232,9 @@ func newServiceHost(app *AppState) *serviceHost {
 					return
 				}
 				lastNotice = time.Now()
+				if p := host.plugin(spec.id); p != nil {
+					p.noticeSeq.Add(1)
+				}
 				host.app.Notices.Notify(locales.PluginsNotification(spec.name, message))
 			},
 			"log": func(message string) {
@@ -271,10 +274,11 @@ func newServiceHost(app *AppState) *serviceHost {
 
 // servicePlugin is one enabled plugin's runtime and its scheduled work.
 type servicePlugin struct {
-	spec   serviceSpec
-	ctx    context.Context
-	cancel context.CancelFunc
-	closed atomic.Bool
+	spec      serviceSpec
+	ctx       context.Context
+	cancel    context.CancelFunc
+	closed    atomic.Bool
+	noticeSeq atomic.Uint64
 
 	call sync.Mutex
 	rt   serviceRuntime
@@ -857,6 +861,7 @@ func (a *AppState) runPluginService(id, handler string) {
 		p.setStorage(a.serviceSheetsFor(id))
 	}
 	req := map[string]any{"sheets": a.serviceSheetIDs(), "hidden": a.windowHidden.Load(), "manual": true}
+	noticeSeq := p.noticeSeq.Load()
 	timeout := 5 * time.Minute
 	for _, t := range p.tickersSnapshot() {
 		if t.handler == handler && t.timeout > timeout {
@@ -886,7 +891,9 @@ func (a *AppState) runPluginService(id, handler string) {
 				status, detail = locales.PluginsServiceRunFailed(), locales.PluginsServiceFailed(err.Error())
 			}
 			host.appendPluginLog(id, locales.PluginsRunLog(handler, detail))
-			a.Notices.Notify(locales.PluginsNotification(p.spec.name, status))
+			if p.noticeSeq.Load() == noticeSeq {
+				a.Notices.Notify(locales.PluginsNotification(p.spec.name, status))
+			}
 		})
 	}()
 }
