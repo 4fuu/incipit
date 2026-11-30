@@ -1,3 +1,11 @@
+### 1.0.0-alpha.9
+
+Faster, wider code blocks.
+
+- **Snappier code blocks:** Moving the caret and typing inside a code block no longer lag. Each keystroke responds at once, even in long blocks.
+- **Code lines stay whole:** A line of code wider than its block no longer wraps. The block scrolls sideways instead, with a sideways swipe or wheel over it, and follows the caret when it moves past what is shown.
+- **Double-click the language name:** Double-clicking the language name on a code block's opening line selects just that name, ready to retype, instead of selecting the code below. Double-clicking its backticks selects the backticks.
+
 ### 1.0.0-alpha.8
 
 Smooth mouse-wheel scrolling, richer code highlighting, and steadier arrow keys in code blocks.
