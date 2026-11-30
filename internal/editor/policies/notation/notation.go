@@ -122,6 +122,10 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 	policy.On(p, "leave-info", policy.Intent[vocab.Break](), fence.Inside(), leaveInfo[vocab.Break])
 	policy.On(p, "exit-info", policy.Intent[vocab.Leave](), fence.Inside(), leaveInfo[vocab.Leave])
 	policy.On(p, "nest-in-fence", policy.Intent[profile.Nest](), fence.Inside(), swallowFence[markerGhost])
+	// An input method composes where its commit lands: in the info string
+	// at the caret, and among the backticks nowhere, as typing is kept out.
+	compose := policy.Intent[vocab.Compose]()
+	policy.On(p, "compose-info", compose, fence.Inside(), composeInfo).Caret().Range()
 	// The closing fence ends the code: what is typed in it is the code's
 	// last, and deleting a backtick of it unfences the block.
 	policy.On(p, "type-in-closing-fence", policy.Typed(), k.fences.Inside(), typeBeforeFence)
@@ -132,6 +136,7 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 		When(policy.Behind(k.fences))
 	policy.On(p, "step-down-in-closing-fence", back, k.fences.Inside(), stepClosingFence)
 	policy.On(p, "nest-in-closing-fence", policy.Intent[profile.Nest](), k.fences.Inside(), swallowFence[closingFence])
+	policy.On(p, "compose-before-closing-fence", compose, policy.Or(k.fences.Inside(), k.fences.Behind()), composeBeforeFence)
 
 	// Among a marker's glyphs, they are the marker's to edit: deleting one
 	// behind or ahead steps it down, and a glyph typed there or before the
@@ -149,6 +154,12 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 	// it and leaves the caret where it was, as a checkbox does.
 	// A click is matched where it lands, which its rule's place (the
 	// caret's) cannot say, so the box is looked for there.
+	// What is typed among a marker's or a sign's glyphs lands past them,
+	// as before a marker at its block's start, and so does an input
+	// method's commit, which composes there.
+	policy.On(p, "compose-past-marker", compose, policy.Or(k.markers.Inside(), k.markers.Ahead()), composePast[markerGhost])
+	policy.On(p, "compose-past-sign", compose, k.signs.Inside(), composePast[markGhost])
+
 	policy.On(p, "toggle-task-box", policy.Typed("x", "X", " "), k.markers.Key(profile.Item).Inside(), toggleBox)
 	policy.On(p, "click-task-box", policy.Clicking(vocab.SingleClick), policy.Slot.Inside(),
 		func(c *policy.Ctx, in vocab.Place, _ policy.At[doc.SlotRef]) policy.Result { return clickBox(c, k, in) }).Any()
@@ -610,6 +621,40 @@ func leaveInfo[I vocab.Intent](c *policy.Ctx, _ I, at policy.At[markerGhost]) po
 		return policy.Pass
 	}
 	return policy.Reveal(doc.Collapsed(doc.Caret{Pos: doc.At(at.Slot, 0)}))
+}
+
+// composeInfo composes in a code block's info string at the caret, what
+// is selected in it taken out first, as typing takes it; among the fence's
+// backticks, where typed text is kept out, it shows nothing.
+func composeInfo(c *policy.Ctx, in vocab.Compose, at policy.At[markerGhost]) policy.Result {
+	from, _ := infoStops(at.Fact)
+	if sel := c.Selection(); sel.IsCollapsed() && sel.Head.Stop < from {
+		return policy.Swallow
+	}
+	lo, hi, keep, ok := infoSelection(c, at)
+	switch {
+	case !ok:
+		return policy.Swallow
+	case lo == hi || c.Composition() != nil:
+		return policy.Compose(c, in, c.Head())
+	}
+	info := at.Data.Marker.Info
+	res := setInfo(c, at.Node, info[:graphemeOffset(info, lo)]+info[graphemeOffset(info, hi):], keep)
+	comp := policy.Compose(c, in, res.Selection.Head)
+	comp.Edits, comp.Selection = res.Edits, res.Selection
+	return comp
+}
+
+// composeBeforeFence composes at a code block's end, before its closing
+// fence, where text typed in the fence lands.
+func composeBeforeFence(c *policy.Ctx, in vocab.Compose, at policy.At[closingFence]) policy.Result {
+	return policy.Compose(c, in, at.Fact.Outer.From.Caret(at.Slot))
+}
+
+// composePast composes past a ghost's glyphs, where text typed among them
+// lands.
+func composePast[T any](c *policy.Ctx, in vocab.Compose, at policy.At[T]) policy.Result {
+	return policy.Compose(c, in, at.Fact.Outer.To.Caret(at.Slot))
 }
 
 // swallowFence keeps nesting out of a code block's fences, which hold no code

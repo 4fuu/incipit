@@ -9,10 +9,11 @@ import (
 )
 
 // Composition is an active IME composition: the preedit text shown at a
-// point, which is view state, not document content. A commit arrives as a
+// caret, among the stops at its offset where the commit's text will
+// stand, which is view state, not document content. A commit arrives as a
 // Type intent, as typing does.
 type Composition struct {
-	At       doc.Pos
+	At       doc.Caret
 	Text     string
 	Selected [2]int
 }
@@ -239,6 +240,30 @@ func Do(edits ...vocab.Edit) Result { return Result{Edits: edits} }
 
 // Select returns a result setting the selection.
 func Select(s doc.Selection) Result { return Result{Selection: &s} }
+
+// Compose shows an input method's preedit at caret at, the stop where
+// its commit will land: a composition already shown stays where it
+// stands, and a selection is cleared first, the preedit at its start.
+func Compose(c *Ctx, in vocab.Compose, at doc.Caret) Result {
+	if in.Preedit == "" {
+		return Result{EndComposition: true}
+	}
+	res := Result{}
+	if cur := c.Composition(); cur != nil {
+		at = cur.At
+	} else if clear, from, ok := c.Clearing(); ok {
+		res.Edits = []vocab.Edit{clear}
+		// The composition point is in pre-edit positions; deleting the
+		// selection collapses onto its start, which maps to itself.
+		at = doc.CaretAt(from)
+		if lo, _ := c.Selection().Ordered(c.Doc()); lo.Pos == from {
+			at = lo
+		}
+	}
+	res.Composition = &Composition{At: at, Text: in.Preedit, Selected: in.Selected}
+	res.Effects = []Effect{{Kind: EffectReveal}}
+	return res
+}
 
 // Reveal sets the selection and scrolls it into view.
 func Reveal(s doc.Selection) Result {

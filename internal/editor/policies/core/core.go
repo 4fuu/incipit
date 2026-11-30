@@ -657,24 +657,9 @@ func cut(c *policy.Ctx, _ vocab.Cut, _ policy.At[doc.SlotRef]) policy.Result {
 	return policy.Swallow
 }
 
-// compose sets the preedit at the caret, replacing a selection first.
+// compose shows the preedit at the caret, among the stops there.
 func compose(c *policy.Ctx, in vocab.Compose, _ policy.At[doc.SlotRef]) policy.Result {
-	if in.Preedit == "" {
-		return policy.Result{EndComposition: true}
-	}
-	res := policy.Result{}
-	at := c.Head().Pos
-	if cur := c.Composition(); cur != nil {
-		at = cur.At
-	} else if clear, from, ok := c.Clearing(); ok {
-		res.Edits = []vocab.Edit{clear}
-		at = from
-		// The composition point is in pre-edit positions; deleting the
-		// selection collapses onto its start, which maps to itself.
-	}
-	res.Composition = &policy.Composition{At: at, Text: in.Preedit, Selected: in.Selected}
-	res.Effects = []policy.Effect{{Kind: policy.EffectReveal}}
-	return res
+	return policy.Compose(c, in, c.Head())
 }
 
 // --- scope and structure --------------------------------------------------------------
