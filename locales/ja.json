@@ -1029,5 +1029,9 @@
   "commandCloseWindow": "ウインドウを閉じる",
   "save": "保存",
   "pluginsServices": "サービス",
-  "pluginsRunNow": "今すぐ実行"
+  "pluginsRunNow": "今すぐ実行",
+  "pluginsServiceRunning": "実行中…",
+  "pluginsServiceSucceeded": "正常に完了しました",
+  "pluginsServiceUnavailable": "サービスを利用できません",
+  "pluginsServiceFailed": "実行に失敗しました：{reason}"
 }

@@ -512,6 +512,7 @@ func (a *AppState) refreshSettingsData() {
 	a.Settings.Languages, a.Settings.Language, a.Settings.SetLanguage = mygo.App.Languages(), a.language, a.chooseLanguage
 	a.bindUpdaterSettings()
 	a.Settings.Apply = a.applySettings
+	a.Settings.PluginRun = a.pluginServiceRun
 }
 
 // applySettings runs one settings change and what the window does after

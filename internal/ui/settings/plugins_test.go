@@ -505,9 +505,19 @@ export async function sync() {}`
 	}
 	view := newPluginsView(t, host, 960, 980)
 	var changes []appsettings.Change
+	var run *PluginServiceRun
+	view.state.PluginRun = func(id, handler string) *PluginServiceRun {
+		if id == "focus" && handler == "sync" {
+			return run
+		}
+		return nil
+	}
 	apply := view.state.Apply
 	view.state.Apply = func(change appsettings.Change) {
 		changes = append(changes, change)
+		if change.Kind == appsettings.ChangePluginRun {
+			run = &PluginServiceRun{Running: true}
+		}
 		apply(change)
 	}
 	if err := view.refreshAll(); err != nil {
@@ -580,6 +590,7 @@ export async function sync() {}`
 	}
 	tester.Scroll(overview.Bounds.X+20, overview.Bounds.Y+100, 0, 850)
 	tester.Advance(time.Second)
+	shootPlugins(t, tester, "plugin-detail")
 	if err := tester.Click(locales.PluginsRunNow()); err != nil {
 		t.Fatalf("no run action: %v", err)
 	}
@@ -589,7 +600,30 @@ export async function sync() {}`
 	}) {
 		t.Fatalf("the service did not run: %#v", changes)
 	}
-	shootPlugins(t, tester, "plugin-detail")
+	if !tester.HasText(locales.PluginsServiceRunning()) {
+		t.Fatalf("the pending run is not shown: %#v", tester.Texts())
+	}
+	count := len(changes)
+	_ = tester.Click(locales.PluginsRunNow())
+	if len(changes) != count {
+		t.Fatal("a second click dispatched another run while the service was busy")
+	}
+	shootPlugins(t, tester, "plugin-service-running")
+	run = &PluginServiceRun{}
+	tester.Frame()
+	if !tester.HasText(locales.PluginsServiceSucceeded()) || tester.HasText(locales.PluginsServiceRunning()) {
+		t.Fatalf("the completed run is not shown: %#v", tester.Texts())
+	}
+	shootPlugins(t, tester, "plugin-service-succeeded")
+	if err := tester.Click(locales.PluginsRunNow()); err != nil || len(changes) != count+1 {
+		t.Fatalf("the service could not be run again after completion: %v", err)
+	}
+	run = &PluginServiceRun{Err: errors.New("Connection refused by the remote server")}
+	tester.Frame()
+	if !tester.HasText(locales.PluginsServiceFailed(run.Err.Error())) || tester.HasText(locales.PluginsServiceSucceeded()) {
+		t.Fatalf("the failed run is not shown: %#v", tester.Texts())
+	}
+	shootPlugins(t, tester, "plugin-service-failed")
 	clickPluginButton(t, tester, locales.Close())
 	if _, ok := tester.AccessByRole(ui.RoleButton, locales.ChooseFolder()); !ok {
 		t.Fatal("closing an installed plugin's detail did not return to management")

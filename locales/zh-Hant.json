@@ -1029,5 +1029,9 @@
   "commandCloseWindow": "關閉視窗",
   "save": "儲存",
   "pluginsServices": "服務",
-  "pluginsRunNow": "立即執行"
+  "pluginsRunNow": "立即執行",
+  "pluginsServiceRunning": "正在執行…",
+  "pluginsServiceSucceeded": "執行成功",
+  "pluginsServiceUnavailable": "服務無法使用",
+  "pluginsServiceFailed": "執行失敗：{reason}"
 }

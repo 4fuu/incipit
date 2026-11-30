@@ -24,6 +24,8 @@ type State struct {
 	// resolved.
 	Appearance appsettings.ThemeChoice
 	Apply      func(appsettings.Change)
+	// PluginRun reports the last manual attempt for a service, or nil before it runs.
+	PluginRun func(id, handler string) *PluginServiceRun
 	// Recording hears when a shortcut recording starts and ends, so the
 	// host can stand its menu's keys down meanwhile. Reserved names what
 	// keeps a key for itself, as a menu item of the system's, which no

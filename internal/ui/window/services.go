@@ -23,6 +23,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
+	"github.com/caelyreth/incipit/internal/ui/settings"
 )
 
 // serviceRuntime is one plugin's async service VM, as jsplugin provides it.
@@ -259,6 +260,9 @@ type servicePlugin struct {
 
 	call sync.Mutex
 	rt   serviceRuntime
+
+	manualMu   sync.Mutex
+	manualRuns map[string]*settings.PluginServiceRun
 
 	storageMu sync.Mutex
 	storage   []serviceSheet
@@ -791,15 +795,40 @@ func (a *AppState) syncPluginServices() {
 	a.services.sync(specs)
 }
 
-// runPluginService runs one declared service now, from its panel.
-func (a *AppState) runPluginService(id, handler string) {
-	if a.services == nil || handler == "" {
-		return
+func (a *AppState) pluginServiceRun(id, handler string) *settings.PluginServiceRun {
+	if a.services == nil {
+		return &settings.PluginServiceRun{Unavailable: true}
 	}
 	p := a.services.plugin(id)
 	if p == nil || p.closed.Load() {
+		return &settings.PluginServiceRun{Unavailable: true}
+	}
+	p.manualMu.Lock()
+	defer p.manualMu.Unlock()
+	return p.manualRuns[handler]
+}
+
+// runPluginService runs one declared service now, from its panel.
+func (a *AppState) runPluginService(id, handler string) {
+	host := a.services
+	if host == nil || handler == "" {
 		return
 	}
+	p := host.plugin(id)
+	if p == nil || p.closed.Load() {
+		return
+	}
+	p.manualMu.Lock()
+	if run := p.manualRuns[handler]; run != nil && run.Running {
+		p.manualMu.Unlock()
+		return
+	}
+	if p.manualRuns == nil {
+		p.manualRuns = make(map[string]*settings.PluginServiceRun)
+	}
+	p.manualRuns[handler] = &settings.PluginServiceRun{Running: true}
+	p.manualMu.Unlock()
+	a.redraw()
 	if p.spec.storage {
 		p.setStorage(a.serviceSheetsFor(id))
 	}
@@ -813,9 +842,18 @@ func (a *AppState) runPluginService(id, handler string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(p.ctx, timeout)
 		defer cancel()
-		if _, err := p.callExportContext(ctx, a.services, handler, req); err != nil && p.ctx.Err() == nil {
+		_, err := p.callExportContext(ctx, host, handler, req)
+		if p.ctx.Err() != nil {
+			return
+		}
+		if err != nil {
 			log.Printf("plugin %s: service %s: %v", id, handler, err)
 		}
+		a.onUI(func() {
+			p.manualMu.Lock()
+			p.manualRuns[handler] = &settings.PluginServiceRun{Err: err}
+			p.manualMu.Unlock()
+		})
 	}()
 }
 

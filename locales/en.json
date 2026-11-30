@@ -3800,5 +3800,15 @@
   "pluginsRunNow": "Run now",
   "@pluginsRunNow": {
     "description": "A button that runs one of a plugin's services immediately."
+  },
+  "pluginsServiceRunning": "Running…",
+  "pluginsServiceSucceeded": "Completed successfully",
+  "pluginsServiceUnavailable": "Service unavailable",
+  "pluginsServiceFailed": "Run failed: {reason}",
+  "@pluginsServiceFailed": {
+    "description": "Status of a manually run plugin service that failed.",
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
   }
 }

@@ -14366,3 +14366,49 @@ func PluginsRunNow() string { return In(i18n.Locale()).PluginsRunNow() }
 func (msgs Messages) PluginsRunNow() string {
 	return Catalog.Format(msgs.locale, "pluginsRunNow", nil)
 }
+
+// PluginsServiceRunning says "Running…"
+// in the language the app shows.
+func PluginsServiceRunning() string { return In(i18n.Locale()).PluginsServiceRunning() }
+
+// PluginsServiceRunning says "Running…"
+// in the language of msgs.
+func (msgs Messages) PluginsServiceRunning() string {
+	return Catalog.Format(msgs.locale, "pluginsServiceRunning", nil)
+}
+
+// PluginsServiceSucceeded says "Completed successfully"
+// in the language the app shows.
+func PluginsServiceSucceeded() string { return In(i18n.Locale()).PluginsServiceSucceeded() }
+
+// PluginsServiceSucceeded says "Completed successfully"
+// in the language of msgs.
+func (msgs Messages) PluginsServiceSucceeded() string {
+	return Catalog.Format(msgs.locale, "pluginsServiceSucceeded", nil)
+}
+
+// PluginsServiceUnavailable says "Service unavailable"
+// in the language the app shows.
+func PluginsServiceUnavailable() string { return In(i18n.Locale()).PluginsServiceUnavailable() }
+
+// PluginsServiceUnavailable says "Service unavailable"
+// in the language of msgs.
+func (msgs Messages) PluginsServiceUnavailable() string {
+	return Catalog.Format(msgs.locale, "pluginsServiceUnavailable", nil)
+}
+
+// PluginsServiceFailed says "Run failed: {reason}"
+// in the language the app shows.
+//
+// Status of a manually run plugin service that failed.
+func PluginsServiceFailed(reason string) string {
+	return In(i18n.Locale()).PluginsServiceFailed(reason)
+}
+
+// PluginsServiceFailed says "Run failed: {reason}"
+// in the language of msgs.
+//
+// Status of a manually run plugin service that failed.
+func (msgs Messages) PluginsServiceFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "pluginsServiceFailed", map[string]any{"reason": reason})
+}

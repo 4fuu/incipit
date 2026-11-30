@@ -341,6 +341,12 @@ func (s *State) pluginTextOption(c *ui.Context, semantic theme.Theme, option app
 	})
 }
 
+type PluginServiceRun struct {
+	Running     bool
+	Unavailable bool
+	Err         error
+}
+
 // pluginServicesCard lists the async services an installed plugin declares,
 // each with a Run now action.
 func (s *State) pluginServicesCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
@@ -359,23 +365,47 @@ func (s *State) pluginServicesCard(c *ui.Context, semantic theme.Theme, detail *
 				if service.RunsWhileHidden {
 					description = locales.PluginsRunsWhileHidden()
 				}
+				enabled := s.Data.Plugins.Enabled && detail.Enabled
+				var run *PluginServiceRun
+				if enabled && s.PluginRun != nil {
+					run = s.PluginRun(detail.Entry.ID, service.Handler)
+				}
 				components.SettingRow{
 					Label: label, Description: description, Last: true,
 					Footer: func() {
-						ui.Row(c).WidthPercent(100).MinWidth(0).
-							Padding(0, 0, theme.Space16.DIPs(s.Theme.UIFontSize),
-								theme.Space16.DIPs(s.Theme.UIFontSize)).Children(func() {
+						scale := s.Theme.UIFontSize
+						inset := theme.Space16.DIPs(scale)
+						ui.Row(c).WidthPercent(100).MinWidth(0).AlignItems(ui.Start).
+							Gap(theme.Space08.DIPs(scale)).Padding(0, inset, inset, inset).Children(func() {
 							components.Button{
 								Key:      "plugin-service-run-" + detailKey(detail) + "-" + service.Handler,
 								Label:    locales.PluginsRunNow(),
 								Style:    components.OutlinedButton,
 								Size:     components.CompactButton,
-								Disabled: !detail.Enabled,
+								Disabled: !enabled || run != nil && (run.Running || run.Unavailable),
 								Animate:  animate,
 								Action: func() {
 									s.apply(appsettings.RunPluginService(detail.Entry.ID, service.Handler))
 								},
-							}.View(c, semantic)
+							}.View(c, semantic).Shrink(0)
+							if run == nil {
+								return
+							}
+							var status string
+							color := semantic.Text.Muted
+							switch {
+							case run.Unavailable:
+								status = locales.PluginsServiceUnavailable()
+							case run.Running:
+								status = locales.PluginsServiceRunning()
+							case run.Err != nil:
+								status = locales.PluginsServiceFailed(run.Err.Error())
+								color = semantic.Status.Danger.Foreground
+							default:
+								status = locales.PluginsServiceSucceeded()
+							}
+							components.Label(c, status, theme.TextSmall, color).
+								Grow(1).MinWidth(0).PaddingY(theme.Space04.DIPs(scale))
 						})
 					},
 				}.View(c, semantic)

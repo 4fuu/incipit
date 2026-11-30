@@ -13,6 +13,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/jsplugin"
 	"github.com/caelyreth/incipit/internal/app/plugins"
+	appsettings "github.com/caelyreth/incipit/internal/app/settings"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/policy"
 	"github.com/caelyreth/incipit/internal/editor/profile"
@@ -420,6 +421,47 @@ func TestServiceSpecsUseEnabledPluginsAndGrantedCapabilities(t *testing.T) {
 	service.config.Enabled = false
 	if specs := (&AppState{}).serviceSpecs(service); len(specs) != 0 {
 		t.Fatalf("specs with the host off = %+v", specs)
+	}
+}
+
+func TestManualServiceReportsItsOutcome(t *testing.T) {
+	app := serviceTestApp(t)
+	gate := make(chan struct{})
+	failure := fmt.Errorf("connection refused")
+	fake := &fakeServiceRuntime{gate: gate, respond: func(handler string, _ any) (any, error) {
+		if handler == "test" {
+			return nil, failure
+		}
+		return nil, nil
+	}}
+	host := fakeServiceHost(app, fake, nil)
+	app.services = host
+	host.sync([]serviceSpec{{id: "example"}})
+	change := appsettings.RunPluginService("example", "test")
+	app.applySettings(change)
+	app.applySettings(change)
+	if run := app.Settings.PluginRun("example", "test"); run == nil || !run.Running {
+		t.Fatalf("test service should be running, got %+v", run)
+	}
+	if run := app.Settings.PluginRun("example", "sync"); run != nil {
+		t.Fatalf("a different handler should still be idle, got %+v", run)
+	}
+	close(gate)
+	waitForService(t, "failed manual test", func() bool {
+		run := app.Settings.PluginRun("example", "test")
+		return run != nil && !run.Running && run.Err == failure
+	})
+	app.applySettings(appsettings.RunPluginService("example", "sync"))
+	waitForService(t, "successful manual sync", func() bool {
+		run := app.Settings.PluginRun("example", "sync")
+		return run != nil && !run.Running && run.Err == nil
+	})
+	if got := len(serviceCalls(fake, "test")); got != 1 {
+		t.Fatalf("manual test was dispatched %d times, want 1", got)
+	}
+	host.sync([]serviceSpec{{id: "example", source: "replacement"}})
+	if run := app.Settings.PluginRun("example", "test"); run != nil {
+		t.Fatalf("a replacement runtime should not inherit the previous result, got %+v", run)
 	}
 }
 
