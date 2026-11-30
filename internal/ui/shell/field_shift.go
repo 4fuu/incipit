@@ -7,12 +7,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// fieldInput scrolls the field up and down, as far as it holds, and
-// pulls it past its ends as the panels and tables are pulled.
+// comeHome brings the field to where it goes home, at once or on the
+// element's spring, taking the field from the wheel's notches still on
+// their way.
 func (s *State) comeHome(el ui.Element, animate bool) {
 	if !s.field.home {
 		return
 	}
+	s.field.wheel.Cancel()
 	if !animate {
 		s.field.scroll, s.field.home = s.field.homeTo, false
 		return
