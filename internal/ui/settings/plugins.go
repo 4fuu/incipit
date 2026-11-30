@@ -263,6 +263,7 @@ func (s *State) pluginAccessCard(c *ui.Context, semantic theme.Theme, detail *ap
 // the Editor's card draws them.
 func (s *State) pluginOptionsCard(c *ui.Context, semantic theme.Theme, detail *appsettings.PluginDetail) {
 	animate := s.motion(c)
+	inset := theme.Space16.DIPs(s.Theme.UIFontSize)
 	components.SectionHeader{Label: locales.PluginsOptions(), Description: locales.PluginsOptionsDescription()}.
 		View(c, semantic)
 	components.SettingGroup{
@@ -283,7 +284,12 @@ func (s *State) pluginOptionsCard(c *ui.Context, semantic theme.Theme, detail *a
 					},
 				}
 				if option.Kind == policy.OptionText {
-					row.Footer = func() { s.optionControl(c, semantic, option, label, animate, true) }
+					row.Footer = func() {
+						ui.Box(c).WidthPercent(100).
+							Padding(0, inset, theme.Space16.DIPs(s.Theme.UIFontSize), inset).Children(func() {
+							s.optionControl(c, semantic, option, label, animate, false)
+						})
+					}
 				} else {
 					row.Control = func() { s.optionControl(c, semantic, option, label, animate, false) }
 				}
@@ -302,7 +308,7 @@ func (s *State) pluginServicesCard(c *ui.Context, semantic theme.Theme, detail *
 	components.SettingGroup{
 		Key: "plugin-services-" + detailKey(detail), Label: locales.PluginsServices(),
 		Children: func() {
-			for i, service := range detail.Services {
+			for _, service := range detail.Services {
 				label := service.Label
 				if label == "" {
 					label = service.Handler
@@ -312,10 +318,11 @@ func (s *State) pluginServicesCard(c *ui.Context, semantic theme.Theme, detail *
 					description = locales.PluginsRunsWhileHidden()
 				}
 				components.SettingRow{
-					Label: label, Description: description, Last: i == len(detail.Services)-1,
+					Label: label, Description: description, Last: true,
 					Footer: func() {
 						ui.Row(c).WidthPercent(100).MinWidth(0).
-							PaddingStart(theme.Space16.DIPs(s.Theme.UIFontSize)).Children(func() {
+							Padding(0, 0, theme.Space16.DIPs(s.Theme.UIFontSize),
+								theme.Space16.DIPs(s.Theme.UIFontSize)).Children(func() {
 							components.Button{
 								Key:      "plugin-service-run-" + detailKey(detail) + "-" + service.Handler,
 								Label:    locales.PluginsRunNow(),
