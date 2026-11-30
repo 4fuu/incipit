@@ -50,37 +50,7 @@ func (s *State) appearanceSection(c *ui.Context, semantic theme.Theme, sec Secti
 		return
 	case interfaceKey:
 		s.section(c, semantic, sec, func() {
-			components.SettingRow{
-				Label:       locales.Theme(),
-				Description: locales.ThemeDescription(),
-				Control: func() {
-					choices := []struct {
-						key    string
-						label  string
-						choice appsettings.ThemeChoice
-					}{
-						{"starfield", locales.ThemeStarfield(), appsettings.Starfield},
-						{"daybreak", locales.ThemeDaybreak(), appsettings.Daybreak},
-						{"system", locales.ThemeSystem(), appsettings.System},
-					}
-					options := make([]components.SegmentOption, 0, len(choices))
-					for _, ch := range choices {
-						options = append(options, components.SegmentOption{
-							Key: "theme-" + ch.key, Label: ch.label,
-							Selected: s.Appearance == ch.choice,
-							Action: func() {
-								s.apply(appsettings.NewAppearanceChange(appsettings.AppearanceChange{
-									Kind: appsettings.SetTheme, Theme: uint8(ch.choice),
-								}))
-							},
-						})
-					}
-					components.Segmented{
-						Key: "theme-choice", Label: locales.Theme(), Options: options,
-						Animate: s.motion(c),
-					}.View(c, semantic)
-				},
-			}.View(c, semantic)
+			s.themeRows(c, semantic)
 			components.SettingRow{
 				Label:       locales.UiFontSize(),
 				Description: locales.UiFontSizeDescription(),

@@ -98,3 +98,61 @@ func TestDecodeNewerVersionReturnsErrNewerVersion(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNewerVersion", err)
 	}
 }
+
+func TestSettingsMigrateV1ToV2(t *testing.T) {
+	for _, tc := range []struct {
+		legacy string
+		want   ThemeChoice
+	}{
+		{"starfield", Starfield},
+		{"daybreak", Daybreak},
+		{"system", System},
+	} {
+		var migrated State
+		raw := []byte(`{"version":1,"motion":true,"theme":"` + tc.legacy + `","uiFontSize":18,"proseFontSize":19,"lineSpacing":2,"proseFont":"Georgia"}`)
+		if err := migrated.Decode(raw); err != nil {
+			t.Fatalf("migrate v1 %q failed: %v", tc.legacy, err)
+		}
+		if migrated.Appearance.Appearance != tc.want || !migrated.Presentation.Motion || migrated.Appearance.ProseFont != "Georgia" {
+			t.Fatalf("migrated %q = %+v", tc.legacy, migrated)
+		}
+	}
+
+	var strict State
+	if err := strict.Decode([]byte(`{"version":2,"appearance":"starfield","uiFontSize":16,"proseFontSize":17,"lineSpacing":1.8}`)); !errors.Is(err, ErrInvalidAppearance) {
+		t.Fatalf("v2 accepted legacy starfield value: err=%v", err)
+	}
+}
+
+func TestColorSchemePersistence(t *testing.T) {
+	// Custom dark/light theme IDs round-trip cleanly in v2 and never fail decode even if uninstalled.
+	state := DefaultState()
+	if _, err := state.Apply(NewAppearanceChange(AppearanceChange{Kind: SetTheme, Theme: uint8(System)})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Apply(NewAppearanceChange(AppearanceChange{Kind: SetDarkTheme, ThemeID: "my-custom-dark"})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Apply(NewAppearanceChange(AppearanceChange{Kind: SetLightTheme, ThemeID: "everforest-light"})); err != nil {
+		t.Fatal(err)
+	}
+	data, err := state.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored State
+	if err := restored.Decode(data); err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if restored.Appearance.DarkTheme != "my-custom-dark" || restored.Appearance.LightTheme != "everforest-light" {
+		t.Fatalf("restored schemes = dark %q light %q", restored.Appearance.DarkTheme, restored.Appearance.LightTheme)
+	}
+	if restored.Appearance.ResolvedThemeID(true) != "my-custom-dark" || restored.Appearance.ResolvedThemeID(false) != "everforest-light" {
+		t.Fatalf("resolved theme ids mismatch")
+	}
+
+	// Reject malformed theme ID on Apply.
+	if _, err := state.Apply(NewAppearanceChange(AppearanceChange{Kind: SetDarkTheme, ThemeID: "../bad"})); !errors.Is(err, ErrInvalidAppearance) {
+		t.Fatalf("expected ErrInvalidAppearance for invalid theme id, got %v", err)
+	}
+}

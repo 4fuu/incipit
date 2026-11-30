@@ -6,6 +6,7 @@ package settings
 import (
 	"github.com/caelyreth/incipit/internal/app/keymap"
 	appsettings "github.com/caelyreth/incipit/internal/app/settings"
+	"github.com/caelyreth/incipit/internal/app/themes"
 	appupdater "github.com/caelyreth/incipit/internal/app/updater"
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
@@ -20,10 +21,19 @@ type State struct {
 	Key   string
 	Data  appsettings.Data
 	Theme theme.Settings
-	// Appearance is the theme chosen, System among them, which Theme shows
+	// Appearance is the theme mode chosen, System among them, which Theme shows
 	// resolved.
 	Appearance appsettings.ThemeChoice
 	Apply      func(appsettings.Change)
+	// Themes are all available color schemes (built-in and custom) and any
+	// load issues found in the custom themes folder.
+	Themes           []themes.Entry
+	ThemeIssues      []themes.LoadIssue
+	ImportTheme      func()
+	OpenThemesFolder func()
+	ExportTheme      func(id string)
+	RemoveTheme      func(id string)
+
 	// Recording hears when a shortcut recording starts and ends, so the
 	// host can stand its menu's keys down meanwhile. Reserved names what
 	// keeps a key for itself, as a menu item of the system's, which no
@@ -84,6 +94,7 @@ type State struct {
 	// reported is the recording last told to Recording.
 	reported    bool
 	fontPicker  fontPickerState
+	themePicker themePickerState
 	backupsOpen bool
 }
 

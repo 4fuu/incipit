@@ -9,6 +9,7 @@ import (
 	"github.com/caelyreth/incipit/internal/app/export"
 	"github.com/caelyreth/incipit/internal/app/library"
 	"github.com/caelyreth/incipit/internal/app/storage"
+	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/locales"
 )
 
@@ -30,6 +31,7 @@ var failures = []struct {
 	{library.ErrCycle, locales.ErrorCycle},
 	{library.ErrTrashed, locales.ErrorTrashed},
 	{library.ErrUnknown, locales.ErrorUnknownItem},
+	{themes.ErrBuiltinID, locales.ThemeImportBuiltinConflict},
 	{context.DeadlineExceeded, locales.ErrorTimeout},
 }
 

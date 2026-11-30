@@ -7,20 +7,21 @@ import (
 	"github.com/caelyreth/incipit/internal/ui/theme"
 )
 
-// Global chrome, field, list view and pills stay on Halo; only each open
-// sheet's editor wears its group's hue, blending per sheet as its group's
-// color or app appearance changes. Sheets in a Moonveil group or the Inbox
-// keep Halo.
+// Global chrome, field, list view and pills wear the active scheme's default
+// accent; each open sheet's editor wears its group's hue, blending per sheet
+// as its group's color, app appearance, or color scheme changes. Sheets in a
+// Moonveil group or the Inbox keep the scheme's default accent.
 
-// sheetAccent is the accent of sheet id's group, or Halo when ungrouped or
-// Moonveil.
+// sheetAccent is the accent of sheet id's group, or the active scheme's
+// default accent when ungrouped or Moonveil.
 func (a *AppState) sheetAccent(id string) theme.Accent {
+	fallback := a.Shell.Settings.Accent
 	if a.library == nil {
-		return theme.Halo
+		return fallback
 	}
 	group, ok := a.Group(a.SheetGroup(id))
 	if !ok || group.Color < shell.TintHalo || group.Color >= shell.TintHalo+len(theme.AllAccents) {
-		return theme.Halo
+		return fallback
 	}
 	return theme.AllAccents[group.Color-shell.TintHalo]
 }
@@ -33,12 +34,10 @@ func (a *AppState) sheetTheme(session *sheetSession, id string, now time.Time) (
 	target := settings.Semantic()
 	if !session.tinted {
 		session.colors.Jump(target)
-		session.accent = settings.Accent
-		session.appearance = settings.Appearance
+		session.target = target
 		session.tinted = true
-	} else if settings.Accent != session.accent || settings.Appearance != session.appearance {
-		session.accent = settings.Accent
-		session.appearance = settings.Appearance
+	} else if target != session.target {
+		session.target = target
 		if a.Product.Presentation.Motion {
 			session.colors.Retarget(target, now)
 		} else {

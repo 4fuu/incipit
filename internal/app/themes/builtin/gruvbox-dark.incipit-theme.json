@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "gruvbox-dark",
+  "name": "Gruvbox Dark",
+  "author": "morhetz",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#222222",
+    "page": "#282828",
+    "elevated": "#3c3836",
+    "inset": "#32302f"
+  },
+  "borders": {
+    "default": "#504945",
+    "subtle": "#3c3836"
+  },
+  "text": {
+    "primary": "#ebdbb2",
+    "emphasis": "#fbf1c7",
+    "muted": "#a89984"
+  },
+  "scrollbar": {
+    "thumb": "#665c54",
+    "thumbHover": "#7c6f64"
+  },
+  "families": {
+    "accent": "regolith",
+    "halo": "#83a598",
+    "afterglow": "#fb4934",
+    "remnant": "#d3869b",
+    "unripe": "#fabd2f",
+    "life": "#b8bb26",
+    "regolith": "#fe8019"
+  }
+}

@@ -381,21 +381,173 @@
   "@theme": {
     "description": "A setting: the colors."
   },
-  "themeDescription": "Starfield is dark, Daybreak is light; System follows your computer.",
+  "themeDescription": "Choose Dark, Light, or follow your system appearance.",
   "@themeDescription": {
-    "description": "Starfield and Daybreak are the themes' names."
+    "description": "Explains the Dark, Light and System appearance choice."
+  },
+  "themeDark": "Dark",
+  "@themeDark": {
+    "description": "The dark appearance mode."
+  },
+  "themeLight": "Light",
+  "@themeLight": {
+    "description": "The light appearance mode."
   },
   "themeStarfield": "Starfield",
   "@themeStarfield": {
-    "description": "The dark theme's name."
+    "description": "The built-in default dark color scheme's name."
   },
   "themeDaybreak": "Daybreak",
   "@themeDaybreak": {
-    "description": "The light theme's name."
+    "description": "The built-in default light color scheme's name."
   },
   "themeSystem": "System",
   "@themeSystem": {
-    "description": "The theme that follows the system's appearance: Starfield while it is dark, Daybreak while it is light."
+    "description": "Follows the system's dark or light appearance."
+  },
+  "darkColorScheme": "Dark color scheme",
+  "@darkColorScheme": {
+    "description": "Settings row: picks the palette for dark appearance."
+  },
+  "darkColorSchemeDescription": "Palette used in dark appearance.",
+  "@darkColorSchemeDescription": {
+    "description": "Describes the dark color scheme picker."
+  },
+  "lightColorScheme": "Light color scheme",
+  "@lightColorScheme": {
+    "description": "Settings row: picks the palette for light appearance."
+  },
+  "lightColorSchemeDescription": "Palette used in light appearance.",
+  "@lightColorSchemeDescription": {
+    "description": "Describes the light color scheme picker."
+  },
+  "searchThemes": "Search color schemes",
+  "@searchThemes": {
+    "description": "Placeholder and label for searching the color scheme picker."
+  },
+  "noMatchingThemes": "No matching color schemes",
+  "@noMatchingThemes": {
+    "description": "Empty search state in the color scheme picker."
+  },
+  "themeBadgeCustom": "Custom",
+  "@themeBadgeCustom": {
+    "description": "Badge on user-installed custom color schemes."
+  },
+  "customThemes": "Custom themes",
+  "@customThemes": {
+    "description": "Settings row for importing, exporting and managing custom theme files."
+  },
+  "customThemesDescription": "Import JSON theme files or place them in the themes folder.",
+  "@customThemesDescription": {
+    "description": "Explains how to install custom themes."
+  },
+  "importThemeEllipsis": "Import…",
+  "@importThemeEllipsis": {
+    "description": "Button opening a file picker to import a custom theme JSON file."
+  },
+  "openThemesFolder": "Open folder",
+  "@openThemesFolder": {
+    "description": "Button revealing the custom themes directory."
+  },
+  "exportThemeEllipsis": "Export current…",
+  "@exportThemeEllipsis": {
+    "description": "Button saving the active theme as an editable JSON template."
+  },
+  "removeTheme": "Remove theme",
+  "@removeTheme": {
+    "description": "Accessible label for deleting a custom theme."
+  },
+  "themeFiles": "Incipit theme files",
+  "@themeFiles": {
+    "description": "File filter label in native open/save dialogs for JSON theme files."
+  },
+  "importThemeTitle": "Import color scheme",
+  "@importThemeTitle": {
+    "description": "Title of the file dialog when importing custom themes."
+  },
+  "exportThemeTitle": "Export color scheme",
+  "@exportThemeTitle": {
+    "description": "Title of the save dialog when exporting a theme template."
+  },
+  "themeImportedTitle": "Imported {name}",
+  "@themeImportedTitle": {
+    "description": "Toast title shown after importing a custom theme.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "themeImportFailedTitle": "Couldn't import theme",
+  "@themeImportFailedTitle": {
+    "description": "Toast title when importing a custom theme file fails."
+  },
+  "themeImportBuiltinConflict": "Built-in theme IDs cannot be overwritten. Change the \"id\" field and try again.",
+  "@themeImportBuiltinConflict": {
+    "description": "Error detail when an imported theme uses a reserved built-in ID."
+  },
+  "themeOverwriteTitle": "Replace custom theme?",
+  "@themeOverwriteTitle": {
+    "description": "Confirmation dialog title when importing a theme with an existing custom ID."
+  },
+  "themeOverwriteMessage": "A custom theme with ID \"{id}\" already exists. Replace it with \"{name}\"?",
+  "@themeOverwriteMessage": {
+    "description": "Confirmation dialog body when replacing an existing custom theme.",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "themeOverwriteAction": "Replace",
+  "@themeOverwriteAction": {
+    "description": "Destructive confirm button replacing an existing custom theme."
+  },
+  "themeRemoveTitle": "Remove custom theme?",
+  "@themeRemoveTitle": {
+    "description": "Confirmation dialog title when deleting a custom theme."
+  },
+  "themeRemoveMessage": "Delete \"{name}\" from your themes folder? This cannot be undone.",
+  "@themeRemoveMessage": {
+    "description": "Confirmation dialog body when deleting a custom theme.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "themeRemoveFailedTitle": "Couldn't remove theme",
+  "@themeRemoveFailedTitle": {
+    "description": "Toast title when deleting a custom theme fails."
+  },
+  "themeExportedTitle": "Exported {name}",
+  "@themeExportedTitle": {
+    "description": "Toast title shown after exporting a theme template.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "themeExportFailedTitle": "Couldn't export theme",
+  "@themeExportFailedTitle": {
+    "description": "Toast title when exporting a theme fails."
+  },
+  "themeFolderUnavailable": "Themes folder unavailable",
+  "@themeFolderUnavailable": {
+    "description": "Notice title when the custom themes folder cannot be opened or created."
+  },
+  "themeLoadIssues": "{count, plural, one {1 custom theme file couldn't be loaded.} other {{count} custom theme files couldn't be loaded.}}",
+  "@themeLoadIssues": {
+    "description": "Warning summary shown when one or more files in the themes folder failed to load.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "menus": "Menus",
   "@menus": {

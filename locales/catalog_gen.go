@@ -1513,30 +1513,58 @@ func (msgs Messages) Theme() string {
 	return Catalog.Format(msgs.locale, "theme", nil)
 }
 
-// ThemeDescription says "Starfield is dark, Daybreak is light; System follows your computer."
+// ThemeDescription says "Choose Dark, Light, or follow your system appearance."
 // in the language the app shows.
 //
-// Starfield and Daybreak are the themes' names.
+// Explains the Dark, Light and System appearance choice.
 func ThemeDescription() string { return In(i18n.Locale()).ThemeDescription() }
 
-// ThemeDescription says "Starfield is dark, Daybreak is light; System follows your computer."
+// ThemeDescription says "Choose Dark, Light, or follow your system appearance."
 // in the language of msgs.
 //
-// Starfield and Daybreak are the themes' names.
+// Explains the Dark, Light and System appearance choice.
 func (msgs Messages) ThemeDescription() string {
 	return Catalog.Format(msgs.locale, "themeDescription", nil)
+}
+
+// ThemeDark says "Dark"
+// in the language the app shows.
+//
+// The dark appearance mode.
+func ThemeDark() string { return In(i18n.Locale()).ThemeDark() }
+
+// ThemeDark says "Dark"
+// in the language of msgs.
+//
+// The dark appearance mode.
+func (msgs Messages) ThemeDark() string {
+	return Catalog.Format(msgs.locale, "themeDark", nil)
+}
+
+// ThemeLight says "Light"
+// in the language the app shows.
+//
+// The light appearance mode.
+func ThemeLight() string { return In(i18n.Locale()).ThemeLight() }
+
+// ThemeLight says "Light"
+// in the language of msgs.
+//
+// The light appearance mode.
+func (msgs Messages) ThemeLight() string {
+	return Catalog.Format(msgs.locale, "themeLight", nil)
 }
 
 // ThemeStarfield says "Starfield"
 // in the language the app shows.
 //
-// The dark theme's name.
+// The built-in default dark color scheme's name.
 func ThemeStarfield() string { return In(i18n.Locale()).ThemeStarfield() }
 
 // ThemeStarfield says "Starfield"
 // in the language of msgs.
 //
-// The dark theme's name.
+// The built-in default dark color scheme's name.
 func (msgs Messages) ThemeStarfield() string {
 	return Catalog.Format(msgs.locale, "themeStarfield", nil)
 }
@@ -1544,13 +1572,13 @@ func (msgs Messages) ThemeStarfield() string {
 // ThemeDaybreak says "Daybreak"
 // in the language the app shows.
 //
-// The light theme's name.
+// The built-in default light color scheme's name.
 func ThemeDaybreak() string { return In(i18n.Locale()).ThemeDaybreak() }
 
 // ThemeDaybreak says "Daybreak"
 // in the language of msgs.
 //
-// The light theme's name.
+// The built-in default light color scheme's name.
 func (msgs Messages) ThemeDaybreak() string {
 	return Catalog.Format(msgs.locale, "themeDaybreak", nil)
 }
@@ -1558,17 +1586,427 @@ func (msgs Messages) ThemeDaybreak() string {
 // ThemeSystem says "System"
 // in the language the app shows.
 //
-// The theme that follows the system's appearance: Starfield while it is
-// dark, Daybreak while it is light.
+// Follows the system's dark or light appearance.
 func ThemeSystem() string { return In(i18n.Locale()).ThemeSystem() }
 
 // ThemeSystem says "System"
 // in the language of msgs.
 //
-// The theme that follows the system's appearance: Starfield while it is
-// dark, Daybreak while it is light.
+// Follows the system's dark or light appearance.
 func (msgs Messages) ThemeSystem() string {
 	return Catalog.Format(msgs.locale, "themeSystem", nil)
+}
+
+// DarkColorScheme says "Dark color scheme"
+// in the language the app shows.
+//
+// Settings row: picks the palette for dark appearance.
+func DarkColorScheme() string { return In(i18n.Locale()).DarkColorScheme() }
+
+// DarkColorScheme says "Dark color scheme"
+// in the language of msgs.
+//
+// Settings row: picks the palette for dark appearance.
+func (msgs Messages) DarkColorScheme() string {
+	return Catalog.Format(msgs.locale, "darkColorScheme", nil)
+}
+
+// DarkColorSchemeDescription says "Palette used in dark appearance."
+// in the language the app shows.
+//
+// Describes the dark color scheme picker.
+func DarkColorSchemeDescription() string { return In(i18n.Locale()).DarkColorSchemeDescription() }
+
+// DarkColorSchemeDescription says "Palette used in dark appearance."
+// in the language of msgs.
+//
+// Describes the dark color scheme picker.
+func (msgs Messages) DarkColorSchemeDescription() string {
+	return Catalog.Format(msgs.locale, "darkColorSchemeDescription", nil)
+}
+
+// LightColorScheme says "Light color scheme"
+// in the language the app shows.
+//
+// Settings row: picks the palette for light appearance.
+func LightColorScheme() string { return In(i18n.Locale()).LightColorScheme() }
+
+// LightColorScheme says "Light color scheme"
+// in the language of msgs.
+//
+// Settings row: picks the palette for light appearance.
+func (msgs Messages) LightColorScheme() string {
+	return Catalog.Format(msgs.locale, "lightColorScheme", nil)
+}
+
+// LightColorSchemeDescription says "Palette used in light appearance."
+// in the language the app shows.
+//
+// Describes the light color scheme picker.
+func LightColorSchemeDescription() string { return In(i18n.Locale()).LightColorSchemeDescription() }
+
+// LightColorSchemeDescription says "Palette used in light appearance."
+// in the language of msgs.
+//
+// Describes the light color scheme picker.
+func (msgs Messages) LightColorSchemeDescription() string {
+	return Catalog.Format(msgs.locale, "lightColorSchemeDescription", nil)
+}
+
+// SearchThemes says "Search color schemes"
+// in the language the app shows.
+//
+// Placeholder and label for searching the color scheme picker.
+func SearchThemes() string { return In(i18n.Locale()).SearchThemes() }
+
+// SearchThemes says "Search color schemes"
+// in the language of msgs.
+//
+// Placeholder and label for searching the color scheme picker.
+func (msgs Messages) SearchThemes() string {
+	return Catalog.Format(msgs.locale, "searchThemes", nil)
+}
+
+// NoMatchingThemes says "No matching color schemes"
+// in the language the app shows.
+//
+// Empty search state in the color scheme picker.
+func NoMatchingThemes() string { return In(i18n.Locale()).NoMatchingThemes() }
+
+// NoMatchingThemes says "No matching color schemes"
+// in the language of msgs.
+//
+// Empty search state in the color scheme picker.
+func (msgs Messages) NoMatchingThemes() string {
+	return Catalog.Format(msgs.locale, "noMatchingThemes", nil)
+}
+
+// ThemeBadgeCustom says "Custom"
+// in the language the app shows.
+//
+// Badge on user-installed custom color schemes.
+func ThemeBadgeCustom() string { return In(i18n.Locale()).ThemeBadgeCustom() }
+
+// ThemeBadgeCustom says "Custom"
+// in the language of msgs.
+//
+// Badge on user-installed custom color schemes.
+func (msgs Messages) ThemeBadgeCustom() string {
+	return Catalog.Format(msgs.locale, "themeBadgeCustom", nil)
+}
+
+// CustomThemes says "Custom themes"
+// in the language the app shows.
+//
+// Settings row for importing, exporting and managing custom theme files.
+func CustomThemes() string { return In(i18n.Locale()).CustomThemes() }
+
+// CustomThemes says "Custom themes"
+// in the language of msgs.
+//
+// Settings row for importing, exporting and managing custom theme files.
+func (msgs Messages) CustomThemes() string {
+	return Catalog.Format(msgs.locale, "customThemes", nil)
+}
+
+// CustomThemesDescription says "Import JSON theme files or place them in the themes folder."
+// in the language the app shows.
+//
+// Explains how to install custom themes.
+func CustomThemesDescription() string { return In(i18n.Locale()).CustomThemesDescription() }
+
+// CustomThemesDescription says "Import JSON theme files or place them in the themes folder."
+// in the language of msgs.
+//
+// Explains how to install custom themes.
+func (msgs Messages) CustomThemesDescription() string {
+	return Catalog.Format(msgs.locale, "customThemesDescription", nil)
+}
+
+// ImportThemeEllipsis says "Import…"
+// in the language the app shows.
+//
+// Button opening a file picker to import a custom theme JSON file.
+func ImportThemeEllipsis() string { return In(i18n.Locale()).ImportThemeEllipsis() }
+
+// ImportThemeEllipsis says "Import…"
+// in the language of msgs.
+//
+// Button opening a file picker to import a custom theme JSON file.
+func (msgs Messages) ImportThemeEllipsis() string {
+	return Catalog.Format(msgs.locale, "importThemeEllipsis", nil)
+}
+
+// OpenThemesFolder says "Open folder"
+// in the language the app shows.
+//
+// Button revealing the custom themes directory.
+func OpenThemesFolder() string { return In(i18n.Locale()).OpenThemesFolder() }
+
+// OpenThemesFolder says "Open folder"
+// in the language of msgs.
+//
+// Button revealing the custom themes directory.
+func (msgs Messages) OpenThemesFolder() string {
+	return Catalog.Format(msgs.locale, "openThemesFolder", nil)
+}
+
+// ExportThemeEllipsis says "Export current…"
+// in the language the app shows.
+//
+// Button saving the active theme as an editable JSON template.
+func ExportThemeEllipsis() string { return In(i18n.Locale()).ExportThemeEllipsis() }
+
+// ExportThemeEllipsis says "Export current…"
+// in the language of msgs.
+//
+// Button saving the active theme as an editable JSON template.
+func (msgs Messages) ExportThemeEllipsis() string {
+	return Catalog.Format(msgs.locale, "exportThemeEllipsis", nil)
+}
+
+// RemoveTheme says "Remove theme"
+// in the language the app shows.
+//
+// Accessible label for deleting a custom theme.
+func RemoveTheme() string { return In(i18n.Locale()).RemoveTheme() }
+
+// RemoveTheme says "Remove theme"
+// in the language of msgs.
+//
+// Accessible label for deleting a custom theme.
+func (msgs Messages) RemoveTheme() string {
+	return Catalog.Format(msgs.locale, "removeTheme", nil)
+}
+
+// ThemeFiles says "Incipit theme files"
+// in the language the app shows.
+//
+// File filter label in native open/save dialogs for JSON theme files.
+func ThemeFiles() string { return In(i18n.Locale()).ThemeFiles() }
+
+// ThemeFiles says "Incipit theme files"
+// in the language of msgs.
+//
+// File filter label in native open/save dialogs for JSON theme files.
+func (msgs Messages) ThemeFiles() string {
+	return Catalog.Format(msgs.locale, "themeFiles", nil)
+}
+
+// ImportThemeTitle says "Import color scheme"
+// in the language the app shows.
+//
+// Title of the file dialog when importing custom themes.
+func ImportThemeTitle() string { return In(i18n.Locale()).ImportThemeTitle() }
+
+// ImportThemeTitle says "Import color scheme"
+// in the language of msgs.
+//
+// Title of the file dialog when importing custom themes.
+func (msgs Messages) ImportThemeTitle() string {
+	return Catalog.Format(msgs.locale, "importThemeTitle", nil)
+}
+
+// ExportThemeTitle says "Export color scheme"
+// in the language the app shows.
+//
+// Title of the save dialog when exporting a theme template.
+func ExportThemeTitle() string { return In(i18n.Locale()).ExportThemeTitle() }
+
+// ExportThemeTitle says "Export color scheme"
+// in the language of msgs.
+//
+// Title of the save dialog when exporting a theme template.
+func (msgs Messages) ExportThemeTitle() string {
+	return Catalog.Format(msgs.locale, "exportThemeTitle", nil)
+}
+
+// ThemeImportedTitle says "Imported {name}"
+// in the language the app shows.
+//
+// Toast title shown after importing a custom theme.
+func ThemeImportedTitle(name string) string { return In(i18n.Locale()).ThemeImportedTitle(name) }
+
+// ThemeImportedTitle says "Imported {name}"
+// in the language of msgs.
+//
+// Toast title shown after importing a custom theme.
+func (msgs Messages) ThemeImportedTitle(name string) string {
+	return Catalog.Format(msgs.locale, "themeImportedTitle", map[string]any{"name": name})
+}
+
+// ThemeImportFailedTitle says "Couldn't import theme"
+// in the language the app shows.
+//
+// Toast title when importing a custom theme file fails.
+func ThemeImportFailedTitle() string { return In(i18n.Locale()).ThemeImportFailedTitle() }
+
+// ThemeImportFailedTitle says "Couldn't import theme"
+// in the language of msgs.
+//
+// Toast title when importing a custom theme file fails.
+func (msgs Messages) ThemeImportFailedTitle() string {
+	return Catalog.Format(msgs.locale, "themeImportFailedTitle", nil)
+}
+
+// ThemeImportBuiltinConflict says "Built-in theme IDs cannot be overwritten. Change the \"id\" field and try again."
+// in the language the app shows.
+//
+// Error detail when an imported theme uses a reserved built-in ID.
+func ThemeImportBuiltinConflict() string { return In(i18n.Locale()).ThemeImportBuiltinConflict() }
+
+// ThemeImportBuiltinConflict says "Built-in theme IDs cannot be overwritten. Change the \"id\" field and try again."
+// in the language of msgs.
+//
+// Error detail when an imported theme uses a reserved built-in ID.
+func (msgs Messages) ThemeImportBuiltinConflict() string {
+	return Catalog.Format(msgs.locale, "themeImportBuiltinConflict", nil)
+}
+
+// ThemeOverwriteTitle says "Replace custom theme?"
+// in the language the app shows.
+//
+// Confirmation dialog title when importing a theme with an existing custom
+// ID.
+func ThemeOverwriteTitle() string { return In(i18n.Locale()).ThemeOverwriteTitle() }
+
+// ThemeOverwriteTitle says "Replace custom theme?"
+// in the language of msgs.
+//
+// Confirmation dialog title when importing a theme with an existing custom
+// ID.
+func (msgs Messages) ThemeOverwriteTitle() string {
+	return Catalog.Format(msgs.locale, "themeOverwriteTitle", nil)
+}
+
+// ThemeOverwriteMessage says "A custom theme with ID \"{id}\" already exists. Replace it with \"{name}\"?"
+// in the language the app shows.
+//
+// Confirmation dialog body when replacing an existing custom theme.
+func ThemeOverwriteMessage(id string, name string) string {
+	return In(i18n.Locale()).ThemeOverwriteMessage(id, name)
+}
+
+// ThemeOverwriteMessage says "A custom theme with ID \"{id}\" already exists. Replace it with \"{name}\"?"
+// in the language of msgs.
+//
+// Confirmation dialog body when replacing an existing custom theme.
+func (msgs Messages) ThemeOverwriteMessage(id string, name string) string {
+	return Catalog.Format(msgs.locale, "themeOverwriteMessage", map[string]any{"id": id, "name": name})
+}
+
+// ThemeOverwriteAction says "Replace"
+// in the language the app shows.
+//
+// Destructive confirm button replacing an existing custom theme.
+func ThemeOverwriteAction() string { return In(i18n.Locale()).ThemeOverwriteAction() }
+
+// ThemeOverwriteAction says "Replace"
+// in the language of msgs.
+//
+// Destructive confirm button replacing an existing custom theme.
+func (msgs Messages) ThemeOverwriteAction() string {
+	return Catalog.Format(msgs.locale, "themeOverwriteAction", nil)
+}
+
+// ThemeRemoveTitle says "Remove custom theme?"
+// in the language the app shows.
+//
+// Confirmation dialog title when deleting a custom theme.
+func ThemeRemoveTitle() string { return In(i18n.Locale()).ThemeRemoveTitle() }
+
+// ThemeRemoveTitle says "Remove custom theme?"
+// in the language of msgs.
+//
+// Confirmation dialog title when deleting a custom theme.
+func (msgs Messages) ThemeRemoveTitle() string {
+	return Catalog.Format(msgs.locale, "themeRemoveTitle", nil)
+}
+
+// ThemeRemoveMessage says "Delete \"{name}\" from your themes folder? This cannot be undone."
+// in the language the app shows.
+//
+// Confirmation dialog body when deleting a custom theme.
+func ThemeRemoveMessage(name string) string { return In(i18n.Locale()).ThemeRemoveMessage(name) }
+
+// ThemeRemoveMessage says "Delete \"{name}\" from your themes folder? This cannot be undone."
+// in the language of msgs.
+//
+// Confirmation dialog body when deleting a custom theme.
+func (msgs Messages) ThemeRemoveMessage(name string) string {
+	return Catalog.Format(msgs.locale, "themeRemoveMessage", map[string]any{"name": name})
+}
+
+// ThemeRemoveFailedTitle says "Couldn't remove theme"
+// in the language the app shows.
+//
+// Toast title when deleting a custom theme fails.
+func ThemeRemoveFailedTitle() string { return In(i18n.Locale()).ThemeRemoveFailedTitle() }
+
+// ThemeRemoveFailedTitle says "Couldn't remove theme"
+// in the language of msgs.
+//
+// Toast title when deleting a custom theme fails.
+func (msgs Messages) ThemeRemoveFailedTitle() string {
+	return Catalog.Format(msgs.locale, "themeRemoveFailedTitle", nil)
+}
+
+// ThemeExportedTitle says "Exported {name}"
+// in the language the app shows.
+//
+// Toast title shown after exporting a theme template.
+func ThemeExportedTitle(name string) string { return In(i18n.Locale()).ThemeExportedTitle(name) }
+
+// ThemeExportedTitle says "Exported {name}"
+// in the language of msgs.
+//
+// Toast title shown after exporting a theme template.
+func (msgs Messages) ThemeExportedTitle(name string) string {
+	return Catalog.Format(msgs.locale, "themeExportedTitle", map[string]any{"name": name})
+}
+
+// ThemeExportFailedTitle says "Couldn't export theme"
+// in the language the app shows.
+//
+// Toast title when exporting a theme fails.
+func ThemeExportFailedTitle() string { return In(i18n.Locale()).ThemeExportFailedTitle() }
+
+// ThemeExportFailedTitle says "Couldn't export theme"
+// in the language of msgs.
+//
+// Toast title when exporting a theme fails.
+func (msgs Messages) ThemeExportFailedTitle() string {
+	return Catalog.Format(msgs.locale, "themeExportFailedTitle", nil)
+}
+
+// ThemeFolderUnavailable says "Themes folder unavailable"
+// in the language the app shows.
+//
+// Notice title when the custom themes folder cannot be opened or created.
+func ThemeFolderUnavailable() string { return In(i18n.Locale()).ThemeFolderUnavailable() }
+
+// ThemeFolderUnavailable says "Themes folder unavailable"
+// in the language of msgs.
+//
+// Notice title when the custom themes folder cannot be opened or created.
+func (msgs Messages) ThemeFolderUnavailable() string {
+	return Catalog.Format(msgs.locale, "themeFolderUnavailable", nil)
+}
+
+// ThemeLoadIssues says "{count, plural, one {1 custom theme file couldn't be loaded.} other {{count} custom theme files couldn't be loaded.}}"
+// in the language the app shows.
+//
+// Warning summary shown when one or more files in the themes folder failed
+// to load.
+func ThemeLoadIssues(count int) string { return In(i18n.Locale()).ThemeLoadIssues(count) }
+
+// ThemeLoadIssues says "{count, plural, one {1 custom theme file couldn't be loaded.} other {{count} custom theme files couldn't be loaded.}}"
+// in the language of msgs.
+//
+// Warning summary shown when one or more files in the themes folder failed
+// to load.
+func (msgs Messages) ThemeLoadIssues(count int) string {
+	return Catalog.Format(msgs.locale, "themeLoadIssues", map[string]any{"count": count})
 }
 
 // Menus says "Menus"

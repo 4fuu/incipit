@@ -1,0 +1,66 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "starfield",
+  "name": "Starfield",
+  "author": "Cosmofi",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#171716",
+    "page": "#1b1b19",
+    "elevated": "#252423",
+    "inset": "#21201f"
+  },
+  "borders": {
+    "default": "#2c2c2a",
+    "subtle": "#282826"
+  },
+  "text": {
+    "primary": "#c1bfb3",
+    "emphasis": "#d9d7cd",
+    "muted": "#92918b"
+  },
+  "scrollbar": {
+    "thumb": "#3e3d3a",
+    "thumbHover": "#565552"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": {
+      "surface": "#2d2c3b",
+      "muted": "#58566f",
+      "foreground": "#a19ec2",
+      "emphasis": "#8a83b0"
+    },
+    "afterglow": {
+      "surface": "#3b2828",
+      "muted": "#955b5d",
+      "foreground": "#dc8789",
+      "emphasis": "#ce7076"
+    },
+    "remnant": {
+      "surface": "#39282f",
+      "muted": "#855b70",
+      "foreground": "#c88da5",
+      "emphasis": "#bc728f"
+    },
+    "unripe": {
+      "surface": "#2d301f",
+      "muted": "#5b6148",
+      "foreground": "#a0a77b",
+      "emphasis": "#8b965c"
+    },
+    "life": {
+      "surface": "#21322a",
+      "muted": "#4b6a5a",
+      "foreground": "#7dad96",
+      "emphasis": "#539579"
+    },
+    "regolith": {
+      "surface": "#382b1f",
+      "muted": "#735940",
+      "foreground": "#bd9976",
+      "emphasis": "#b78658"
+    }
+  }
+}

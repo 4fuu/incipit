@@ -1,17 +1,20 @@
 package settings
 
 import (
+	"cmp"
 	"math"
 	"strings"
 
 	"github.com/caelyreth/incipit/internal/app/fonts"
+	"github.com/caelyreth/incipit/internal/app/themes"
 )
 
-// ThemeChoice selects one of Incipit's coherent built-in palettes.
+// ThemeChoice selects the app's appearance mode: dark, light, or following the
+// system appearance. Starfield and Daybreak remain the dark and light values.
 type ThemeChoice uint8
 
-// System follows the system's appearance, a fixed pair: Starfield while
-// it is dark, Daybreak while it is light.
+// System follows the system's appearance: DarkTheme while it is dark,
+// LightTheme while it is light.
 const (
 	Starfield ThemeChoice = iota + 1
 	Daybreak
@@ -22,8 +25,7 @@ func (a ThemeChoice) Valid() bool {
 	return a == Starfield || a == Daybreak || a == System
 }
 
-// Resolved is the palette the choice shows while the system is dark or
-// not.
+// Resolved is the appearance mode shown while the system is dark or not.
 func (a ThemeChoice) Resolved(dark bool) ThemeChoice {
 	if a != System {
 		return a
@@ -54,7 +56,14 @@ const (
 
 // AppearanceSettings is app-wide product display state, independent of MyGo.
 type AppearanceSettings struct {
-	Appearance    ThemeChoice
+	Appearance ThemeChoice
+	// DarkTheme and LightTheme select the color scheme ID used when the
+	// resolved appearance is dark or light. Empty means the built-in default
+	// (Starfield / Daybreak). Unknown custom IDs are preserved here and fall
+	// back to the default when rendered so syncing across machines never
+	// resets preferences.
+	DarkTheme     string
+	LightTheme    string
 	UIFontSize    float32
 	ProseFontSize float32
 	LineSpacing   float32
@@ -74,10 +83,28 @@ type AppearanceSettings struct {
 	DrawnMenus bool
 }
 
-// ThemeNumber returns the stable one-based number of the palette shown
+// ThemeNumber returns the stable one-based number of the appearance shown
 // while the system is dark or not, for the declarative settings view.
 func (s AppearanceSettings) ThemeNumber(dark bool) uint8 {
 	return uint8(s.Appearance.Resolved(dark))
+}
+
+// ResolvedDarkTheme returns the selected dark color scheme ID, defaulting to Starfield.
+func (s AppearanceSettings) ResolvedDarkTheme() string {
+	return cmp.Or(s.DarkTheme, themes.DefaultDarkID)
+}
+
+// ResolvedLightTheme returns the selected light color scheme ID, defaulting to Daybreak.
+func (s AppearanceSettings) ResolvedLightTheme() string {
+	return cmp.Or(s.LightTheme, themes.DefaultLightID)
+}
+
+// ResolvedThemeID returns the active color scheme ID for the resolved appearance.
+func (s AppearanceSettings) ResolvedThemeID(dark bool) string {
+	if s.Appearance.Resolved(dark) == Daybreak {
+		return s.ResolvedLightTheme()
+	}
+	return s.ResolvedDarkTheme()
 }
 
 func DefaultAppearance() AppearanceSettings {
@@ -93,6 +120,8 @@ func (s AppearanceSettings) Normalized() AppearanceSettings {
 	if !s.Appearance.Valid() {
 		s.Appearance = Starfield
 	}
+	s.DarkTheme = cleanThemeID(s.DarkTheme, themes.DefaultDarkID)
+	s.LightTheme = cleanThemeID(s.LightTheme, themes.DefaultLightID)
 	s.UIFontSize = clampFloat(s.UIFontSize, MinUIFontSize, MaxUIFontSize)
 	s.ProseFontSize = clampFloat(s.ProseFontSize, MinProseFontSize, MaxProseFontSize)
 	s.LineSpacing = clampFloat(s.LineSpacing, MinLineSpacing, MaxLineSpacing)
@@ -118,6 +147,18 @@ func (s *AppearanceSettings) Apply(change AppearanceChange) bool {
 			return false
 		}
 		s.Appearance = appearance
+	case SetDarkTheme:
+		id, ok := parseThemeID(change.ThemeID, themes.DefaultDarkID)
+		if !ok {
+			return false
+		}
+		s.DarkTheme = id
+	case SetLightTheme:
+		id, ok := parseThemeID(change.ThemeID, themes.DefaultLightID)
+		if !ok {
+			return false
+		}
+		s.LightTheme = id
 	case SetUIFontSize:
 		if change.FontSize != change.FontSize {
 			return false
@@ -164,6 +205,25 @@ func (s *AppearanceSettings) Apply(change AppearanceChange) bool {
 
 func clampFloat(value, low, high float32) float32 {
 	return max(low, min(value, high))
+}
+
+func parseThemeID(raw, defaultID string) (string, bool) {
+	id := strings.TrimSpace(raw)
+	if id == "" || id == defaultID {
+		return "", true
+	}
+	if !themes.ValidID(id) {
+		return "", false
+	}
+	return id, true
+}
+
+func cleanThemeID(raw, defaultID string) string {
+	id, ok := parseThemeID(raw, defaultID)
+	if !ok {
+		return ""
+	}
+	return id
 }
 
 func parseFontName(name string) (string, bool) {

@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "catppuccin-frappe",
+  "name": "Catppuccin Frappé",
+  "author": "Catppuccin",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#292c3c",
+    "page": "#303446",
+    "elevated": "#414559",
+    "inset": "#373b4e"
+  },
+  "borders": {
+    "default": "#51576d",
+    "subtle": "#414559"
+  },
+  "text": {
+    "primary": "#c6d0f5",
+    "emphasis": "#dfe6fc",
+    "muted": "#949cbb"
+  },
+  "scrollbar": {
+    "thumb": "#626880",
+    "thumbHover": "#737994"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": "#babbf1",
+    "afterglow": "#e78284",
+    "remnant": "#ca9ee6",
+    "unripe": "#e5c890",
+    "life": "#a6d189",
+    "regolith": "#ef9f76"
+  }
+}

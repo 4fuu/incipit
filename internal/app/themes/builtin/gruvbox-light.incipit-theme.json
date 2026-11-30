@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "gruvbox-light",
+  "name": "Gruvbox Light",
+  "author": "morhetz",
+  "appearance": "light",
+  "surfaces": {
+    "background": "#f2e5bc",
+    "page": "#fbf1c7",
+    "elevated": "#fff9de",
+    "inset": "#ebdbb2"
+  },
+  "borders": {
+    "default": "#d5c4a1",
+    "subtle": "#e2d3b1"
+  },
+  "text": {
+    "primary": "#3c3836",
+    "emphasis": "#282828",
+    "muted": "#665c54"
+  },
+  "scrollbar": {
+    "thumb": "#bdae93",
+    "thumbHover": "#928374"
+  },
+  "families": {
+    "accent": "regolith",
+    "halo": "#076678",
+    "afterglow": "#9d0006",
+    "remnant": "#8f3f71",
+    "unripe": "#b57614",
+    "life": "#79740e",
+    "regolith": "#af3a03"
+  }
+}

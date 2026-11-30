@@ -89,6 +89,8 @@ type AppState struct {
 	userDataDir         string
 	// fonts are the faces for Chinese and Japanese, kept and coming.
 	fonts *fontState
+	// themes holds built-in and custom user color schemes.
+	themes *themeState
 	// language is the language the app chose to show (mygo.App.ChosenLocale),
 	// "" while it follows the system's, as the app last heard once ready.
 	language string
@@ -157,6 +159,7 @@ func newAppState(store *storage.Store) (*AppState, error) {
 		nextKey:  1,
 		Product:  appsettings.DefaultState(),
 		fonts:    openFonts(""),
+		themes:   openThemes(""),
 	}
 	app.updater = app.newUpdaterService("")
 	sessions, layout, err := app.openNotebook(store)
@@ -498,6 +501,7 @@ func (a *AppState) refreshSettingsData() {
 	a.Settings.Reserved = a.reservedKey
 	a.Settings.Fonts, a.Settings.Font = a.fonts.rows(), a.fontAct
 	a.Settings.SystemFonts = a.fonts.families()
+	a.bindThemeSettings()
 	a.bindNotebookSettings()
 	a.Settings.Languages, a.Settings.Language, a.Settings.SetLanguage = mygo.App.Languages(), a.language, a.chooseLanguage
 	a.bindUpdaterSettings()
@@ -647,12 +651,11 @@ func (a *AppState) readSystem() {
 // faces kept.
 func (a *AppState) appearanceSettings() theme.Settings {
 	values := a.Product.Appearance
-	settings := theme.DefaultSettings()
+	settings := theme.DefaultSettings().WithPalette(a.activeTheme())
 	settings.ProseFamily = a.fonts.family(values.Typeface, values.ProseFont, values.CJKForms)
 	settings.UIFontSize = values.UIFontSize
 	settings.ProseFontSize = values.ProseFontSize
 	settings.LineSpacing = values.LineSpacing
-	settings.Appearance = theme.Appearance(values.ThemeNumber(a.systemDark))
 	settings.DrawnMenus = values.DrawnMenus
 	return settings
 }
@@ -670,6 +673,9 @@ func (a *AppState) View(c *ui.Context) {
 		a.syncBackupsToSettings()
 		if !a.settingsShown {
 			a.settingsShown = true
+			if a.themes.store != nil {
+				a.reloadThemes()
+			}
 			if a.notebook != nil && a.notebook.store != nil {
 				a.refreshBackupsAsync(a.notebook.store.Root())
 			}

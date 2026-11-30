@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "catppuccin-macchiato",
+  "name": "Catppuccin Macchiato",
+  "author": "Catppuccin",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#1e2030",
+    "page": "#24273a",
+    "elevated": "#363a4f",
+    "inset": "#2b2f43"
+  },
+  "borders": {
+    "default": "#494d64",
+    "subtle": "#363a4f"
+  },
+  "text": {
+    "primary": "#cad3f5",
+    "emphasis": "#e2e8fc",
+    "muted": "#939ab7"
+  },
+  "scrollbar": {
+    "thumb": "#5b6078",
+    "thumbHover": "#6e738d"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": "#b7bdf8",
+    "afterglow": "#ed8796",
+    "remnant": "#c6a0f6",
+    "unripe": "#eed49f",
+    "life": "#a6da95",
+    "regolith": "#f5a97f"
+  }
+}

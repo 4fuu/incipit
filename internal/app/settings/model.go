@@ -186,6 +186,8 @@ type AppearanceKind uint8
 
 const (
 	SetTheme AppearanceKind = iota + 1
+	SetDarkTheme
+	SetLightTheme
 	SetUIFontSize
 	SetProseFontSize
 	SetLineSpacing
@@ -200,6 +202,7 @@ const (
 type AppearanceChange struct {
 	Kind     AppearanceKind
 	Theme    uint8
+	ThemeID  string
 	FontSize float32
 	Spacing  float32
 	// Typeface is SetTypeface's style, Font SetProseFont's chosen family
