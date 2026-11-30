@@ -419,13 +419,18 @@ func TestWheelReversalGlidesThroughThePagesEdge(t *testing.T) {
 				if step < -0.01 || next > tc.notch+0.01 {
 					t.Fatalf("frame %d went backward or past the target: %v → %v", frame, visible, next)
 				}
-				if frame > 1 && visible < 0 && next >= 0 && (step < lastStep/1.6 || step > lastStep*1.6) {
+				if visible < 0 && next >= 0 && (step < lastStep/1.6 || step > lastStep*1.6) {
 					t.Fatalf("the edge changed speed abruptly: %v → %v DIPs/frame", lastStep, step)
 				}
 				if next < 0 && abs32(el.ScrollY()-edge) > 0.01 {
 					t.Fatalf("frame %d scrolled the body to %v while the drawn page was still %v DIPs outside", frame, el.ScrollY(), -next)
 				}
 				visible, lastStep = next, step
+				if frame == 1 {
+					// The notch takes over from the pull's last step, a
+					// frame before it came: its first frame spans two.
+					lastStep /= 2
+				}
 			}
 			if abs32(visible-tc.notch) > 0.01 || el.overscroll.Offset() != 0 {
 				t.Fatalf("the page landed at %v with %v pull, want %v and no pull", visible, el.overscroll.Offset(), tc.notch)
