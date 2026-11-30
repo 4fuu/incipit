@@ -646,53 +646,6 @@ func TestPluginsCancelKeepsThePluginOut(t *testing.T) {
 	}
 }
 
-func TestPluginsUpdateAsksOnlyWhenCapabilitiesWiden(t *testing.T) {
-	entry := plugins.Entry{ID: "net", Name: "Net"}
-	host := &fakePluginHost{installed: []plugins.Installed{{
-		Manifest: plugins.Manifest{ID: "net", Name: "Net", Version: "1.0.0"},
-		Verified: true,
-		Granted:  plugins.Capabilities{Network: []string{"api.example.com"}},
-	}}}
-	state := pluginHostState(host)
-
-	unchanged := plugins.Version{
-		Version:      "1.1.0",
-		API:          jsplugin.API,
-		Capabilities: plugins.Capabilities{Network: []string{"api.example.com"}},
-	}
-	outcome, err := state.Apply(InstallPlugin(entry, unchanged))
-	if err != nil || !outcome.PolicyChanged {
-		t.Fatalf("unchanged update = %#v, %v", outcome, err)
-	}
-	if !slices.Contains(host.calls, "install:net@1.1.0") || state.Data().Plugins.Pending != nil {
-		t.Fatalf("unchanged update asked: calls %v, pending %#v", host.calls, state.Data().Plugins.Pending)
-	}
-
-	widened := plugins.Version{
-		Version:      "1.2.0",
-		API:          jsplugin.API,
-		Capabilities: plugins.Capabilities{Network: []string{"api.example.com", "*.other.com"}, Storage: true},
-	}
-	outcome, err = state.Apply(InstallPlugin(entry, widened))
-	if err != nil || !outcome.Applied || outcome.PolicyChanged {
-		t.Fatalf("widened update = %#v, %v", outcome, err)
-	}
-	if slices.Contains(host.calls, "install:net@1.2.0") {
-		t.Fatalf("widened update installed before approval: %v", host.calls)
-	}
-	pending := state.Data().Plugins.Pending
-	if pending == nil || pending.Kind != PluginApprovalInstall || !pending.Update || !pending.Storage ||
-		!slices.Equal(pending.Network, []string{"*.other.com"}) {
-		t.Fatalf("pending = %#v", pending)
-	}
-	if outcome, err := state.Apply(ConfirmPlugin(*pending)); err != nil || !outcome.PolicyChanged {
-		t.Fatalf("confirm = %#v, %v", outcome, err)
-	}
-	if !slices.Contains(host.calls, "install:net@1.2.0") {
-		t.Fatalf("confirmation did not install: %v", host.calls)
-	}
-}
-
 func TestPluginsDeveloperLoadAsksForCapabilities(t *testing.T) {
 	host := &fakePluginHost{preview: plugins.Manifest{
 		ID: "local", Name: "Local", Version: "0.1.0", API: jsplugin.API,

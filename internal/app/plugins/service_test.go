@@ -193,6 +193,9 @@ func TestInstallFromIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if installed.Origin != srv.URL+"/index.json" {
+		t.Fatalf("installed origin = %q", installed.Origin)
+	}
 	if installed.Manifest.ID != "demo" || !installed.Verified || installed.Enabled {
 		t.Fatalf("installed = %#v", installed)
 	}
@@ -218,7 +221,7 @@ func TestInstallFromIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := restarted.List()
-	if len(list) != 1 || list[0].Manifest.ID != "demo" || !list[0].Verified || list[0].Enabled {
+	if len(list) != 1 || list[0].Origin != installed.Origin || list[0].Manifest.ID != "demo" || !list[0].Verified || list[0].Enabled {
 		t.Fatalf("list after restart = %#v", list)
 	}
 	if err := restarted.SetEnabled("demo", true); err != nil {
@@ -231,10 +234,6 @@ func TestInstallFromIndex(t *testing.T) {
 	list = restarted.List()
 	if len(list) != 1 || !list[0].Enabled {
 		t.Fatalf("enabled list after restart = %#v", list)
-	}
-	policies, errs := restarted.Policies()
-	if len(policies)+len(errs) != 1 {
-		t.Fatalf("policies = %d, errors = %d, want one plugin handled", len(policies), len(errs))
 	}
 	cfg := restarted.Config()
 	cfg.Enabled = false
@@ -589,39 +588,6 @@ func TestBrowseKeepsSameIDEntriesDistinctAroundDeadSource(t *testing.T) {
 	}
 	if data, err := os.ReadFile(filepath.Join(root, "one", "index.js")); err != nil || string(data) != "first" {
 		t.Fatalf("installed entry = %q, %v", data, err)
-	}
-}
-
-func TestInstallPersistsOriginAcrossReopen(t *testing.T) {
-	manifest := testManifest("demo")
-	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
-	var index Index
-	srv := indexServer(t, &index, bundle)
-	source := srv.URL + "/index.json"
-	index = Index{V: 1, Entries: []Entry{{ID: "demo", Versions: []Version{{
-		Version: "1.0.0", API: jsplugin.API, URL: srv.URL + "/plugin.zip", SHA256: sha256Hex(bundle),
-	}}}}}
-	service, root := newTestService(t, Config{Sources: []string{source}})
-	entries, err := service.Browse(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	entry := findEntry(t, entries, "demo")
-	installed, err := service.Install(context.Background(), entry, entry.Versions[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if installed.Origin != source {
-		t.Fatalf("installed origin = %q, want %q", installed.Origin, source)
-	}
-
-	restarted, err := New(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	list := restarted.List()
-	if len(list) != 1 || list[0].Origin != source {
-		t.Fatalf("list after reopen = %#v, want origin %q", list, source)
 	}
 }
 

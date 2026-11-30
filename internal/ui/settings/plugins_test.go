@@ -29,7 +29,6 @@ type pagePluginHost struct {
 	discovered  []plugins.Entry
 	preview     plugins.Manifest
 	readme      string
-	readmes     map[string]string
 	readmeErr   error
 	previewErr  error
 	browseErr   error
@@ -134,10 +133,7 @@ func (f *pagePluginHost) Browse(ctx context.Context) ([]plugins.Entry, error) {
 	return f.entries, nil
 }
 
-func (f *pagePluginHost) FetchREADME(_ context.Context, repo string) (string, error) {
-	if f.readmes != nil {
-		return f.readmes[repo], f.readmeErr
-	}
+func (f *pagePluginHost) FetchREADME(context.Context, string) (string, error) {
 	return f.readme, f.readmeErr
 }
 
@@ -383,21 +379,12 @@ func TestPluginsManagementCards(t *testing.T) {
 	if !tester.HasText(locales.PluginsEnableNamed("Focus Mode")) {
 		t.Fatal("the installed card's switch is not named for the plugin")
 	}
-	headings := 0
-	for _, item := range tester.AccessAll() {
-		if item.Role == ui.RoleHeading && item.Name == "Focus Mode" {
-			headings++
-		}
-	}
-	if headings != 1 {
-		t.Fatalf("Focus Mode is not one heading over its card body: %d headings", headings)
-	}
-	if _, ok := tester.AccessByRole(ui.RoleHeading, "Focus Mode"); !ok {
-		t.Fatalf("Focus Mode is not its own heading card: %#v", tester.AccessAll())
-	}
+	headings := map[string]int{}
 	fields, menus := 0, 0
 	for _, item := range tester.AccessAll() {
 		switch item.Role {
+		case ui.RoleHeading:
+			headings[item.Name]++
 		case ui.RoleTextField:
 			fields++
 		case ui.RoleMenuButton:
@@ -406,6 +393,16 @@ func TestPluginsManagementCards(t *testing.T) {
 	}
 	if fields != 1 || menus != 0 {
 		t.Fatalf("the page still draws a custom search or sort: %d fields, %d menus", fields, menus)
+	}
+	for _, name := range []string{locales.PluginsEnable(), "Focus Mode", locales.PluginsMore()} {
+		if headings[name] != 1 {
+			t.Fatalf("%q has %d headings", name, headings[name])
+		}
+	}
+	for _, text := range tester.Texts() {
+		if strings.Contains(text, locales.PluginsBy("Ada")) && (strings.Contains(text, "Focus Mode") || strings.Contains(text, pageEntry().Description)) {
+			t.Fatalf("metadata repeats the card header: %q", text)
+		}
 	}
 	shootPlugins(t, tester, "plugins-management")
 }
@@ -434,96 +431,6 @@ func (v *pluginsView) openMarketNoFail() {
 func (v *pluginsView) managementNoFail() {
 	v.scope = appsettings.Plugins.Key()
 	v.tester.Frame()
-}
-
-// The master card's header says what the switch is for; the switch row
-// says something else. The installed card's header carries its name and
-// description, and its switch row carries the facts about it.
-func TestPluginsCardsHaveUnifiedHeaders(t *testing.T) {
-	host := &pagePluginHost{
-		config: plugins.Config{Enabled: true},
-		installed: []plugins.Installed{{
-			Manifest: plugins.Manifest{
-				ID: "focus", Name: "Focus Mode", Version: "1.0.0", Author: "Ada",
-				Description: "Dims everything but the paragraph being written.",
-			},
-			Enabled:  true,
-			Verified: true,
-		}},
-		entries: []plugins.Entry{pageEntry()},
-	}
-	view := newPluginsView(t, host, 640, 2600)
-	if err := view.refreshAll(); err != nil {
-		t.Fatal(err)
-	}
-	texts := view.tester.Texts()
-	headings := func(name string) int {
-		n := 0
-		for _, item := range view.tester.AccessAll() {
-			if item.Role == ui.RoleHeading && item.Name == name {
-				n++
-			}
-		}
-		return n
-	}
-	if n := headings(locales.PluginsEnable()); n != 1 {
-		t.Fatalf("the master card has %d headings: %#v", n, texts)
-	}
-	if n := headings("Focus Mode"); n != 1 {
-		t.Fatalf("the installed card has %d headings: %#v", n, texts)
-	}
-	if !slices.Contains(texts, locales.PluginsRuntime()) {
-		t.Fatalf("the master switch row is not distinct: %#v", texts)
-	}
-	if !slices.Contains(texts, pageEntry().Description) {
-		t.Fatalf("the installed card has no subtitle: %#v", texts)
-	}
-	meta := pluginCardMeta(appsettings.PluginListing{
-		Entry: pageEntry(), Version: pageEntry().Versions[0],
-		Installed: true, InstalledVersion: "1.0.0",
-	})
-	if !slices.Contains(texts, meta) {
-		t.Fatalf("the switch row is missing %q: %#v", meta, texts)
-	}
-	if strings.Contains(meta, "Focus Mode") || strings.Contains(meta, pageEntry().Description) {
-		t.Fatalf("the switch row repeats the card: %q", meta)
-	}
-	if _, ok := view.tester.AccessByRole(ui.RoleHeading, locales.PluginsMore()); !ok {
-		t.Fatalf("the more card has no heading: %#v", view.tester.AccessAll())
-	}
-}
-
-// The more card merges the folder loader and the market entry: one card,
-// a folder row, and a market row that opens the market's scope.
-func TestPluginsMoreCard(t *testing.T) {
-	host := &pagePluginHost{config: plugins.Config{Enabled: true}}
-	view := newPluginsView(t, host, 640, 2200)
-	texts := view.tester.Texts()
-	for _, text := range []string{locales.PluginsMore(), locales.PluginsMoreDescription(),
-		locales.PluginsFolder(), locales.PluginsLoad(), locales.PluginsMarketBrowse()} {
-		if !slices.Contains(texts, text) {
-			t.Fatalf("the more card is missing %q: %v", text, texts)
-		}
-	}
-	headings := 0
-	for _, item := range view.tester.AccessAll() {
-		if item.Role == ui.RoleHeading && item.Name == locales.PluginsMore() {
-			headings++
-		}
-	}
-	if headings != 1 {
-		t.Fatalf("the more card has %d headings", headings)
-	}
-	view.openMarket(t)
-	if view.scope != pluginMarketScope {
-		t.Fatalf("the market row opened %q", view.scope)
-	}
-	if !slices.Contains(view.tester.Texts(), locales.PluginsMarketDescription()) {
-		t.Fatalf("the market scope is missing its description: %v", view.tester.Texts())
-	}
-	if _, ok := view.tester.AccessByRole(ui.RoleTextField, locales.PluginsFolder()); ok {
-		t.Fatal("the market scope draws the folder field")
-	}
 }
 
 // The market scope lists what the sources offer, filtered by the field's
@@ -1030,85 +937,48 @@ func TestPluginsPageDeveloperLoad(t *testing.T) {
 }
 
 func TestPluginsPageApproval(t *testing.T) {
-	host := &pagePluginHost{
-		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
-		entries: []plugins.Entry{{
-			ID: "canvas", Name: "Canvas Bridge", Author: "Nia", Source: plugins.SourceGitHub,
-			Repo: "https://github.com/nia/canvas-bridge", Description: "Draws a canvas beside the page.",
-			Versions: []plugins.Version{{
-				Version: "0.3.0", API: jsplugin.API,
-				Capabilities: plugins.Capabilities{Storage: true},
-			}},
-		}},
-	}
-	view := newPluginsView(t, host, 640, 2400)
-	if err := view.refreshAll(); err != nil {
-		t.Fatal(err)
-	}
-	view.openMarket(t)
-	if !view.tester.HasText(locales.PluginsUnreviewed()) {
-		t.Fatalf("no unreviewed badge: %#v", view.tester.Texts())
-	}
-	view.openPlugin(t, "Canvas Bridge")
-	install, ok := view.tester.AccessByRole(ui.RoleButton, locales.PluginsInstall())
-	if !ok {
-		t.Fatalf("no install action: %#v", view.tester.AccessAll())
-	}
-	view.tester.ClickAt(install.Bounds.X+install.Bounds.W/2, install.Bounds.Y+install.Bounds.H/2)
-	view.tester.Frame()
-	if !view.tester.HasText(locales.PluginsAccessStorage()) || !view.tester.HasText(locales.PluginsConfirm()) {
-		t.Fatalf("no capability approval: %#v", view.tester.Texts())
-	}
-	if err := view.tester.Click(locales.PluginsConfirm()); err != nil {
-		t.Fatal(err)
-	}
-	view.tester.Frame()
-	if len(host.installed) != 1 || !host.installed[0].Granted.Storage {
-		t.Fatalf("installed = %#v", host.installed)
-	}
-	if !view.tester.HasText(locales.PluginsInstalledBadge()) {
-		t.Fatalf("no installed badge after install: %#v", view.tester.Texts())
-	}
-}
-
-func TestPluginsPageMarketInstallApproval(t *testing.T) {
-	host := &pagePluginHost{
-		config: plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
-		entries: []plugins.Entry{{
-			ID: "canvas", Name: "Canvas Bridge", Author: "Nia", Source: plugins.SourceGitHub,
-			Description: "Draws a canvas beside the page.",
-			Versions: []plugins.Version{{
-				Version: "0.3.0", API: jsplugin.API,
-				Capabilities: plugins.Capabilities{Storage: true},
-			}},
-		}},
-	}
-	view := newPluginsView(t, host, 640, 2400)
-	if err := view.refreshAll(); err != nil {
-		t.Fatal(err)
-	}
-	view.openMarket(t)
-	install, ok := view.tester.AccessByRole(ui.RoleButton, locales.PluginsInstall())
-	if !ok {
-		t.Fatalf("no install action: %#v", view.tester.AccessAll())
-	}
-	view.tester.ClickAt(install.Bounds.X+install.Bounds.W/2, install.Bounds.Y+install.Bounds.H/2)
-	view.tester.Frame()
-	if !view.tester.HasText(locales.PluginsAccessStorage()) || !view.tester.HasText(locales.PluginsConfirm()) {
-		t.Fatalf("no capability approval in the market: %#v", view.tester.Texts())
-	}
-	if err := view.tester.Click(locales.PluginsConfirm()); err != nil {
-		t.Fatal(err)
-	}
-	view.tester.Frame()
-	if len(host.installed) != 1 || !host.installed[0].Granted.Storage {
-		t.Fatalf("installed = %#v", host.installed)
-	}
-	if !view.tester.HasText(locales.PluginsInstalledBadge()) {
-		t.Fatalf("no installed badge after the market install: %#v", view.tester.Texts())
-	}
-	if view.tester.HasText(locales.PluginsAccessStorage()) || view.tester.HasText(locales.PluginsConfirm()) {
-		t.Fatalf("the approval survives the install: %#v", view.tester.Texts())
+	for _, scope := range []string{"market", "detail"} {
+		t.Run(scope, func(t *testing.T) {
+			entry := pageCanvas()
+			entry.Versions[0].Capabilities.Storage = true
+			host := &pagePluginHost{
+				config:  plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
+				entries: []plugins.Entry{entry},
+			}
+			view := newPluginsView(t, host, 640, 2400)
+			if err := view.refreshAll(); err != nil {
+				t.Fatal(err)
+			}
+			view.openMarket(t)
+			if !view.tester.HasText(locales.PluginsUnreviewed()) {
+				t.Fatalf("no unreviewed badge: %#v", view.tester.Texts())
+			}
+			if scope == "detail" {
+				view.openPlugin(t, entry.Name)
+			}
+			install, ok := view.tester.AccessByRole(ui.RoleButton, locales.PluginsInstall())
+			if !ok {
+				t.Fatalf("no install action: %#v", view.tester.AccessAll())
+			}
+			view.tester.ClickAt(install.Bounds.X+install.Bounds.W/2, install.Bounds.Y+install.Bounds.H/2)
+			view.tester.Frame()
+			if !view.tester.HasText(locales.PluginsAccessStorage()) || !view.tester.HasText(locales.PluginsConfirm()) {
+				t.Fatalf("no capability approval: %#v", view.tester.Texts())
+			}
+			if err := view.tester.Click(locales.PluginsConfirm()); err != nil {
+				t.Fatal(err)
+			}
+			view.tester.Frame()
+			if len(host.installed) != 1 || !host.installed[0].Granted.Storage {
+				t.Fatalf("installed = %#v", host.installed)
+			}
+			if !view.tester.HasText(locales.PluginsInstalledBadge()) {
+				t.Fatalf("no installed badge after install: %#v", view.tester.Texts())
+			}
+			if view.tester.HasText(locales.PluginsConfirm()) || (scope == "market" && view.tester.HasText(locales.PluginsAccessStorage())) {
+				t.Fatalf("the approval survives the install: %#v", view.tester.Texts())
+			}
+		})
 	}
 }
 

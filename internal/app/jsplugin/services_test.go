@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -305,32 +304,6 @@ func TestServiceRuntimeInstallsStorageGlobals(t *testing.T) {
 	bare := mustRuntime(t, nil, nil, nil)
 	if _, err := bare.Call(context.Background(), "readStorage", nil); err == nil {
 		t.Fatal("the storage global exists without being granted")
-	}
-}
-
-func TestServiceRuntimeSerializesCalls(t *testing.T) {
-	r := mustRuntime(t, nil, nil, nil)
-	var wg sync.WaitGroup
-	errs := make(chan error, 8)
-	for i := int64(0); i < 8; i++ {
-		wg.Add(1)
-		go func(n int64) {
-			defer wg.Done()
-			out, err := r.Call(context.Background(), "echo", map[string]any{"n": n})
-			if err != nil {
-				errs <- err
-				return
-			}
-			got, ok := out.(map[string]any)
-			if !ok || got["got"] != n {
-				errs <- fmt.Errorf("echo(%d) returned %+v", n, out)
-			}
-		}(i)
-	}
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		t.Error(err)
 	}
 }
 

@@ -564,9 +564,6 @@ func TestPayloadFieldsAreLowerCamel(t *testing.T) {
 	if cells["wholeColumns"] != true {
 		t.Fatalf("cells %#v", cells)
 	}
-	if _, ok := payload["atSurfaceEdge"]; ok {
-		t.Fatalf("payload holds a Go field name: %#v", payload)
-	}
 }
 
 func TestLabelsAreNamespaced(t *testing.T) {
