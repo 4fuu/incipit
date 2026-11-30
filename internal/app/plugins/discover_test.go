@@ -3,6 +3,7 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -35,6 +36,48 @@ func githubTestClient(t *testing.T, srv *httptest.Server) *http.Client {
 		t.Fatal(err)
 	}
 	return &http.Client{Timeout: 5 * time.Second, Transport: rewriteTransport{target: target}}
+}
+
+func TestCheckUpdateFetchesOnlyInstalledGitHubRepository(t *testing.T) {
+	manifest := testManifest("demo")
+	manifest.Version = "2.3.0"
+	bundle := testBundle(t, manifest, map[string]string{"index.js": "updated"})
+	var published atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /acme/demo/HEAD/plugin.json":
+			json.NewEncoder(w).Encode(manifest)
+		case "HEAD /acme/demo/releases/download/2.3.0/plugin.zip", "GET /acme/demo/releases/download/2.3.0/plugin.zip":
+			if published.Load() {
+				w.Write(bundle)
+			} else {
+				http.NotFound(w, r)
+			}
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	service, _ := newTestService(t, Config{})
+	service.client = githubTestClient(t, srv)
+	ctx := context.Background()
+	// Only the persisted ID and origin are available before opening the market.
+	entry := Entry{ID: "demo", Origin: "https://github.com/acme/demo"}
+	_, err := service.CheckUpdate(ctx, entry)
+	wantError(t, err, "no published plugin.zip")
+	published.Store(true)
+	refreshed, err := service.CheckUpdate(ctx, entry)
+	if err != nil || refreshed.Origin != entry.Origin || refreshed.Source != SourceGitHub ||
+		len(refreshed.Versions) != 1 || refreshed.Versions[0].Version != "2.3.0" {
+		t.Fatalf("check = %#v, %v", refreshed, err)
+	}
+	if len(service.List()) != 0 {
+		t.Fatal("checking installed the plugin")
+	}
+	if installed, err := service.Install(ctx, refreshed, refreshed.Versions[0]); err != nil || installed.Manifest.Version != "2.3.0" {
+		t.Fatalf("installing the checked release = %#v, %v", installed, err)
+	}
 }
 
 func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
@@ -128,7 +171,7 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 	service, _ := newTestService(t, Config{Sources: []string{"https://raw.githubusercontent.com/index.json"}})
 	service.client = githubTestClient(t, srv)
 
-	entries, err := service.Discover(context.Background())
+	entries, err := service.Discover(context.Background(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +211,7 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 		t.Fatalf("fork manifest fetched %d times", forks.Load())
 	}
 
-	cached, err := service.Discover(context.Background())
+	cached, err := service.Discover(context.Background(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +225,7 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 	service.mu.Lock()
 	service.lastDiscover = time.Now().Add(-discoverTTL - time.Second)
 	service.mu.Unlock()
-	if _, err := service.Discover(context.Background()); err != nil {
+	if _, err := service.Discover(context.Background(), false); err != nil {
 		t.Fatal(err)
 	}
 	if searches.Load() != 2 {
@@ -212,9 +255,67 @@ func TestDiscoverFindsTopicPluginsAndInstalls(t *testing.T) {
 	}
 }
 
-func TestDiscoverReportsSearchFailure(t *testing.T) {
+func TestDiscoverPreservesResultsUntilACompleteScan(t *testing.T) {
+	var scan, failedManifests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/search/repositories":
+			n := scan.Add(1)
+			result := githubSearchResult{Incomplete: n == 2}
+			if n == 1 || n == 3 {
+				result.Items = append(result.Items, githubRepo{FullName: "acme/old", DefaultBranch: "main"})
+			}
+			if n >= 2 {
+				result.Items = append(result.Items, githubRepo{FullName: "acme/new", DefaultBranch: "main"})
+			}
+			json.NewEncoder(w).Encode(result)
+		case "/acme/old/main/plugin.json":
+			if scan.Load() == 3 {
+				failedManifests.Add(1)
+				http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			json.NewEncoder(w).Encode(testManifest("old"))
+		case "/acme/new/main/plugin.json":
+			json.NewEncoder(w).Encode(testManifest("new"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	service, _ := newTestService(t, Config{})
+	service.client = githubTestClient(t, srv)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		refresh bool
+		err     error
+		ids     string
+	}{
+		{false, nil, "old"},
+		{true, ErrDiscoveryIncomplete, "new,old"},
+		{false, ErrDiscoveryIncomplete, "new,old"},
+		{false, nil, "new"},
+	} {
+		entries, err := service.Discover(ctx, tc.refresh)
+		var ids []string
+		for _, entry := range entries {
+			ids = append(ids, entry.ID)
+		}
+		if !errors.Is(err, tc.err) || strings.Join(ids, ",") != tc.ids {
+			t.Fatalf("scan %d: got %v and %v, want %q and %v", scan.Load(), ids, err, tc.ids, tc.err)
+		}
+	}
+	if scan.Load() != 4 || failedManifests.Load() != 2 {
+		t.Fatalf("searches = %d, failed manifest requests = %d", scan.Load(), failedManifests.Load())
+	}
+}
+
+func TestDiscoverReportsSearchFailure(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("Retry-After", "10")
 		http.Error(w, "API rate limit exceeded", http.StatusForbidden)
 	}))
 	t.Cleanup(srv.Close)
@@ -222,10 +323,15 @@ func TestDiscoverReportsSearchFailure(t *testing.T) {
 	service, _ := newTestService(t, Config{})
 	service.client = githubTestClient(t, srv)
 
-	if _, err := service.Discover(context.Background()); err == nil {
+	if _, err := service.Discover(context.Background(), false); err == nil {
 		t.Fatal("expected a rate limit error")
 	} else {
 		wantError(t, err, "403")
+	}
+	_, err := service.Discover(context.Background(), true)
+	wantError(t, err, "retry after")
+	if requests.Load() != 1 {
+		t.Fatalf("manual refresh ignored GitHub's retry window: %d requests", requests.Load())
 	}
 }
 

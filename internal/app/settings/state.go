@@ -42,6 +42,8 @@ type State struct {
 	pluginBrowse     []plugins.Entry
 	pluginDiscovered []plugins.Entry
 	pluginNotice     *PluginNotice
+	pluginCheckKey   string
+	pluginCheckError *PluginNotice
 	// pluginRun numbers the plugin work in flight, so a result from work
 	// since cancelled or replaced changes nothing.
 	pluginRun uint64
@@ -133,7 +135,7 @@ func (s *State) Apply(change Change) (Outcome, error) {
 		return s.applyPolicy(change)
 	case ChangePluginsEnabled, ChangePluginEnabled, ChangePluginRemove,
 		ChangePluginInstall, ChangePluginBrowse, ChangePluginLoad, ChangePluginCancel,
-		ChangePluginFetched, ChangePluginInstalled, ChangePluginInspect, ChangePluginReadme:
+		ChangePluginFetched, ChangePluginInstalled, ChangePluginInspect, ChangePluginReadme, ChangePluginCheckUpdate:
 		return s.applyPlugins(change)
 	case ChangePluginRun:
 		// The window owns the service runtimes; the settings state only

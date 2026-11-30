@@ -533,6 +533,37 @@ func TestBrowseKeepsSameIDEntriesDistinctAroundDeadSource(t *testing.T) {
 	}
 }
 
+func TestCheckUpdateUsesOnlyInstalledRegistry(t *testing.T) {
+	ctx := context.Background()
+	manifest := testManifest("demo")
+	manifest.Version = "1.4.0"
+	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})
+	var index Index
+	srv := indexServer(t, &index, bundle)
+	source := srv.URL + "/index.json"
+	index = Index{V: 1, Entries: []Entry{{
+		ID: "demo", Origin: "https://not-the-publisher.example", Source: SourceGitHub,
+		Versions: []Version{{
+			Version: "1.4.0", API: jsplugin.API,
+			URL: srv.URL + "/plugin.zip", SHA256: sha256Hex(bundle),
+		}},
+	}}}
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request to another registry: %s", r.URL.Path)
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(other.Close)
+	service, _ := newTestService(t, Config{Sources: []string{other.URL, source}})
+	entry, err := service.CheckUpdate(ctx, Entry{ID: "demo", Origin: source})
+	if err != nil || entry.Origin != source || entry.Source != SourceRegistry || len(entry.Versions) != 1 {
+		t.Fatalf("check = %#v, %v", entry, err)
+	}
+	installed, err := service.Install(ctx, entry, entry.Versions[0])
+	if err != nil || installed.Manifest.Version != "1.4.0" || installed.Origin != source {
+		t.Fatalf("install = %#v, %v", installed, err)
+	}
+}
+
 func TestLoadDirLeavesOriginEmpty(t *testing.T) {
 	manifest := testManifest("demo")
 	bundle := testBundle(t, manifest, map[string]string{"index.js": "export default {}"})

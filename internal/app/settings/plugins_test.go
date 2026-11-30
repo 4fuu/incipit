@@ -175,7 +175,11 @@ func (f *fakePluginHost) FetchREADME(context.Context, string) (string, error) {
 	return f.readme, f.readmeErr
 }
 
-func (f *fakePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
+func (f *fakePluginHost) CheckUpdate(context.Context, plugins.Entry) (plugins.Entry, error) {
+	panic("unexpected update check")
+}
+
+func (f *fakePluginHost) Discover(context.Context, bool) ([]plugins.Entry, error) {
 	f.calls = append(f.calls, "discover")
 	if f.discoverErr != nil {
 		return nil, f.discoverErr

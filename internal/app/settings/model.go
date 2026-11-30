@@ -166,6 +166,7 @@ const (
 	ChangePluginReadme
 	// ChangePluginRun runs one of an installed plugin's services now.
 	ChangePluginRun
+	ChangePluginCheckUpdate
 )
 
 // Change is a complete settings mutation. Only fields selected by Kind are read.
@@ -210,15 +211,17 @@ type PluginReadme struct {
 	Text string
 }
 
-// PluginFetch is a browse-and-discover fetch's result: the entries each
-// source returned and the failures that stood in their way. Run is the
-// work the fetch started for, so a result from cancelled work is dropped.
+// PluginFetch is a market refresh or, when UpdateKey is set, one plugin's
+// update check. Run lets the page drop results from cancelled work.
 type PluginFetch struct {
 	Run         uint64
 	Entries     []plugins.Entry
 	BrowseErr   error
 	Discovered  []plugins.Entry
 	DiscoverErr error
+	UpdateKey   string
+	UpdateEntry plugins.Entry
+	UpdateErr   error
 }
 
 // PluginInstallResult is a finished install: the release it ran, and its

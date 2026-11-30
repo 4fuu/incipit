@@ -439,6 +439,7 @@
     "description": "A badge: the plugin was discovered on GitHub and has not been reviewed."
   },
   "pluginsDiscoverFailed": "Couldn't scan GitHub.",
+  "pluginsDiscoverIncomplete": "GitHub scan incomplete. Some results may be missing or from an earlier scan.",
   "@pluginsDiscoverFailed": {
     "description": "The Plugins category's notice when the GitHub scan failed."
   },
@@ -458,6 +459,10 @@
   "@pluginsUpdate": {
     "description": "The action that installs a newer release of an installed plugin, and the badge of its approval."
   },
+  "pluginsCheckUpdate": "Check for updates",
+  "pluginsCheckingUpdate": "Checking for updates…",
+  "pluginsNoCompatibleUpdate": "No compatible update available.",
+  "pluginsCheckUpdateFailed": "Couldn't check for updates",
   "pluginsInstallFailed": "Couldn't install the plugin",
   "@pluginsInstallFailed": {
     "description": "The Plugins page's notice when an install failed."

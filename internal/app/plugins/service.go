@@ -36,8 +36,9 @@ type ServiceImpl struct {
 	catalog     map[catalogKey]Entry
 	data        map[string]*DataStore
 
-	discovered   []Entry
-	lastDiscover time.Time
+	discovered       []Entry
+	lastDiscover     time.Time
+	githubRetryAfter map[string]time.Time
 }
 
 var _ Service = (*ServiceImpl)(nil)

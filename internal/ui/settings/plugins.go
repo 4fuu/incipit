@@ -77,6 +77,17 @@ func (s *State) pluginAboutCard(c *ui.Context, semantic theme.Theme, detail *app
 	}
 	s.pluginScopeBadges(c, semantic, detail)
 	s.pluginDetailActions(c, semantic, detail, approval != nil, animate)
+	status := ""
+	if detail.CheckingUpdate {
+		status = locales.PluginsCheckingUpdate()
+	} else if detail.CheckedUpdate && !detail.Update {
+		status = locales.PluginsNoCompatibleUpdate()
+	}
+	if status != "" {
+		components.Label(c, status, theme.TextSmall, semantic.Text.Muted).
+			PaddingX(theme.Space04.DIPs(scale))
+	}
+	s.pluginNotice(c, semantic, detail.UpdateError)
 	if approval != nil {
 		components.SettingGroup{
 			Key: "plugin-install-approval", Label: locales.PluginsAccess(),
@@ -138,7 +149,7 @@ func (s *State) pluginDetailActions(c *ui.Context, semantic theme.Theme, detail 
 		return
 	}
 	scale := s.Theme.UIFontSize
-	ui.Row(c.Key("plugin-actions")).WidthPercent(100).AlignItems(ui.Center).Wrap().
+	ui.Row(c.Key("plugin-actions")).WidthPercent(100).AlignItems(ui.Center).Wrap().Busy(detail.CheckingUpdate).
 		PaddingX(theme.Space04.DIPs(scale)).
 		Gap(theme.Space08.DIPs(scale)).Children(func() {
 		if loading {
@@ -159,6 +170,13 @@ func (s *State) pluginDetailActions(c *ui.Context, semantic theme.Theme, detail 
 		}
 		if !detail.Installed {
 			return
+		}
+		if detail.Entry.Origin != "" && !detail.CheckingUpdate {
+			components.Button{
+				Key: "plugin-check-update", Label: locales.PluginsCheckUpdate(), Style: components.OutlinedButton,
+				Animate: animate, Disabled: loading || awaitingApproval,
+				Action: func() { s.apply(appsettings.CheckPluginUpdate(s.pluginDetail)) },
+			}.View(c, semantic)
 		}
 		label, key := locales.PluginsDisableAction(), "plugin-scope-disable"
 		style := components.OutlinedButton

@@ -229,7 +229,14 @@ func (s *State) pluginsMoreCard(c *ui.Context, semantic theme.Theme, sec Section
 				components.Button{
 					Key: "plugin-market-open", Label: locales.PluginsMarketBrowse(), Style: components.OutlinedButton,
 					Size: components.MediumButton, Animate: s.motion(c),
-					Action: func() { s.pluginMarket = true },
+					Disabled: data.Loading && !s.pluginMarketOpened,
+					Action: func() {
+						s.pluginMarket = true
+						if !s.pluginMarketOpened {
+							s.pluginMarketOpened = true
+							s.apply(appsettings.BrowsePlugins())
+						}
+					},
 				}.View(c, semantic)
 			},
 		}.View(c, semantic)

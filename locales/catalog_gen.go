@@ -1677,6 +1677,16 @@ func (msgs Messages) PluginsDiscoverFailed() string {
 	return Catalog.Format(msgs.locale, "pluginsDiscoverFailed", nil)
 }
 
+// PluginsDiscoverIncomplete says "GitHub scan incomplete. Some results may be missing or from an earlier scan."
+// in the language the app shows.
+func PluginsDiscoverIncomplete() string { return In(i18n.Locale()).PluginsDiscoverIncomplete() }
+
+// PluginsDiscoverIncomplete says "GitHub scan incomplete. Some results may be missing or from an earlier scan."
+// in the language of msgs.
+func (msgs Messages) PluginsDiscoverIncomplete() string {
+	return Catalog.Format(msgs.locale, "pluginsDiscoverIncomplete", nil)
+}
+
 // PluginsWithdrawn says "Withdrawn"
 // in the language the app shows.
 //
@@ -1733,6 +1743,46 @@ func PluginsUpdate() string { return In(i18n.Locale()).PluginsUpdate() }
 // badge of its approval.
 func (msgs Messages) PluginsUpdate() string {
 	return Catalog.Format(msgs.locale, "pluginsUpdate", nil)
+}
+
+// PluginsCheckUpdate says "Check for updates"
+// in the language the app shows.
+func PluginsCheckUpdate() string { return In(i18n.Locale()).PluginsCheckUpdate() }
+
+// PluginsCheckUpdate says "Check for updates"
+// in the language of msgs.
+func (msgs Messages) PluginsCheckUpdate() string {
+	return Catalog.Format(msgs.locale, "pluginsCheckUpdate", nil)
+}
+
+// PluginsCheckingUpdate says "Checking for updates…"
+// in the language the app shows.
+func PluginsCheckingUpdate() string { return In(i18n.Locale()).PluginsCheckingUpdate() }
+
+// PluginsCheckingUpdate says "Checking for updates…"
+// in the language of msgs.
+func (msgs Messages) PluginsCheckingUpdate() string {
+	return Catalog.Format(msgs.locale, "pluginsCheckingUpdate", nil)
+}
+
+// PluginsNoCompatibleUpdate says "No compatible update available."
+// in the language the app shows.
+func PluginsNoCompatibleUpdate() string { return In(i18n.Locale()).PluginsNoCompatibleUpdate() }
+
+// PluginsNoCompatibleUpdate says "No compatible update available."
+// in the language of msgs.
+func (msgs Messages) PluginsNoCompatibleUpdate() string {
+	return Catalog.Format(msgs.locale, "pluginsNoCompatibleUpdate", nil)
+}
+
+// PluginsCheckUpdateFailed says "Couldn't check for updates"
+// in the language the app shows.
+func PluginsCheckUpdateFailed() string { return In(i18n.Locale()).PluginsCheckUpdateFailed() }
+
+// PluginsCheckUpdateFailed says "Couldn't check for updates"
+// in the language of msgs.
+func (msgs Messages) PluginsCheckUpdateFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsCheckUpdateFailed", nil)
 }
 
 // PluginsInstallFailed says "Couldn't install the plugin"

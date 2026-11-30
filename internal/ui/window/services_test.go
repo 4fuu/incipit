@@ -378,9 +378,14 @@ func (f *fakePluginService) Browse(ctx context.Context) ([]plugins.Entry, error)
 }
 func (f *fakePluginService) FetchREADME(context.Context, string) (string, error) { return "", nil }
 
-func (f *fakePluginService) Discover(context.Context) ([]plugins.Entry, error) {
+func (f *fakePluginService) Discover(context.Context, bool) ([]plugins.Entry, error) {
 	return nil, nil
 }
+
+func (f *fakePluginService) CheckUpdate(context.Context, plugins.Entry) (plugins.Entry, error) {
+	panic("unexpected update check")
+}
+
 func (f *fakePluginService) Policies() ([]*policy.Policy, []error) { return nil, nil }
 
 func (f *fakePluginService) Data(id string) (*plugins.DataStore, error) {

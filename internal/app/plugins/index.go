@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -98,6 +100,87 @@ func (s *ServiceImpl) Browse(ctx context.Context) ([]Entry, error) {
 		return entries, errors.Join(errs...)
 	}
 	return entries, nil
+}
+
+func (s *ServiceImpl) CheckUpdate(ctx context.Context, entry Entry) (Entry, error) {
+	var refreshed Entry
+	if entry.Source != SourceGitHub && slices.Contains(s.Config().Sources, entry.Origin) {
+		raw, err := fetchIndex(ctx, s.client, entry.Origin)
+		if err != nil {
+			return Entry{}, err
+		}
+		var index Index
+		if err := json.Unmarshal(raw, &index); err != nil {
+			return Entry{}, err
+		}
+		for _, candidate := range index.Entries {
+			if candidate.ID != entry.ID {
+				continue
+			}
+			if refreshed.ID == "" {
+				refreshed = candidate
+				refreshed.Origin, refreshed.Source = entry.Origin, SourceRegistry
+			} else {
+				mergeEntry(&refreshed, candidate)
+			}
+		}
+	} else {
+		owner, name, err := parseGitHubRepo(entry.Origin)
+		if err != nil || entry.Source == SourceRegistry {
+			return Entry{}, fmt.Errorf("plugins: update source is not configured")
+		}
+		refreshed, err = s.discoverRepo(ctx, githubRepo{
+			FullName:      url.PathEscape(owner) + "/" + url.PathEscape(name),
+			DefaultBranch: "HEAD", HTMLURL: entry.Origin,
+		})
+		if err != nil {
+			return Entry{}, err
+		}
+		if refreshed.ID != entry.ID {
+			return Entry{}, fmt.Errorf("plugins: source now declares plugin %s, not %s", refreshed.ID, entry.ID)
+		}
+		refreshed.Stars, refreshed.UpdatedAt = entry.Stars, entry.UpdatedAt
+		// The default branch manifest can be bumped before its bundle is published.
+		req, err := http.NewRequestWithContext(ctx, http.MethodHead, refreshed.Versions[0].URL, nil)
+		if err != nil {
+			return Entry{}, err
+		}
+		resp, err := s.client.Do(req)
+		if err != nil {
+			return Entry{}, err
+		}
+		resp.Body.Close()
+		switch {
+		case resp.StatusCode == http.StatusNotFound:
+			return Entry{}, fmt.Errorf("plugins: GitHub release %s has no published plugin.zip", refreshed.Versions[0].Version)
+		case resp.StatusCode < 200 || resp.StatusCode >= 300:
+			return Entry{}, fmt.Errorf("plugins: GitHub release request failed: %s", resp.Status)
+		}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return Entry{}, err
+	}
+	key := catalogKey{origin: entry.Origin, id: entry.ID}
+	if refreshed.ID == "" {
+		delete(s.catalog, key)
+	} else {
+		if s.catalog == nil {
+			s.catalog = make(map[catalogKey]Entry)
+		}
+		s.catalog[key] = cloneEntry(refreshed)
+	}
+	if refreshed.Source == SourceGitHub {
+		for i, cached := range s.discovered {
+			if cached.Origin == entry.Origin && cached.ID == entry.ID {
+				s.discovered[i] = cloneEntry(refreshed)
+				break
+			}
+		}
+	}
+	return refreshed, nil
 }
 
 func (s *ServiceImpl) Install(ctx context.Context, entry Entry, version Version) (Installed, error) {

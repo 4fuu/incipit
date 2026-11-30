@@ -153,8 +153,12 @@ type Service interface {
 	// sources it returns nothing.
 	Browse(ctx context.Context) ([]Entry, error)
 	// Discover scans GitHub for repositories tagged with the plugin topic
-	// and returns them as unreviewed entries (SourceGitHub).
-	Discover(ctx context.Context) ([]Entry, error)
+	// and returns them as unreviewed entries (SourceGitHub). Refresh skips
+	// the cache. ErrDiscoveryIncomplete accompanies merged partial results.
+	Discover(ctx context.Context, refresh bool) ([]Entry, error)
+	// CheckUpdate refreshes one installed plugin from its publisher. A zero
+	// entry means the source no longer offers the plugin.
+	CheckUpdate(ctx context.Context, entry Entry) (Entry, error)
 	// FetchREADME returns the repository's README markdown for the detail
 	// view, or an empty string when none is available.
 	FetchREADME(ctx context.Context, repo string) (string, error)

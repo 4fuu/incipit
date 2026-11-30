@@ -86,13 +86,14 @@ type State struct {
 	keyQuiet    string
 	keyConflict *keyConflict
 	// pluginPath is the folder the Plugins page's developer card loads.
-	pluginPath      string
-	pluginMarket    bool
-	pluginSearch    string
-	pluginDetail    string
-	pluginUninstall bool
-	pluginLogOpen   bool
-	pluginLogScroll ui.ScrollState
+	pluginPath         string
+	pluginMarket       bool
+	pluginMarketOpened bool
+	pluginSearch       string
+	pluginDetail       string
+	pluginUninstall    bool
+	pluginLogOpen      bool
+	pluginLogScroll    ui.ScrollState
 	// textDrafts are free-form option values being edited, by option key;
 	// a draft is applied by its Save button or Enter.
 	textDrafts map[string]string

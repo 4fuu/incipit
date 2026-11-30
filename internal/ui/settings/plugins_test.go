@@ -39,6 +39,7 @@ type pagePluginHost struct {
 	// the network is still out.
 	browseGate    chan struct{}
 	browseStarted chan struct{}
+	checkUpdate   func(context.Context, plugins.Entry) (plugins.Entry, error)
 }
 
 func (f *pagePluginHost) Config() plugins.Config { return f.config }
@@ -139,11 +140,12 @@ func (f *pagePluginHost) FetchREADME(context.Context, string) (string, error) {
 	return f.readme, f.readmeErr
 }
 
-func (f *pagePluginHost) Discover(context.Context) ([]plugins.Entry, error) {
-	if f.discoverErr != nil {
-		return nil, f.discoverErr
-	}
-	return f.discovered, nil
+func (f *pagePluginHost) CheckUpdate(ctx context.Context, entry plugins.Entry) (plugins.Entry, error) {
+	return f.checkUpdate(ctx, entry)
+}
+
+func (f *pagePluginHost) Discover(context.Context, bool) ([]plugins.Entry, error) {
+	return f.discovered, f.discoverErr
 }
 
 func (f *pagePluginHost) Policies() ([]*policy.Policy, []error) { return nil, nil }
@@ -406,9 +408,6 @@ func TestPluginsMarketDialog(t *testing.T) {
 		}},
 	}
 	view := newPluginsView(t, host, 960, 780)
-	if err := view.refreshAll(); err != nil {
-		t.Fatal(err)
-	}
 	view.openMarket(t)
 	tester := view.tester
 	for _, text := range []string{
@@ -760,6 +759,102 @@ func TestPluginsRiskGate(t *testing.T) {
 	shootPlugins(t, tester, "plugins-risk-confirmed")
 }
 
+func TestPluginsDetailCheckUpdate(t *testing.T) {
+	entry := pageEntry()
+	entry.Origin, entry.Source = "https://plugins.example/index.json", plugins.SourceRegistry
+	entry.Versions = []plugins.Version{{Version: "1.5.0", API: jsplugin.API}}
+	other := entry
+	other.Origin = "https://other.example/index.json"
+	other.Versions = []plugins.Version{{Version: "8.0.0", API: jsplugin.API}}
+	requests := make(chan plugins.Entry, 1)
+	type reply struct {
+		entry plugins.Entry
+		err   error
+	}
+	replies := make(chan reply, 1)
+	host := &pagePluginHost{
+		config: plugins.Config{Enabled: true}, entries: []plugins.Entry{entry, other},
+		installed: []plugins.Installed{{
+			Manifest: plugins.Manifest{ID: entry.ID, Name: entry.Name, Version: "1.5.0"},
+			Origin:   entry.Origin, Enabled: true, Verified: true,
+		}},
+		checkUpdate: func(ctx context.Context, entry plugins.Entry) (plugins.Entry, error) {
+			requests <- entry
+			select {
+			case result := <-replies:
+				return result.entry, result.err
+			case <-ctx.Done():
+				return plugins.Entry{}, ctx.Err()
+			}
+		},
+	}
+	view := newPluginsView(t, host, 720, 680)
+	if err := view.refreshAll(); err != nil {
+		t.Fatal(err)
+	}
+	view.openPlugin(t, entry.Name)
+	tester := view.tester
+	delivered := make(chan appsettings.Change, 1)
+	view.product.Deliver = func(change appsettings.Change) { delivered <- change }
+	begin := func() {
+		t.Helper()
+		clickPluginButton(t, tester, locales.PluginsCheckUpdate())
+		select {
+		case got := <-requests:
+			if got.ID != entry.ID || got.Origin != entry.Origin {
+				t.Fatalf("checked %s from %s", got.ID, got.Origin)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("update check did not reach the host")
+		}
+		if !tester.HasText(locales.PluginsCheckingUpdate()) || !tester.HasText(locales.Cancel()) {
+			t.Fatal("check has no progress label or cancel button")
+		}
+		if _, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsCheckUpdate()); ok {
+			t.Fatal("can start another check while checking")
+		}
+	}
+	finish := func(result reply) {
+		t.Helper()
+		replies <- result
+		select {
+		case change := <-delivered:
+			view.state.Apply(change)
+			tester.Frame()
+		case <-time.After(2 * time.Second):
+			t.Fatal("no update check result")
+		}
+	}
+	shootPlugins(t, tester, "plugin-update-ready")
+	begin()
+	shootPlugins(t, tester, "plugin-update-checking")
+	finish(reply{entry: entry})
+	if !tester.HasText(locales.PluginsNoCompatibleUpdate()) {
+		t.Fatal("no result after checking the installed version")
+	}
+	shootPlugins(t, tester, "plugin-update-current")
+	begin()
+	finish(reply{err: errors.New("Service unavailable")})
+	if !tester.HasText(locales.PluginsCheckUpdateFailed()) || tester.HasText(locales.PluginsNoCompatibleUpdate()) {
+		t.Fatal("failed check was not distinguished from no compatible update")
+	}
+	shootPlugins(t, tester, "plugin-update-error")
+	begin()
+	updated := entry
+	updated.Versions = []plugins.Version{{Version: "3.0.0", API: jsplugin.API + 1}, {Version: "1.6.0", API: jsplugin.API}}
+	finish(reply{entry: updated})
+	if _, ok := tester.AccessByRole(ui.RoleButton, locales.PluginsUpdate()); !ok {
+		t.Fatalf("compatible update not offered: %#v", tester.Texts())
+	}
+	if installed := host.installed[0].Manifest.Version; installed != "1.5.0" {
+		t.Fatalf("checking installed %s without approval", installed)
+	}
+	if detail := view.state.Data.Plugins.Details[view.state.pluginDetail]; detail.Release.Version != "1.6.0" {
+		t.Fatalf("offered version = %s", detail.Release.Version)
+	}
+	shootPlugins(t, tester, "plugin-update-available")
+}
+
 func TestPluginsPageDetailActionsAndAccent(t *testing.T) {
 	homepage := "https://example.com/focus"
 	entry := pageEntry()
@@ -1014,6 +1109,36 @@ func TestPluginReadmePreviewRendersImages(t *testing.T) {
 	}
 }
 
+func TestPluginsMarketShowsScanWarningsWithoutLosingResults(t *testing.T) {
+	host := &pagePluginHost{config: plugins.Config{Enabled: true}, discoverErr: errors.New("Service unavailable")}
+	view := newPluginsView(t, host, 960, 760)
+	view.openMarket(t)
+	tester := view.tester
+	if !tester.HasText(locales.PluginsDiscoverFailed()) || tester.HasText(locales.PluginsMarketEmpty()) {
+		t.Fatalf("a failed scan looks empty: %v", tester.Texts())
+	}
+	shootPlugins(t, tester, "market-scan-failed")
+	host.discovered = []plugins.Entry{pageCanvas()}
+	host.discoverErr = plugins.ErrDiscoveryIncomplete
+	clickPluginButton(t, tester, locales.PluginsRefresh())
+	if !tester.HasText(locales.PluginsDiscoverIncomplete()) || !tester.HasText("Canvas Bridge") {
+		t.Fatalf("partial results or warning missing: %v", tester.Texts())
+	}
+	shootPlugins(t, tester, "market-scan-partial")
+	host.discovered = nil
+	host.discoverErr = errors.New("GitHub rate limit")
+	clickPluginButton(t, tester, locales.PluginsRefresh())
+	if !tester.HasText(locales.PluginsDiscoverFailed()) || !tester.HasText("Canvas Bridge") {
+		t.Fatalf("a failed rescan removed existing results: %v", tester.Texts())
+	}
+	shootPlugins(t, tester, "market-scan-retained")
+	host.discoverErr = nil
+	clickPluginButton(t, tester, locales.PluginsRefresh())
+	if !tester.HasText(locales.PluginsMarketEmpty()) || tester.HasText("Canvas Bridge") {
+		t.Fatalf("complete empty result failed to replace old results: %v", tester.Texts())
+	}
+}
+
 func TestPluginsPageFetching(t *testing.T) {
 	host := &pagePluginHost{
 		config:        plugins.Config{Enabled: true, Sources: []string{"https://plugins.example/index.json"}},
@@ -1029,7 +1154,6 @@ func TestPluginsPageFetching(t *testing.T) {
 	view.tester.Frame()
 	view.openMarket(t)
 
-	state.Apply(appsettings.BrowsePlugins())
 	select {
 	case <-host.browseStarted:
 	case <-time.After(2 * time.Second):
@@ -1058,6 +1182,22 @@ func TestPluginsPageFetching(t *testing.T) {
 	case <-delivered:
 	case <-time.After(2 * time.Second):
 		t.Fatal("the cancelled fetch never returned")
+	}
+	view.management(t)
+	view.openMarket(t)
+	if product.Data().Plugins.Loading {
+		t.Fatal("reopening the market restarted the cancelled fetch")
+	}
+	clickPluginButton(t, view.tester, locales.PluginsRefresh())
+	select {
+	case result := <-delivered:
+		state.Apply(result)
+		view.tester.Frame()
+	case <-time.After(2 * time.Second):
+		t.Fatal("manual refresh did not complete")
+	}
+	if !view.tester.HasText("Focus Mode") {
+		t.Fatal("manual refresh did not show the fetched plugin")
 	}
 }
 

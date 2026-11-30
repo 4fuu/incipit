@@ -143,8 +143,11 @@ type PluginDetail struct {
 	// Homepage is the installed manifest's homepage, when it has one.
 	Homepage string
 	// README is the repository's README.
-	README        string
-	ReadmeLoading bool
+	README         string
+	ReadmeLoading  bool
+	CheckingUpdate bool
+	CheckedUpdate  bool
+	UpdateError    *PluginNotice
 }
 
 // PluginService is one async service a plugin declares, as its panel
@@ -249,6 +252,15 @@ func InspectPlugin(key string) Change {
 // BrowsePlugins fetches every configured source.
 func BrowsePlugins() Change {
 	return Change{Kind: ChangePluginBrowse}
+}
+
+func RefreshPlugins() Change {
+	return Change{Kind: ChangePluginBrowse, Value: true}
+}
+
+// CheckPluginUpdate checks the installed listing named by PluginListing.Key.
+func CheckPluginUpdate(key string) Change {
+	return Change{Kind: ChangePluginCheckUpdate, PluginID: key}
 }
 
 // LoadPluginDir installs or reloads a plugin from a local folder. A folder
@@ -364,6 +376,29 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		}
 		s.pluginNotice = nil
 		return Outcome{Applied: true}, nil
+	case ChangePluginCheckUpdate:
+		if s.pluginLoading || s.pluginApproval != nil {
+			return Outcome{}, nil
+		}
+		listing, ok := s.pluginListing(change.PluginID)
+		if !ok || !listing.Installed || listing.Entry.Origin == "" {
+			return Outcome{}, nil
+		}
+		ctx, run := s.beginPluginWork()
+		key := listing.Key()
+		s.pluginCheckKey = key
+		s.pluginNotice = nil
+		check := func() Change {
+			entry, err := s.Plugins.CheckUpdate(ctx, listing.Entry)
+			return Change{Kind: ChangePluginFetched, PluginFetch: &PluginFetch{
+				Run: run, UpdateKey: key, UpdateEntry: entry, UpdateErr: err,
+			}}
+		}
+		if s.Deliver == nil {
+			return s.applyPlugins(check())
+		}
+		go func() { s.Deliver(check()) }()
+		return Outcome{Applied: true}, nil
 	case ChangePluginBrowse:
 		if s.pluginLoading {
 			return Outcome{}, nil
@@ -371,12 +406,12 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 		s.pluginNotice, s.pluginDiscoverNotice = nil, nil
 		ctx, run := s.beginPluginWork()
 		if s.Deliver == nil {
-			entries, browseErr, discovered, discoverErr := s.fetchPlugins(ctx)
+			entries, browseErr, discovered, discoverErr := s.fetchPlugins(ctx, change.Value)
 			s.endPluginWork()
 			return s.finishFetch(entries, browseErr, discovered, discoverErr), nil
 		}
 		go func() {
-			entries, browseErr, discovered, discoverErr := s.fetchPlugins(ctx)
+			entries, browseErr, discovered, discoverErr := s.fetchPlugins(ctx, change.Value)
 			s.Deliver(Change{
 				Kind: ChangePluginFetched,
 				PluginFetch: &PluginFetch{
@@ -392,6 +427,23 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 			return Outcome{}, nil
 		}
 		s.endPluginWork()
+		if fetch.UpdateKey != "" {
+			if fetch.UpdateErr != nil {
+				s.pluginCheckError = &PluginNotice{Title: locales.PluginsCheckUpdateFailed(), Detail: fetch.UpdateErr.Error()}
+			} else {
+				for _, entries := range []*[]plugins.Entry{&s.pluginBrowse, &s.pluginDiscovered} {
+					*entries = slices.DeleteFunc(*entries, func(entry plugins.Entry) bool {
+						return pluginListingKey(entry.Origin, entry.ID) == fetch.UpdateKey
+					})
+				}
+				if fetch.UpdateEntry.Source == plugins.SourceGitHub {
+					s.pluginDiscovered = append(s.pluginDiscovered, fetch.UpdateEntry)
+				} else if fetch.UpdateEntry.ID != "" {
+					s.pluginBrowse = append(s.pluginBrowse, fetch.UpdateEntry)
+				}
+			}
+			return Outcome{Applied: true}, nil
+		}
 		return s.finishFetch(fetch.Entries, fetch.BrowseErr, fetch.Discovered, fetch.DiscoverErr), nil
 	case ChangePluginInstalled:
 		result := change.PluginInstalled
@@ -472,6 +524,7 @@ func (s *State) applyPlugins(change Change) (Outcome, error) {
 // is still wanted.
 func (s *State) beginPluginWork() (context.Context, uint64) {
 	ctx, cancel := pluginContext()
+	s.pluginCheckKey, s.pluginCheckError = "", nil
 	s.pluginRun++
 	s.pluginLoading = true
 	s.pluginCancel = cancel
@@ -490,15 +543,16 @@ func (s *State) endPluginWork() {
 // cancelPluginWork stops the work in flight. Its result, arriving after,
 // belongs to a run that is no longer current and changes nothing.
 func (s *State) cancelPluginWork() {
+	s.pluginCheckKey, s.pluginCheckError = "", nil
 	s.pluginRun++
 	s.endPluginWork()
 }
 
 // fetchPlugins reads the registry and the GitHub scan, as one fetch. It
 // runs off the UI thread and touches only the host.
-func (s *State) fetchPlugins(ctx context.Context) (entries []plugins.Entry, browseErr error, discovered []plugins.Entry, discoverErr error) {
+func (s *State) fetchPlugins(ctx context.Context, refresh bool) (entries []plugins.Entry, browseErr error, discovered []plugins.Entry, discoverErr error) {
 	entries, browseErr = s.Plugins.Browse(ctx)
-	discovered, discoverErr = s.Plugins.Discover(ctx)
+	discovered, discoverErr = s.Plugins.Discover(ctx, refresh)
 	return entries, browseErr, discovered, discoverErr
 }
 
@@ -511,11 +565,12 @@ func (s *State) finishFetch(entries []plugins.Entry, browseErr error, discovered
 	} else {
 		s.pluginBrowse = entries
 	}
+	if discoverErr == nil || errors.Is(discoverErr, plugins.ErrDiscoveryIncomplete) {
+		s.pluginDiscovered = discovered
+	}
 	if discoverErr != nil {
-		s.pluginDiscovered = nil
 		s.noticeDiscover(discoverErr)
 	} else {
-		s.pluginDiscovered = discovered
 		s.pluginDiscoverNotice = nil
 	}
 	return Outcome{Applied: true}
@@ -680,6 +735,9 @@ func (s *State) noticePlugin(kind PluginNoticeKind, title string, err error) {
 
 func (s *State) noticeDiscover(err error) {
 	notice := &PluginNotice{Kind: PluginNoticeDiscover, Title: locales.PluginsDiscoverFailed()}
+	if errors.Is(err, plugins.ErrDiscoveryIncomplete) {
+		notice.Title = locales.PluginsDiscoverIncomplete()
+	}
 	if err != nil {
 		notice.Detail = err.Error()
 	}
@@ -827,6 +885,11 @@ func (s State) pluginDetailOf(listing PluginListing, installed []plugins.Install
 	if s.pluginReadmeKey == listing.Key() {
 		detail.README = s.pluginReadme
 		detail.ReadmeLoading = s.pluginReadmeLoading
+	}
+	if s.pluginCheckKey == listing.Key() {
+		detail.CheckingUpdate = s.pluginLoading
+		detail.CheckedUpdate = !s.pluginLoading && s.pluginCheckError == nil
+		detail.UpdateError = s.pluginCheckError
 	}
 	if listing.Installed {
 		for _, item := range installed {

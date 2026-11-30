@@ -54,7 +54,7 @@ func (s *State) PluginDialog(c *ui.Context, semantic theme.Theme) {
 				components.Button{
 					Key: "plugins-refresh", Label: locales.PluginsRefresh(), Style: components.OutlinedButton,
 					Size: components.MediumButton, Animate: s.motion(c),
-					Action: func() { s.apply(appsettings.BrowsePlugins()) },
+					Action: func() { s.apply(appsettings.RefreshPlugins()) },
 				}.View(c, semantic)
 			}
 			components.IconButton{
@@ -152,7 +152,7 @@ func (s *State) pluginMarketBody(c *ui.Context, semantic theme.Theme, width floa
 					}
 				}
 			})
-			if count == 0 && !data.Loading {
+			if count == 0 && !data.Loading && (query != "" || data.DiscoverNotice == nil) {
 				label, description := locales.PluginsMarketEmpty(), locales.PluginsMarketEmptyDescription()
 				if query != "" {
 					label, description = locales.PluginsMarketNoMatches(), ""

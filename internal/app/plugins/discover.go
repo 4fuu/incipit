@@ -3,10 +3,12 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -54,15 +56,21 @@ func repoUpdatedAt(repo githubRepo) string {
 }
 
 type githubSearchResult struct {
-	Items []githubRepo `json:"items"`
+	Items      []githubRepo `json:"items"`
+	Total      int          `json:"total_count"`
+	Incomplete bool         `json:"incomplete_results"`
 }
+
+// ErrDiscoveryIncomplete accompanies usable results from a partial scan.
+var ErrDiscoveryIncomplete = errors.New("GitHub discovery results are incomplete")
+var errInvalidManifest = errors.New("invalid plugin manifest")
 
 // Discover scans GitHub for repositories tagged with the plugin topic and
 // returns them as unreviewed entries. Successful results are cached and
 // merged into the catalog so Install accepts them without a registry.
-func (s *ServiceImpl) Discover(ctx context.Context) ([]Entry, error) {
+func (s *ServiceImpl) Discover(ctx context.Context, refresh bool) ([]Entry, error) {
 	s.mu.RLock()
-	if !s.lastDiscover.IsZero() && time.Since(s.lastDiscover) < discoverTTL {
+	if !refresh && !s.lastDiscover.IsZero() && time.Since(s.lastDiscover) < discoverTTL {
 		cached := cloneEntries(s.discovered)
 		s.mu.RUnlock()
 		return cached, nil
@@ -70,25 +78,47 @@ func (s *ServiceImpl) Discover(ctx context.Context) ([]Entry, error) {
 	s.mu.RUnlock()
 
 	entries, err := s.discover(ctx)
-	if err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil && !errors.Is(err, ErrDiscoveryIncomplete) {
+		s.lastDiscover = time.Time{}
 		return nil, err
 	}
-
-	s.mu.Lock()
+	if err == nil {
+		s.lastDiscover = time.Now()
+		for _, old := range s.discovered {
+			key := catalogKey{origin: old.Origin, id: old.ID}
+			if s.catalog[key].Source == SourceGitHub {
+				delete(s.catalog, key)
+			}
+		}
+	} else {
+		s.lastDiscover = time.Time{}
+		seen := make(map[catalogKey]bool, len(entries))
+		for _, entry := range entries {
+			seen[catalogKey{origin: entry.Origin, id: entry.ID}] = true
+		}
+		for _, old := range s.discovered {
+			if !seen[catalogKey{origin: old.Origin, id: old.ID}] {
+				entries = append(entries, old)
+			}
+		}
+	}
 	s.discovered = cloneEntries(entries)
-	s.lastDiscover = time.Now()
 	if s.catalog == nil {
 		s.catalog = make(map[catalogKey]Entry, len(entries))
 	}
 	for _, entry := range entries {
 		key := catalogKey{origin: entry.Origin, id: entry.ID}
-		if _, ok := s.catalog[key]; !ok {
+		if current, ok := s.catalog[key]; !ok || current.Source == SourceGitHub {
 			s.catalog[key] = cloneEntry(entry)
 		}
 	}
-	s.mu.Unlock()
 
-	return cloneEntries(entries), nil
+	return cloneEntries(entries), err
 }
 
 func (s *ServiceImpl) discover(ctx context.Context) ([]Entry, error) {
@@ -110,6 +140,7 @@ func (s *ServiceImpl) discover(ctx context.Context) ([]Entry, error) {
 	}
 
 	found := make([]Entry, len(repos))
+	failures := make([]error, len(repos))
 	sem := make(chan struct{}, discoverFanout)
 	var wg sync.WaitGroup
 	for i, repo := range repos {
@@ -124,6 +155,13 @@ func (s *ServiceImpl) discover(ctx context.Context) ([]Entry, error) {
 			defer func() { <-sem }()
 			entry, err := s.discoverRepo(ctx, repo)
 			if err != nil {
+				var status *githubHTTPError
+				if !errors.Is(err, errInvalidManifest) && !(errors.As(err, &status) && status.code == http.StatusNotFound) {
+					failures[i] = fmt.Errorf("%s: %w", repo.FullName, err)
+				}
+				return
+			}
+			if entry.Versions[0].API != jsplugin.API {
 				return
 			}
 			found[i] = entry
@@ -143,6 +181,14 @@ func (s *ServiceImpl) discover(ctx context.Context) ([]Entry, error) {
 		seen[entry.ID] = true
 		entries = append(entries, entry)
 	}
+	if result.Incomplete || result.Total > len(result.Items) {
+		return entries, fmt.Errorf("%w: GitHub returned only part of the search results", ErrDiscoveryIncomplete)
+	}
+	for _, err := range failures {
+		if err != nil {
+			return entries, fmt.Errorf("%w: %v", ErrDiscoveryIncomplete, err)
+		}
+	}
 	return entries, nil
 }
 
@@ -154,10 +200,10 @@ func (s *ServiceImpl) discoverRepo(ctx context.Context, repo githubRepo) (Entry,
 	}
 	var manifest Manifest
 	if err := json.Unmarshal(raw, &manifest); err != nil {
-		return Entry{}, fmt.Errorf("%s: %w", repo.FullName, err)
+		return Entry{}, fmt.Errorf("%s: %w: %v", repo.FullName, errInvalidManifest, err)
 	}
-	if manifest.API != jsplugin.API || !validID(manifest.ID) || strings.TrimSpace(manifest.Version) == "" {
-		return Entry{}, fmt.Errorf("%s: %s does not declare a compatible plugin", repo.FullName, manifestName)
+	if !validID(manifest.ID) || strings.TrimSpace(manifest.Version) == "" {
+		return Entry{}, fmt.Errorf("%s: %s: %w", repo.FullName, manifestName, errInvalidManifest)
 	}
 
 	// Discovery uses one release convention: the release tagged with the
@@ -192,6 +238,13 @@ func (s *ServiceImpl) discoverRepo(ctx context.Context, repo githubRepo) (Entry,
 	}, nil
 }
 
+type githubHTTPError struct {
+	code   int
+	status string
+}
+
+func (e *githubHTTPError) Error() string { return "request failed: " + e.status }
+
 func (s *ServiceImpl) fetchGitHub(ctx context.Context, target string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -199,22 +252,63 @@ func (s *ServiceImpl) fetchGitHub(ctx context.Context, target string) ([]byte, e
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "incipit-plugin-discovery")
+	for attempt := 0; ; attempt++ {
+		s.mu.RLock()
+		until := s.githubRetryAfter[req.URL.Host]
+		s.mu.RUnlock()
+		if time.Now().Before(until) {
+			return nil, fmt.Errorf("GitHub rate limit: retry after %s", until.UTC().Format(time.RFC3339))
+		}
+		raw, retry, err := s.fetchGitHubOnce(req)
+		if !retry || attempt == 1 || ctx.Err() != nil {
+			return raw, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+func (s *ServiceImpl) fetchGitHubOnce(req *http.Request) ([]byte, bool, error) {
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("request failed: %s", resp.Status)
+		if resp.StatusCode == http.StatusTooManyRequests ||
+			(resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")) {
+			now := time.Now()
+			until := now.Add(time.Minute)
+			if seconds, err := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 32); err == nil && seconds > 0 {
+				until = now.Add(time.Duration(seconds) * time.Second)
+			} else if date, err := http.ParseTime(resp.Header.Get("Retry-After")); err == nil && date.After(now) {
+				until = date
+			} else if reset, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && time.Unix(reset, 0).After(now) {
+				until = time.Unix(reset, 0)
+			}
+			s.mu.Lock()
+			if s.githubRetryAfter == nil {
+				s.githubRetryAfter = make(map[string]time.Time)
+			}
+			if until.After(s.githubRetryAfter[req.URL.Host]) {
+				s.githubRetryAfter[req.URL.Host] = until
+			}
+			s.mu.Unlock()
+			return nil, false, fmt.Errorf("request failed: %s; retry after %s", resp.Status, until.UTC().Format(time.RFC3339))
+		}
+		return nil, resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout, &githubHTTPError{code: resp.StatusCode, status: resp.Status}
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxIndexBytes+1))
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	if len(raw) > maxIndexBytes {
-		return nil, fmt.Errorf("response is larger than %d bytes", maxIndexBytes)
+		return nil, false, fmt.Errorf("response is larger than %d bytes", maxIndexBytes)
 	}
-	return raw, nil
+	return raw, false, nil
 }
 
 func cloneEntries(entries []Entry) []Entry {
