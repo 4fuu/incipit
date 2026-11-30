@@ -465,6 +465,33 @@ func TestManualServiceReportsItsOutcome(t *testing.T) {
 	}
 }
 
+func TestPluginRuntimeCanLogAndNotifyWithoutStorage(t *testing.T) {
+	app := serviceTestApp(t)
+	host := newServiceHost(app)
+	app.services = host
+	host.sync([]serviceSpec{{id: "example", name: "Example", source: `
+export function build(host) { host.service({handler: "sync"}); }
+export async function sync() {
+  host.log("Started sync");
+  host.notify("Sync finished");
+  host.notify("Too soon");
+  host.log("Finished sync");
+}`}, {id: "unrelated", source: `export function build() {}`}})
+	p := host.plugin("example")
+	if _, err := p.callExport(host, "sync", nil); err != nil {
+		t.Fatal(err)
+	}
+	if text := app.pluginLog("example"); !strings.Contains(text, "Started sync\n") || !strings.HasSuffix(text, "Finished sync") {
+		t.Fatalf("expected ordered plugin messages, got %q", text)
+	}
+	if got := app.pluginLog("unrelated"); got != "" {
+		t.Fatalf("unrelated plugin received %q", got)
+	}
+	if got := app.Notices.takeShort(); got != "Example: Sync finished" {
+		t.Fatalf("notification = %q", got)
+	}
+}
+
 func TestHiddenRunsOneHeartbeatForWhileHiddenServices(t *testing.T) {
 	app := serviceTestApp(t)
 	app.pageElement()

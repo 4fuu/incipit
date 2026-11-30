@@ -198,7 +198,6 @@ func (a *AppState) start() {
 	a.followSystem()
 	mygo.App.OnLocaleChanged(func(string) { a.localeChanged() })
 	mygo.App.SetMenu(a.MainMenu())
-	a.Notices.SetWake(a.wake)
 	if a.finder != nil {
 		a.finder.SetWake(a.wake)
 	}
@@ -273,6 +272,7 @@ func (a *AppState) showMain() {
 		}
 	})
 	a.mainWindow = window
+	a.Notices.SetWake(window.Invalidate)
 }
 
 // flushForQuit attempts to persist pending edits and guard against active

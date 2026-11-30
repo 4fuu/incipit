@@ -25,7 +25,10 @@ type State struct {
 	Appearance appsettings.ThemeChoice
 	Apply      func(appsettings.Change)
 	// PluginRun reports the last manual attempt for a service, or nil before it runs.
-	PluginRun func(id, handler string) *PluginServiceRun
+	PluginRun       func(id, handler string) *PluginServiceRun
+	PluginLog       func(id string) string
+	ExportPluginLog func(id string)
+	Notify          func(message string)
 	// Recording hears when a shortcut recording starts and ends, so the
 	// host can stand its menu's keys down meanwhile. Reserved names what
 	// keeps a key for itself, as a menu item of the system's, which no
@@ -88,6 +91,8 @@ type State struct {
 	pluginSearch    string
 	pluginDetail    string
 	pluginUninstall bool
+	pluginLogOpen   bool
+	pluginLogScroll ui.ScrollState
 	// textDrafts are free-form option values being edited, by option key;
 	// a draft is applied by its Save button or Enter.
 	textDrafts map[string]string

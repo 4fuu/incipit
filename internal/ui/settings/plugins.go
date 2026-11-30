@@ -29,6 +29,9 @@ func (s *State) pluginDetailBody(c *ui.Context, semantic theme.Theme, detail *ap
 		if len(detail.Services) > 0 {
 			s.pluginServicesCard(c, semantic, detail)
 		}
+		if detail.Installed && s.PluginLog != nil {
+			s.pluginLogCard(c, semantic, detail.Entry.ID)
+		}
 	}
 	if width < 680 {
 		ui.Scroll(c.Key("plugin-detail:" + detailKey(detail))).WidthPercent(100).Grow(1).MinHeight(0).Children(func() {
@@ -399,13 +402,31 @@ func (s *State) pluginServicesCard(c *ui.Context, semantic theme.Theme, detail *
 							case run.Running:
 								status = locales.PluginsServiceRunning()
 							case run.Err != nil:
-								status = locales.PluginsServiceFailed(run.Err.Error())
+								status = components.ShortText(locales.PluginsServiceFailed(run.Err.Error()), 48)
 								color = semantic.Status.Danger.Foreground
 							default:
 								status = locales.PluginsServiceSucceeded()
 							}
 							components.Label(c, status, theme.TextSmall, color).
-								Grow(1).MinWidth(0).PaddingY(theme.Space04.DIPs(scale))
+								Grow(1).MinWidth(0).SingleLine().PaddingY(theme.Space04.DIPs(scale))
+							if run.Err != nil {
+								components.Button{
+									Key: "copy-" + service.Handler, Label: locales.PluginsCopyError(),
+									Style: components.SubtleButton, Size: components.CompactButton, Animate: animate,
+									Action: func() {
+										c.WriteClipboardThen(run.Err.Error(), func(err error) {
+											if s.Notify == nil {
+												return
+											}
+											if err != nil {
+												s.Notify(locales.PluginsErrorCopyFailed())
+												return
+											}
+											s.Notify(locales.PluginsErrorCopied())
+										})
+									},
+								}.View(c, semantic).Shrink(0)
+							}
 						})
 					},
 				}.View(c, semantic)

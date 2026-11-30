@@ -506,6 +506,14 @@ export async function sync() {}`
 	view := newPluginsView(t, host, 960, 980)
 	var changes []appsettings.Change
 	var run *PluginServiceRun
+	var logText, exported string
+	view.state.PluginLog = func(id string) string {
+		if id == "focus" {
+			return logText
+		}
+		return ""
+	}
+	view.state.ExportPluginLog = func(id string) { exported = id }
 	view.state.PluginRun = func(id, handler string) *PluginServiceRun {
 		if id == "focus" && handler == "sync" {
 			return run
@@ -619,11 +627,36 @@ export async function sync() {}`
 		t.Fatalf("the service could not be run again after completion: %v", err)
 	}
 	run = &PluginServiceRun{Err: errors.New("Connection refused by the remote server")}
+	logText = strings.Repeat("14:31:52  sync: Completed successfully\n", 32) + "14:32:07  sync: Run failed: " + run.Err.Error()
 	tester.Frame()
-	if !tester.HasText(locales.PluginsServiceFailed(run.Err.Error())) || tester.HasText(locales.PluginsServiceSucceeded()) {
+	if !tester.HasText("Run failed: Connection refused by the remote se…") || tester.HasText(locales.PluginsServiceSucceeded()) {
 		t.Fatalf("the failed run is not shown: %#v", tester.Texts())
 	}
 	shootPlugins(t, tester, "plugin-service-failed")
+	clickPluginButton(t, tester, locales.PluginsCopyError())
+	if got := tester.Clipboard(); got != run.Err.Error() {
+		t.Fatalf("clipboard = %q, want the complete error", got)
+	}
+	if region, ok := tester.Find("Sync now"); ok {
+		tester.Scroll(region.X+5, region.Y+5, 0, 1500)
+		tester.Advance(time.Second)
+	}
+	shootPlugins(t, tester, "plugin-log-entry")
+	clickPluginButton(t, tester, locales.PluginsViewLog())
+	if !tester.HasText(logText) || view.state.pluginLogScroll.MaxY <= 0 {
+		t.Fatalf("the plugin log is missing full text or scrolling: %v", tester.Texts())
+	}
+	logText += "\n14:32:35  sync: Completed successfully"
+	tester.Frame()
+	if scroll := view.state.pluginLogScroll; scroll.Y != scroll.MaxY {
+		t.Fatalf("new entries should follow the bottom, scroll = %+v", scroll)
+	}
+	shootPlugins(t, tester, "plugin-log-view")
+	clickPluginButton(t, tester, locales.Export())
+	if exported != "focus" {
+		t.Fatalf("exported plugin %q, want focus", exported)
+	}
+	clickPluginButton(t, tester, locales.Back())
 	clickPluginButton(t, tester, locales.Close())
 	if _, ok := tester.AccessByRole(ui.RoleButton, locales.ChooseFolder()); !ok {
 		t.Fatal("closing an installed plugin's detail did not return to management")

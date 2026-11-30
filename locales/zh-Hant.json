@@ -1033,5 +1033,16 @@
   "pluginsServiceRunning": "正在執行…",
   "pluginsServiceSucceeded": "執行成功",
   "pluginsServiceUnavailable": "服務無法使用",
-  "pluginsServiceFailed": "執行失敗：{reason}"
+  "pluginsServiceFailed": "執行失敗：{reason}",
+  "pluginsServiceRunFailed": "執行失敗",
+  "pluginsCopyError": "複製",
+  "pluginsErrorCopied": "已複製完整錯誤",
+  "pluginsErrorCopyFailed": "無法複製錯誤",
+  "pluginsRunLogs": "執行記錄",
+  "pluginsViewLog": "查看記錄",
+  "pluginsExportLog": "匯出記錄",
+  "pluginsLogExportFailed": "無法匯出記錄",
+  "pluginsLogEmpty": "尚無記錄。",
+  "pluginsRunLog": "{service}：{result}",
+  "pluginsNotification": "{plugin}：{message}"
 }

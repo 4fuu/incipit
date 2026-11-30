@@ -2,6 +2,10 @@ package window
 
 import (
 	"errors"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -135,6 +139,45 @@ func TestPostingFromAnyGoroutineWakesTheWindow(t *testing.T) {
 	tester.Frame()
 	if woken.Load() != 8 || !tester.HasText("Moved") {
 		t.Fatalf("woken %d times; shows %v", woken.Load(), tester.Texts())
+	}
+}
+
+func TestShortNotificationUsesOneLineAtWindowFoot(t *testing.T) {
+	app := serviceTestApp(t)
+	typeIntoActivePage(t, app, "A notebook stays open while plugins run.")
+	center := app.Notices
+	tester := ui.NewTester(app.View, windowWidth, windowHeight)
+	tester.Frame()
+	center.Notify("First message")
+	center.Notify("Weiyun Sync: connection test failed")
+	tester.Frame()
+	tester.Advance(500 * time.Millisecond)
+	bounds, ok := tester.Find("Weiyun Sync: connection test failed")
+	if !ok || tester.HasText("First message") || bounds.Y < windowHeight-100 ||
+		bounds.X+bounds.W/2 < windowWidth/2-3 || bounds.X+bounds.W/2 > windowWidth/2+3 {
+		t.Fatalf("expected one centered toast at the bottom, got %+v, %v", bounds, tester.Texts())
+	}
+	if _, ok := tester.AccessByRole(ui.RoleButton, "Close"); ok {
+		t.Fatal("short toast should not have a close button")
+	}
+	if dir := os.Getenv("INCIPIT_PLUGIN_SHOTS"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, "plugin-short-notification.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() })
+		if err := png.Encode(f, tester.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	center.Notify(strings.Repeat("界", 48) + "e\u0301")
+	tester.Frame()
+	if !tester.HasText(strings.Repeat("界", 47) + "…") {
+		t.Fatalf("toast did not truncate after 47 characters: %v", tester.Texts())
+	}
+	tester.Advance(4 * time.Second)
+	if tester.HasText(strings.Repeat("界", 47) + "…") {
+		t.Fatal("short notification did not expire")
 	}
 }
 

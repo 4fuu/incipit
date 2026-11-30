@@ -1,6 +1,8 @@
 package window
 
 import (
+	"time"
+
 	"github.com/caelyreth/incipit/internal/ui/components"
 	"github.com/caelyreth/incipit/internal/ui/theme"
 	"github.com/caelyreth/incipit/locales"
@@ -10,6 +12,7 @@ import (
 // toastWidth is how wide a toast is at the default type size, as narrow
 // as a sentence or two reads in.
 const toastWidth = 340
+const shortToastID = "incipit-short-notification"
 
 // toastSpring moves toasts in, out and along as others come and go.
 var toastSpring = components.Settle(components.MotionNormal)
@@ -25,13 +28,30 @@ func (n *NoticeCenter) View(c *ui.Context, semantic theme.Theme, animate bool, b
 		}
 		c.AddToast(noticeToast(next.notice))
 	}
+	if message := n.takeShort(); message != "" {
+		c.AddToast(ui.Toast{ID: shortToastID, Title: message, Timeout: 3 * time.Second})
+	}
 	scale := components.UIFontSize(c)
 	margin := theme.Space16.DIPs(scale)
 	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		viewport.AlignItems(ui.End).Gap(theme.Space08.DIPs(scale)).
 			Padding(margin, margin, bottom+margin, margin)
 		for _, shown := range toasts {
-			noticeToastView(c, semantic, animate, shown)
+			if shown.ID != shortToastID {
+				noticeToastView(c, semantic, animate, shown)
+				continue
+			}
+			ui.Row(c.Key(shortToastID)).Absolute().Left(margin).Right(margin).Bottom(bottom + margin).
+				Justify(ui.Center).PassThrough().Children(func() {
+				parts := ui.ToastBase(c, shown)
+				components.ElevatedSurface(parts.Root, semantic, scale, components.PanelElevation)
+				parts.Root.PassThrough().MinWidth(0).MaxWidthPercent(100).
+					Radius(theme.Space16.DIPs(scale)).
+					Padding(theme.Space06.DIPs(scale), theme.Space16.DIPs(scale)).
+					Transition(noticeTransition(animate, scale)).Children(func() {
+					components.Label(c, shown.Title, theme.TextSmall, semantic.Text.Default).SingleLine().MinWidth(0)
+				})
+			})
 		}
 	})
 }

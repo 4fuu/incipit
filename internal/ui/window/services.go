@@ -24,6 +24,7 @@ import (
 	"github.com/caelyreth/incipit/internal/editor/profile"
 	"github.com/caelyreth/incipit/internal/editor/vocab"
 	"github.com/caelyreth/incipit/internal/ui/settings"
+	"github.com/caelyreth/incipit/locales"
 )
 
 // serviceRuntime is one plugin's async service VM, as jsplugin provides it.
@@ -156,6 +157,7 @@ type serviceHost struct {
 	mu      sync.Mutex
 	order   []string
 	plugins map[string]*servicePlugin
+	logs    map[string][]string
 	closed  bool
 
 	heartbeatInterval time.Duration
@@ -172,6 +174,7 @@ func newServiceHost(app *AppState) *serviceHost {
 	host := &serviceHost{
 		app:               app,
 		plugins:           map[string]*servicePlugin{},
+		logs:              map[string][]string{},
 		heartbeatInterval: serviceHeartbeatInterval,
 		decls:             jsplugin.ServiceDecls,
 		decode:            jsplugin.DecodeOps,
@@ -221,6 +224,21 @@ func newServiceHost(app *AppState) *serviceHost {
 		}
 		if storage == nil {
 			storage = map[string]any{}
+		}
+		var lastNotice time.Time
+		storage["host"] = map[string]any{
+			"notify": func(message string) {
+				if !live() || strings.TrimSpace(message) == "" || time.Since(lastNotice) < 3*time.Second {
+					return
+				}
+				lastNotice = time.Now()
+				host.app.Notices.Notify(locales.PluginsNotification(spec.name, message))
+			},
+			"log": func(message string) {
+				if live() && strings.TrimSpace(message) != "" {
+					host.appendPluginLog(spec.id, message)
+				}
+			},
 		}
 		// Settings are the plugin's own option values, effective ones:
 		// the person's choice or its default.
@@ -347,7 +365,9 @@ func (p *servicePlugin) runtime(host *serviceHost) (serviceRuntime, error) {
 	if p.rt != nil {
 		return p.rt, nil
 	}
-	rt, err := host.newRuntime(p.spec, p.storageSnapshot, func() bool { return host.resultLive(p) })
+	rt, err := host.newRuntime(p.spec, p.storageSnapshot, func() bool {
+		return !p.closed.Load() && host.plugin(p.spec.id) == p
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -400,6 +420,7 @@ func (p *servicePlugin) tick(host *serviceHost, handler string, req any, timeout
 	rt, err := p.runtime(host)
 	if err != nil {
 		log.Printf("plugin %s: service %s: %v", p.spec.id, handler, err)
+		host.appendPluginLog(p.spec.id, locales.PluginsRunLog(handler, locales.PluginsServiceFailed(err.Error())))
 		return
 	}
 	ctx, cancel := context.WithTimeout(p.ctx, timeout)
@@ -408,6 +429,7 @@ func (p *servicePlugin) tick(host *serviceHost, handler string, req any, timeout
 	if err != nil {
 		if p.ctx.Err() == nil {
 			log.Printf("plugin %s: service %s: %v", p.spec.id, handler, err)
+			host.appendPluginLog(p.spec.id, locales.PluginsRunLog(handler, locales.PluginsServiceFailed(err.Error())))
 		}
 		return
 	}
@@ -435,12 +457,14 @@ func (p *servicePlugin) beat(host *serviceHost, parent context.Context, handler 
 	rt, err := p.runtime(host)
 	if err != nil {
 		log.Printf("plugin %s: service %s: %v", p.spec.id, handler, err)
+		host.appendPluginLog(p.spec.id, locales.PluginsRunLog(handler, locales.PluginsServiceFailed(err.Error())))
 		return
 	}
 	res, err := rt.Call(ctx, handler, req)
 	if err != nil {
 		if p.ctx.Err() == nil && ctx.Err() == nil {
 			log.Printf("plugin %s: service %s: %v", p.spec.id, handler, err)
+			host.appendPluginLog(p.spec.id, locales.PluginsRunLog(handler, locales.PluginsServiceFailed(err.Error())))
 		}
 		return
 	}
@@ -850,9 +874,19 @@ func (a *AppState) runPluginService(id, handler string) {
 			log.Printf("plugin %s: service %s: %v", id, handler, err)
 		}
 		a.onUI(func() {
+			if p.closed.Load() || host.plugin(id) != p {
+				return
+			}
 			p.manualMu.Lock()
 			p.manualRuns[handler] = &settings.PluginServiceRun{Err: err}
 			p.manualMu.Unlock()
+			status := locales.PluginsServiceSucceeded()
+			detail := status
+			if err != nil {
+				status, detail = locales.PluginsServiceRunFailed(), locales.PluginsServiceFailed(err.Error())
+			}
+			host.appendPluginLog(id, locales.PluginsRunLog(handler, detail))
+			a.Notices.Notify(locales.PluginsNotification(p.spec.name, status))
 		})
 	}()
 }

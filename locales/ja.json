@@ -1033,5 +1033,16 @@
   "pluginsServiceRunning": "実行中…",
   "pluginsServiceSucceeded": "正常に完了しました",
   "pluginsServiceUnavailable": "サービスを利用できません",
-  "pluginsServiceFailed": "実行に失敗しました：{reason}"
+  "pluginsServiceFailed": "実行に失敗しました：{reason}",
+  "pluginsServiceRunFailed": "実行に失敗しました",
+  "pluginsCopyError": "コピー",
+  "pluginsErrorCopied": "エラーの全文をコピーしました",
+  "pluginsErrorCopyFailed": "エラーをコピーできませんでした",
+  "pluginsRunLogs": "実行ログ",
+  "pluginsViewLog": "ログを表示",
+  "pluginsExportLog": "ログをエクスポート",
+  "pluginsLogExportFailed": "ログをエクスポートできませんでした",
+  "pluginsLogEmpty": "ログはまだありません。",
+  "pluginsRunLog": "{service}：{result}",
+  "pluginsNotification": "{plugin}：{message}"
 }

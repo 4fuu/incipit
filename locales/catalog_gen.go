@@ -14412,3 +14412,117 @@ func PluginsServiceFailed(reason string) string {
 func (msgs Messages) PluginsServiceFailed(reason string) string {
 	return Catalog.Format(msgs.locale, "pluginsServiceFailed", map[string]any{"reason": reason})
 }
+
+// PluginsServiceRunFailed says "Run failed"
+// in the language the app shows.
+func PluginsServiceRunFailed() string { return In(i18n.Locale()).PluginsServiceRunFailed() }
+
+// PluginsServiceRunFailed says "Run failed"
+// in the language of msgs.
+func (msgs Messages) PluginsServiceRunFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsServiceRunFailed", nil)
+}
+
+// PluginsCopyError says "Copy"
+// in the language the app shows.
+func PluginsCopyError() string { return In(i18n.Locale()).PluginsCopyError() }
+
+// PluginsCopyError says "Copy"
+// in the language of msgs.
+func (msgs Messages) PluginsCopyError() string {
+	return Catalog.Format(msgs.locale, "pluginsCopyError", nil)
+}
+
+// PluginsErrorCopied says "Full error copied"
+// in the language the app shows.
+func PluginsErrorCopied() string { return In(i18n.Locale()).PluginsErrorCopied() }
+
+// PluginsErrorCopied says "Full error copied"
+// in the language of msgs.
+func (msgs Messages) PluginsErrorCopied() string {
+	return Catalog.Format(msgs.locale, "pluginsErrorCopied", nil)
+}
+
+// PluginsErrorCopyFailed says "Couldn’t copy the error"
+// in the language the app shows.
+func PluginsErrorCopyFailed() string { return In(i18n.Locale()).PluginsErrorCopyFailed() }
+
+// PluginsErrorCopyFailed says "Couldn’t copy the error"
+// in the language of msgs.
+func (msgs Messages) PluginsErrorCopyFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsErrorCopyFailed", nil)
+}
+
+// PluginsRunLogs says "Run log"
+// in the language the app shows.
+func PluginsRunLogs() string { return In(i18n.Locale()).PluginsRunLogs() }
+
+// PluginsRunLogs says "Run log"
+// in the language of msgs.
+func (msgs Messages) PluginsRunLogs() string {
+	return Catalog.Format(msgs.locale, "pluginsRunLogs", nil)
+}
+
+// PluginsViewLog says "View log"
+// in the language the app shows.
+func PluginsViewLog() string { return In(i18n.Locale()).PluginsViewLog() }
+
+// PluginsViewLog says "View log"
+// in the language of msgs.
+func (msgs Messages) PluginsViewLog() string {
+	return Catalog.Format(msgs.locale, "pluginsViewLog", nil)
+}
+
+// PluginsExportLog says "Export log"
+// in the language the app shows.
+func PluginsExportLog() string { return In(i18n.Locale()).PluginsExportLog() }
+
+// PluginsExportLog says "Export log"
+// in the language of msgs.
+func (msgs Messages) PluginsExportLog() string {
+	return Catalog.Format(msgs.locale, "pluginsExportLog", nil)
+}
+
+// PluginsLogExportFailed says "Couldn’t export the log"
+// in the language the app shows.
+func PluginsLogExportFailed() string { return In(i18n.Locale()).PluginsLogExportFailed() }
+
+// PluginsLogExportFailed says "Couldn’t export the log"
+// in the language of msgs.
+func (msgs Messages) PluginsLogExportFailed() string {
+	return Catalog.Format(msgs.locale, "pluginsLogExportFailed", nil)
+}
+
+// PluginsLogEmpty says "No log entries yet."
+// in the language the app shows.
+func PluginsLogEmpty() string { return In(i18n.Locale()).PluginsLogEmpty() }
+
+// PluginsLogEmpty says "No log entries yet."
+// in the language of msgs.
+func (msgs Messages) PluginsLogEmpty() string {
+	return Catalog.Format(msgs.locale, "pluginsLogEmpty", nil)
+}
+
+// PluginsRunLog says "{service}: {result}"
+// in the language the app shows.
+func PluginsRunLog(service string, result string) string {
+	return In(i18n.Locale()).PluginsRunLog(service, result)
+}
+
+// PluginsRunLog says "{service}: {result}"
+// in the language of msgs.
+func (msgs Messages) PluginsRunLog(service string, result string) string {
+	return Catalog.Format(msgs.locale, "pluginsRunLog", map[string]any{"service": service, "result": result})
+}
+
+// PluginsNotification says "{plugin}: {message}"
+// in the language the app shows.
+func PluginsNotification(plugin string, message string) string {
+	return In(i18n.Locale()).PluginsNotification(plugin, message)
+}
+
+// PluginsNotification says "{plugin}: {message}"
+// in the language of msgs.
+func (msgs Messages) PluginsNotification(plugin string, message string) string {
+	return Catalog.Format(msgs.locale, "pluginsNotification", map[string]any{"plugin": plugin, "message": message})
+}

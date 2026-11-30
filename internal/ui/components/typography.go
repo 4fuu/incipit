@@ -2,9 +2,11 @@ package components
 
 import (
 	"math"
+	"strings"
 	"sync"
 
 	"github.com/caelyreth/incipit/internal/ui/theme"
+	"github.com/clipperhouse/uax29/v2/graphemes"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -86,6 +88,23 @@ func Label(
 		FontSize(size.Size(scale)).
 		FixedLineHeight(size.LineHeight(scale)).
 		TextColor(color)
+}
+
+// ShortText makes a single-line preview without splitting a character.
+func ShortText(text string, limit int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	it := graphemes.FromString(text)
+	end := 0
+	for range limit - 1 {
+		if !it.Next() {
+			return text
+		}
+		end = it.End()
+	}
+	if it.Next() && it.Next() {
+		return text[:end] + "…"
+	}
+	return text
 }
 
 // CenteredLabel returns a single-line UI-face label lifted so its

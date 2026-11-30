@@ -13,6 +13,7 @@ func (s *State) PluginDialog(c *ui.Context, semantic theme.Theme) {
 	data := s.Data.Plugins
 	detail := data.Details[s.pluginDetail]
 	if !data.Enabled || (detail == nil && !s.pluginMarket) {
+		s.pluginLogOpen = false
 		return
 	}
 	scale := s.Theme.UIFontSize
@@ -25,6 +26,9 @@ func (s *State) PluginDialog(c *ui.Context, semantic theme.Theme) {
 		title := locales.PluginsMarket()
 		if detail != nil {
 			title = pluginDetailName(detail)
+			if s.pluginLogOpen {
+				title = locales.PluginsRunLogs()
+			}
 		}
 		panel.Column().Label(title).Width(w).Height(h).Clip().Radius(14*k).
 			Background(semantic.Surface.Panel).Border(1, semantic.Border.Variant).
@@ -62,12 +66,15 @@ func (s *State) PluginDialog(c *ui.Context, semantic theme.Theme) {
 		components.HorizontalDivider(c, semantic, components.VariantDivider)
 		if detail == nil {
 			s.pluginMarketBody(c, semantic, w/k)
+		} else if s.pluginLogOpen {
+			s.pluginLogBody(c, semantic, detail.Entry.ID)
 		} else {
 			s.pluginDetailBody(c, semantic, detail, w/k)
 		}
 	})
 	if !open {
 		s.pluginUninstall = false
+		s.pluginLogOpen = false
 		if detail != nil {
 			s.pluginDetail = ""
 		} else {
@@ -111,6 +118,7 @@ func (s *State) pluginUninstallDialog(c *ui.Context, semantic theme.Theme, detai
 func (s *State) openPluginDetail(listing appsettings.PluginListing) {
 	s.pluginDetail = listing.Key()
 	s.pluginUninstall = false
+	s.pluginLogOpen = false
 	s.apply(appsettings.InspectPlugin(s.pluginDetail))
 }
 

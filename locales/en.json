@@ -3810,5 +3810,22 @@
     "placeholders": {
       "reason": { "type": "String" }
     }
+  },
+  "pluginsServiceRunFailed": "Run failed",
+  "pluginsCopyError": "Copy",
+  "pluginsErrorCopied": "Full error copied",
+  "pluginsErrorCopyFailed": "Couldn’t copy the error",
+  "pluginsRunLogs": "Run log",
+  "pluginsViewLog": "View log",
+  "pluginsExportLog": "Export log",
+  "pluginsLogExportFailed": "Couldn’t export the log",
+  "pluginsLogEmpty": "No log entries yet.",
+  "pluginsRunLog": "{service}: {result}",
+  "@pluginsRunLog": {
+    "placeholders": { "service": { "type": "String" }, "result": { "type": "String" } }
+  },
+  "pluginsNotification": "{plugin}: {message}",
+  "@pluginsNotification": {
+    "placeholders": { "plugin": { "type": "String" }, "message": { "type": "String" } }
   }
 }

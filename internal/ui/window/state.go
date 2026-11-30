@@ -513,6 +513,9 @@ func (a *AppState) refreshSettingsData() {
 	a.bindUpdaterSettings()
 	a.Settings.Apply = a.applySettings
 	a.Settings.PluginRun = a.pluginServiceRun
+	a.Settings.PluginLog = a.pluginLog
+	a.Settings.ExportPluginLog = a.exportPluginLog
+	a.Settings.Notify = a.Notices.Notify
 }
 
 // applySettings runs one settings change and what the window does after

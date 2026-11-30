@@ -7,6 +7,8 @@ package window
 import (
 	"sync"
 	"time"
+
+	"github.com/caelyreth/incipit/internal/ui/components"
 )
 
 // NoticeKind is what a notice tells: news, a success, a warning or a failure.
@@ -73,6 +75,7 @@ func (n Notice) id() string {
 type NoticeCenter struct {
 	mu      sync.Mutex
 	pending []noticeChange
+	short   string
 	wake    func()
 }
 
@@ -95,6 +98,38 @@ func (n *NoticeCenter) SetWake(wake func()) {
 // Post shows a notice.
 func (n *NoticeCenter) Post(notice Notice) {
 	n.push(noticeChange{notice: notice})
+}
+
+// Notify replaces the current short, application-wide notification.
+func (n *NoticeCenter) Notify(message string) {
+	message = components.ShortText(message, 48)
+	if message == "" {
+		return
+	}
+	n.mu.Lock()
+	n.short = message
+	wake := n.wake
+	n.mu.Unlock()
+	if wake != nil {
+		wake()
+	}
+}
+
+func (n *NoticeCenter) takeShort() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	message := n.short
+	n.short = ""
+	return message
+}
+
+func (n *NoticeCenter) invalidate() {
+	n.mu.Lock()
+	wake := n.wake
+	n.mu.Unlock()
+	if wake != nil {
+		wake()
+	}
 }
 
 // Report tells that title failed, as err says: an error under its title,
