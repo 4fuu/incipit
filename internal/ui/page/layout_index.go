@@ -43,65 +43,61 @@ func (sl *surfaceLayout) u16Of(off, stop int) int {
 }
 
 // u16Cursor answers u16Of for stops in the order a presentation lists
-// them, counting on from the last stop where it can: a long run of text
-// is counted once, not once per stop.
+// them, going on from where the last stop was found: a long run of text
+// is counted once, not once per stop, and a surface of many segments, as
+// a highlighted code block's, is walked once, not once per stop. A
+// ghost's own stops are found by its offset.
 type u16Cursor struct {
-	sl          *surfaceLayout
-	ghosts      bool
-	seg, off, u int
+	sl *surfaceLayout
+	// ghosts are the indexes of the ghost segments at each offset.
+	ghosts map[int][]int
+	// i is the segment the walk goes on from, off the last stop's offset,
+	// and, while text is set, u its index in segment i.
+	i, off, u int
+	text      bool
 }
 
 func newU16Cursor(sl *surfaceLayout) u16Cursor {
-	c := u16Cursor{sl: sl, seg: -1}
-	for _, sg := range sl.segs {
+	c := u16Cursor{sl: sl}
+	for i, sg := range sl.segs {
 		if sg.kind == segGhost {
-			c.ghosts = true
-			break
+			if c.ghosts == nil {
+				c.ghosts = map[int][]int{}
+			}
+			c.ghosts[sg.from] = append(c.ghosts[sg.from], i)
 		}
 	}
 	return c
 }
 
 func (c *u16Cursor) of(off, stop int) int {
-	if c.ghosts || c.seg < 0 || off < c.off {
-		u := c.sl.u16Of(off, stop)
-		c.mark(off, u)
-		return u
-	}
-	if sg := c.sl.segs[c.seg]; off <= sg.to {
-		c.u += utf16Len(sg.text[c.off-sg.from : off-sg.from])
-		c.off = off
-		return c.u
-	}
-	// On to the first segment after this one holding off, as u16Of finds
-	// it: those before this one end before the last stop.
-	for i := c.seg + 1; i < len(c.sl.segs); i++ {
-		sg := c.sl.segs[i]
-		switch sg.kind {
-		case segComposition, segSuggestion:
-			continue
-		}
-		if off < sg.from || off > sg.to {
-			continue
-		}
-		if sg.kind != segText {
-			c.seg = -1
-			if off == sg.from {
-				return sg.u0
+	segs := c.sl.segs
+	// A stop a ghost at the offset holds, its edges included, is in it.
+	for _, i := range c.ghosts[off] {
+		if sg := segs[i]; stop >= sg.stopFrom && stop <= sg.stopFrom+sg.stops {
+			if stop == sg.stopFrom+sg.stops {
+				return sg.u1
 			}
-			return sg.u1
+			return sg.u0 + utf16Len(sg.text[:graphemeOffset(sg.text, stop-sg.stopFrom)])
 		}
-		c.seg, c.off, c.u = i, off, sg.u0+utf16Len(sg.text[:off-sg.from])
-		return c.u
 	}
-	c.seg = -1
-	return c.sl.u16Of(off, stop)
-}
-
-// mark remembers where off stood, in the text segment holding it.
-func (c *u16Cursor) mark(off, u int) {
-	c.seg = -1
-	for i, sg := range c.sl.segs {
+	if off < c.off {
+		// Back before the last stop: the walk starts over.
+		c.i, c.text = 0, false
+	}
+	if c.text {
+		if sg := segs[c.i]; off <= sg.to {
+			c.u += utf16Len(sg.text[c.off-sg.from : off-sg.from])
+			c.off = off
+			return c.u
+		}
+		c.i, c.text = c.i+1, false
+	}
+	c.off = off
+	// On to the first segment holding off, as u16Of finds it: those
+	// before i end before the last stop.
+	for ; c.i < len(segs); c.i++ {
+		sg := segs[c.i]
 		switch sg.kind {
 		case segGhost, segComposition, segSuggestion:
 			continue
@@ -109,11 +105,17 @@ func (c *u16Cursor) mark(off, u int) {
 		if off < sg.from || off > sg.to {
 			continue
 		}
-		if sg.kind == segText {
-			c.seg, c.off, c.u = i, off, u
+		if sg.kind != segText {
+			if off == sg.from {
+				return sg.u0
+			}
+			return sg.u1
 		}
-		return
+		c.text, c.u = true, sg.u0+utf16Len(sg.text[:off-sg.from])
+		return c.u
 	}
+	c.i = 0
+	return c.sl.u16Of(off, stop)
 }
 
 // graphemeOffset is the byte offset after the first k graphemes of s.

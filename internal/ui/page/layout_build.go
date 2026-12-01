@@ -382,8 +382,21 @@ func (lc *layoutCache) layStack(u *unitLayout, p *present.Presentation, comp *po
 				w = max(w-cardPillRoom(m), m.Body*4)
 			}
 		}
-		sl := lc.laySurface(i, s, p, comp, th, m, ui.TextShape{Width: w})
+		shape := ui.TextShape{Width: w}
+		// A text unit on a panel, as a code block, keeps its lines whole:
+		// they run past the panel, which scrolls across them.
+		unwrapped := panel && !p.Object && !s.Card
+		if unwrapped {
+			shape.Width = 0
+		}
+		sl := lc.laySurface(i, s, p, comp, th, m, shape)
 		sl.panel = panel && !s.Card
+		if unwrapped {
+			sl.w = w
+			for _, l := range sl.layout.Lines() {
+				u.across = max(u.across, l.Rect.X+l.Rect.W-w)
+			}
+		}
 		if formulaNode != nil {
 			sl.cardFormula = formulaNode.ID()
 			sl.cardDialect = profile.MathDialectOf(formulaNode)
@@ -413,10 +426,16 @@ func (lc *layoutCache) layStack(u *unitLayout, p *present.Presentation, comp *po
 			y += s.h + cardPad(m)*1.5
 			continue
 		}
-		s.x, s.y, s.inset = inset*panelAcross, y, inset
+		s.x, s.y, s.inset, s.left = inset*panelAcross, y, inset, inset*panelAcross
 		y += s.h
 	}
 	u.h = y + inset
+	if u.across > 0 {
+		// What it shows is its panel's inside, the panel standing whole
+		// around it.
+		across := inset * panelAcross
+		u.view = ui.Rect{X: across, W: width - 2*across, H: u.h}
+	}
 }
 
 // panelInset is how far a text unit's text stands in from the panel it
@@ -488,9 +507,19 @@ func (lc *layoutCache) laySurface(index int, s present.Surface, p *present.Prese
 		spans = append(spans, sp)
 		text.WriteString(sp.Text)
 	}
-	compAt := -1
+	// The composition stands where the caret at its stop is drawn: a
+	// ghost at its offset holding the stop, its edges included, holds it,
+	// before the ghost, among its glyphs or after it; else it stands in
+	// the text at its offset.
+	compAt, compStop, compGhost := -1, 0, false
 	if comp != nil && comp.At.Ref() == s.Flow.Slot {
-		compAt = comp.At.Offset
+		compAt, compStop = comp.At.Offset, comp.At.Stop
+		for _, it := range s.Flow.Items {
+			if it.Kind == present.GhostItem && it.From == compAt && it.StopFrom <= compStop && compStop <= it.StopTo {
+				compGhost = true
+				break
+			}
+		}
 	}
 	addComp := func(groups []vocab.Group) {
 		if compAt < 0 {
@@ -525,6 +554,36 @@ func (lc *layoutCache) laySurface(index int, s present.Surface, p *present.Prese
 		sl.hasSugg = true
 		suggAt = -1
 	}
+	// addGhost adds a ghost's spelling, or the part of it holding stops
+	// stopFrom to stopFrom+stops where the composition cuts it.
+	addGhost := func(it present.Item, spelling string, stopFrom, stops int, style present.Style) {
+		// A ghost takes its room in the line and is drawn on its own,
+		// in its group's ink resolved at paint time.
+		// TODO(ghosts): a setting to draw ghosts over the text, without
+		// taking room, once the page can keep their stops visible.
+		// A line break in its spelling breaks the line, and each line
+		// of it is drawn where the line puts it.
+		sp := span(spelling, style, m)
+		first, rest, broken := strings.Cut(spelling, "\n")
+		face := span(first, style, m)
+		shape := func(text string) *ui.TextLayout {
+			f := face
+			f.Text = text
+			return ui.ShapeRichTextWith([]ui.Span{f}, ui.Font{Family: f.Font, Size: f.Size, Weight: f.Weight, Italic: f.Italic}, ui.TextShape{})
+		}
+		sf := &segFace{face: face, shaped: shape(first)}
+		for at := u + utf16Len(first) + 1; broken; {
+			var line string
+			line, rest, broken = strings.Cut(rest, "\n")
+			if line != "" {
+				sf.lines = append(sf.lines, ghostLine{u: at, shaped: shape(line)})
+			}
+			at += utf16Len(line) + 1
+		}
+		sp.Color = invisible
+		add(seg{kind: segGhost, from: it.From, to: it.From, text: spelling, stopFrom: stopFrom, stops: stops,
+			segFace: sf}, sp, style, it.Groups)
+	}
 	// A segment per item, and one more where the composition or suggestion cuts one.
 	sl.segs = make([]seg, 0, len(s.Flow.Items)+1)
 	for _, it := range s.Flow.Items {
@@ -534,7 +593,7 @@ func (lc *layoutCache) laySurface(index int, s present.Surface, p *present.Prese
 			// A composition at a run's end stands with it, before what
 			// follows, as a mark's closing spelling: what it commits joins
 			// the text before it.
-			if compAt >= it.From && compAt <= it.To {
+			if !compGhost && compAt >= it.From && compAt <= it.To {
 				cut := compAt - it.From
 				if cut > 0 {
 					add(seg{kind: segText, from: it.From, to: compAt, text: it.Text[:cut]}, span(it.Text[:cut], style, m), style, it.Groups)
@@ -556,7 +615,7 @@ func (lc *layoutCache) laySurface(index int, s present.Surface, p *present.Prese
 			}
 			add(seg{kind: segText, from: it.From, to: it.To, text: it.Text}, span(it.Text, style, m), style, it.Groups)
 		case present.BreakItem:
-			if compAt == it.From {
+			if !compGhost && compAt == it.From {
 				addComp(it.Groups)
 			}
 			if suggAt == it.From {
@@ -564,35 +623,28 @@ func (lc *layoutCache) laySurface(index int, s present.Surface, p *present.Prese
 			}
 			add(seg{kind: segBreak, from: it.From, to: it.To, text: "\n"}, span("\n", style, m), style, it.Groups)
 		case present.GhostItem:
-			// A ghost takes its room in the line and is drawn on its own,
-			// in its group's ink resolved at paint time.
-			// TODO(ghosts): a setting to draw ghosts over the text, without
-			// taking room, once the page can keep their stops visible.
-			// A line break in its spelling breaks the line, and each line
-			// of it is drawn where the line puts it.
+			k := compStop - it.StopFrom
+			if !compGhost || compAt != it.From || k < 0 || k > it.StopTo-it.StopFrom {
+				addGhost(it, string(it.Spelling), it.StopFrom, it.StopTo-it.StopFrom, style)
+				continue
+			}
 			spelling := string(it.Spelling)
-			sp := span(spelling, style, m)
-			first, rest, broken := strings.Cut(spelling, "\n")
-			face := span(first, style, m)
-			shape := func(text string) *ui.TextLayout {
-				f := face
-				f.Text = text
-				return ui.ShapeRichTextWith([]ui.Span{f}, ui.Font{Family: f.Font, Size: f.Size, Weight: f.Weight, Italic: f.Italic}, ui.TextShape{})
+			cut := graphemeOffset(spelling, k)
+			if cut > 0 {
+				addGhost(it, spelling[:cut], it.StopFrom, k, style)
 			}
-			sf := &segFace{face: face, shaped: shape(first)}
-			for at := u + utf16Len(first) + 1; broken; {
-				var line string
-				line, rest, broken = strings.Cut(rest, "\n")
-				if line != "" {
-					sf.lines = append(sf.lines, ghostLine{u: at, shaped: shape(line)})
-				}
-				at += utf16Len(line) + 1
+			addComp(it.Groups)
+			if cut < len(spelling) {
+				addGhost(it, spelling[cut:], compStop, it.StopTo-compStop, style)
 			}
-			sp.Color = invisible
-			add(seg{kind: segGhost, from: it.From, to: it.From, text: spelling, stopFrom: it.StopFrom, stops: it.StopTo - it.StopFrom,
-				segFace: sf}, sp, style, it.Groups)
+		case present.HintItem:
+			if n := len(sl.segs); n > 0 && sl.segs[n-1].kind == segGhost && strings.HasSuffix(sl.segs[n-1].text, "\n") {
+				face := span(string(it.Spelling), style, m)
+				shaped := ui.ShapeRichTextWith([]ui.Span{face}, ui.Font{Family: face.Font, Size: face.Size, Weight: face.Weight, Italic: face.Italic}, ui.TextShape{})
+				sl.hints = append(sl.hints, surfaceHint{u: sl.segs[n-1].u1 - 1, shaped: shaped, groups: it.Groups})
+			}
 		case present.BoxItem:
-			if compAt == it.From {
+			if !compGhost && compAt == it.From {
 				addComp(it.Groups)
 			}
 			if suggAt == it.From {

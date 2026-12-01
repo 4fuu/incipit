@@ -7,7 +7,7 @@ import (
 
 // sameColors compares only colors; labels always name the target.
 func sameColors(a, b Theme) bool {
-	a.Appearance, a.AccentFamily = b.Appearance, b.AccentFamily
+	a.Dark, a.SchemeID, a.AccentFamily = b.Dark, b.SchemeID, b.AccentFamily
 	return a == b
 }
 

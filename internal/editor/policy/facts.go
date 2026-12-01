@@ -38,6 +38,16 @@ type Range struct{ From, To Edge }
 // Holds reports whether a caret is in the range, its edges included.
 func (r Range) Holds(c doc.Caret) bool { return r.From.order(c) >= 0 && r.To.order(c) <= 0 }
 
+// Over reports whether what stands on the side of a caret, the grapheme
+// or glyph a pointer is over, is in the range; before the caret where the
+// side is not known.
+func (r Range) Over(c doc.Caret, side vocab.Direction) bool {
+	if side == vocab.Forward {
+		return r.From.order(c) >= 0 && r.To.order(c) < 0
+	}
+	return r.From.order(c) > 0 && r.To.order(c) <= 0
+}
+
 // Fact is a recognised extent in one inline slot, at slot offsets. Outer
 // is all of it, Inner what it holds: a pair without its delimiters. A
 // keyed kind's facts carry their key, so a rule can stand in the facts of
@@ -92,10 +102,18 @@ type Glyph struct {
 	// Block marks a block's marker: the stop before it stands before the
 	// block's structure, so a range starting there covers the block whole.
 	Block bool
+	// Virtual draws a hint beside an existing marker without holding stops
+	// or taking text room, as an inferred language beside a code fence.
+	Virtual bool
 }
 
 // Stops is how many stops the glyph holds.
-func (g Glyph) Stops() int { return vocab.GraphemeCount(string(g.Spelling)) }
+func (g Glyph) Stops() int {
+	if g.Virtual {
+		return 0
+	}
+	return vocab.GraphemeCount(string(g.Spelling))
+}
 
 // GlyphRef names a glyph emitted in the unit being analyzed, for a span
 // between two glyphs.

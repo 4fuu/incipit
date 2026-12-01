@@ -25,6 +25,13 @@ type Page struct {
 	Title  string
 }
 
+// OutlineItem is one heading in the active sheet's outline, in document order.
+type OutlineItem struct {
+	Node  uint64
+	Level int
+	Title string
+}
+
 // SheetFrame is how a sheet's page is set in its column on the desk.
 type SheetFrame struct {
 	// Prose and UIFontSize are the document and interface type sizes.
@@ -72,8 +79,10 @@ type State struct {
 	ActivePage   string
 	ActiveColumn string
 	// Library is the notebook's library shown in the field; nil shows none.
-	Library    Library
-	Statistics string
+	Library        Library
+	Statistics     string
+	Outline        []OutlineItem
+	OutlineCurrent int
 	// FindQuery is a sheet's find as written after its fixed $sheet (the
 	// query it runs is FindText), FindRequested asks its field
 	// for the focus, and FindCount is what it found, as the window counts
@@ -112,8 +121,9 @@ type State struct {
 	// next match or the one before; EndFind ends it.
 	Find       func(query string)
 	FindStep   func(forward bool)
-	EndFind    func()
-	Typewriter func(bool)
+	EndFind     func()
+	GoToOutline func(node uint64)
+	Typewriter  func(bool)
 	// Tools are the page's in front for the dock, what is inserted and what
 	// the selection is changed into, as it stands; RunTool runs one.
 	Tools   func() []components.ToolGroup

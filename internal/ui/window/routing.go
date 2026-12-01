@@ -54,7 +54,7 @@ var hostHandlers = map[keymap.CommandID]hostHandler{
 	keymap.Motion: func(a *AppState) {
 		a.setPresentation(appsettings.PresentationMotion, !a.Product.Presentation.Motion)
 	},
-	keymap.Field:     func(a *AppState) { a.Shell.ToggleField() },
+	keymap.Field:        func(a *AppState) { a.Shell.ToggleField() },
 	keymap.Commands:     func(a *AppState) { a.Shell.SearchCommands() },
 	keymap.Settings:     func(a *AppState) { a.Shell.ShowSettings() },
 	keymap.Shortcuts:    func(a *AppState) { a.Shell.ShowShortcuts() },
@@ -158,7 +158,11 @@ func (a *AppState) windowShortcuts() []globalShortcut {
 	}
 	for _, chord := range km.Chords() {
 		for _, command := range km.CommandsFor(chord) {
-			if declared, _ := km.Command(command); a.menuItems[command] != nil || declared.Scope == keymap.ScopeEditing {
+			declared, _ := km.Command(command)
+			if declared.Scope == keymap.ScopeEditing {
+				continue
+			}
+			if primary, ok := km.ChordFor(command); a.menuItems[command] != nil && ok && chord == primary {
 				continue
 			}
 			modifiers, key, ok := keymap.Native(chord, keymap.PlatformCurrent)

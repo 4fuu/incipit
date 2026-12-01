@@ -31,11 +31,10 @@ type sheetSession struct {
 	summarized *doc.Snapshot
 	summarizer storage.Summarizer
 	// colors blends this sheet's editor theme as its group's color or the
-	// app's appearance changes; accent and appearance track the last target.
-	colors     theme.Transition
-	accent     theme.Accent
-	appearance theme.Appearance
-	tinted     bool
+	// app's scheme changes; target holds the last semantic theme aimed for.
+	colors theme.Transition
+	target theme.Theme
+	tinted bool
 }
 
 // text is the page's newest snapshot this run: its engine's, or the one

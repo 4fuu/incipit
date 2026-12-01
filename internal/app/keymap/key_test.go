@@ -26,41 +26,27 @@ func TestNormalizeModifiersUsesPlatformPrimary(t *testing.T) {
 }
 
 // Every chord a default binds can be pressed: its native spelling reads
-// back as the same chord on both platforms.
+// back as the same chord on its platform.
 func TestDefaultChordsRoundTripThroughNativeKeys(t *testing.T) {
 	t.Parallel()
 	for _, platform := range []Platform{PlatformDarwin, PlatformOther} {
-		for _, command := range defaulted() {
-			modifiers, key, ok := Native(command.Default, platform)
-			if !ok {
-				t.Fatalf("%s: %s has no native spelling", command.ID, command.Default)
-			}
-			name, _ := KeyName(key)
-			back := NewChord(name, NormalizeModifiers(modifiers, platform))
-			if back != command.Default {
-				t.Fatalf("%s: %s → %s", command.ID, command.Default, back)
+		for _, command := range defaultedFor(platform) {
+			chords := append([]Chord{command.Default}, command.Alternates...)
+			for _, chord := range chords {
+				modifiers, key, ok := Native(chord, platform)
+				if !ok {
+					t.Fatalf("platform %d %s: %s has no native spelling", platform, command.ID, chord)
+				}
+				name, _ := key.Name()
+				back := NewChord(name, NormalizeModifiers(modifiers, platform))
+				if back != chord {
+					t.Fatalf("platform %d %s: %s → %s", platform, command.ID, chord, back)
+				}
 			}
 		}
 	}
 	if _, _, ok := Native(NewChord("j", ModifiersFunction), PlatformDarwin); ok {
 		t.Fatal("an Fn chord has no native spelling")
-	}
-}
-
-func TestKeyNamesAreUniqueAndInvertible(t *testing.T) {
-	t.Parallel()
-	seen := map[string]bool{}
-	for _, entry := range keyNames {
-		if seen[entry.name] {
-			t.Fatalf("%q names two keys", entry.name)
-		}
-		seen[entry.name] = true
-		if key, ok := NativeKey(entry.name); !ok || key != entry.key {
-			t.Fatalf("%q → %v", entry.name, key)
-		}
-	}
-	if _, ok := KeyName(ui.KeyUnknown); ok {
-		t.Fatal("KeyUnknown has a name")
 	}
 }
 

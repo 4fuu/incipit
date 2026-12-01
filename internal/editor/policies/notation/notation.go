@@ -111,13 +111,21 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 	// edit: between the fence's backticks and its line's end, typing writes
 	// it, deleting takes from it, and Return or Leave goes on into the code.
 	// Before the info string the fence is the marker it is for every block.
+	// What a double click on the fence selects is the fence's too: its
+	// backticks or its info string, as a word is in text.
 	fence := k.markers.Key(profile.Code)
-	policy.On(p, "write-info", policy.Typed(), fence.Inside(), writeInfo)
-	policy.On(p, "delete-info", back, fence.Inside(), deleteInfo(vocab.Backward))
-	policy.On(p, "delete-info-ahead", fwd, fence.Inside(), deleteInfo(vocab.Forward))
+	policy.On(p, "write-info", policy.Typed(), fence.Inside(), writeInfo).Caret().Range()
+	policy.On(p, "delete-info", back, fence.Inside(), deleteInfo(vocab.Backward)).Caret().Range()
+	policy.On(p, "delete-info-ahead", fwd, fence.Inside(), deleteInfo(vocab.Forward)).Caret().Range()
+	policy.On(p, "select-in-fence", policy.Clicking(vocab.DoubleClick), policy.Slot.Inside(), selectInFence(k)).
+		Any().When(policy.Lands(fence))
 	policy.On(p, "leave-info", policy.Intent[vocab.Break](), fence.Inside(), leaveInfo[vocab.Break])
 	policy.On(p, "exit-info", policy.Intent[vocab.Leave](), fence.Inside(), leaveInfo[vocab.Leave])
 	policy.On(p, "nest-in-fence", policy.Intent[profile.Nest](), fence.Inside(), swallowFence[markerGhost])
+	// An input method composes where its commit lands: in the info string
+	// at the caret, and among the backticks nowhere, as typing is kept out.
+	compose := policy.Intent[vocab.Compose]()
+	policy.On(p, "compose-info", compose, fence.Inside(), composeInfo).Caret().Range()
 	// The closing fence ends the code: what is typed in it is the code's
 	// last, and deleting a backtick of it unfences the block.
 	policy.On(p, "type-in-closing-fence", policy.Typed(), k.fences.Inside(), typeBeforeFence)
@@ -128,6 +136,7 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 		When(policy.Behind(k.fences))
 	policy.On(p, "step-down-in-closing-fence", back, k.fences.Inside(), stepClosingFence)
 	policy.On(p, "nest-in-closing-fence", policy.Intent[profile.Nest](), k.fences.Inside(), swallowFence[closingFence])
+	policy.On(p, "compose-before-closing-fence", compose, policy.Or(k.fences.Inside(), k.fences.Behind()), composeBeforeFence)
 
 	// Among a marker's glyphs, they are the marker's to edit: deleting one
 	// behind or ahead steps it down, and a glyph typed there or before the
@@ -145,6 +154,12 @@ var Policy = policy.Define(ID, func(p *policy.P) {
 	// it and leaves the caret where it was, as a checkbox does.
 	// A click is matched where it lands, which its rule's place (the
 	// caret's) cannot say, so the box is looked for there.
+	// What is typed among a marker's or a sign's glyphs lands past them,
+	// as before a marker at its block's start, and so does an input
+	// method's commit, which composes there.
+	policy.On(p, "compose-past-marker", compose, policy.Or(k.markers.Inside(), k.markers.Ahead()), composePast[markerGhost])
+	policy.On(p, "compose-past-sign", compose, k.signs.Inside(), composePast[markGhost])
+
 	policy.On(p, "toggle-task-box", policy.Typed("x", "X", " "), k.markers.Key(profile.Item).Inside(), toggleBox)
 	policy.On(p, "click-task-box", policy.Clicking(vocab.SingleClick), policy.Slot.Inside(),
 		func(c *policy.Ctx, in vocab.Place, _ policy.At[doc.SlotRef]) policy.Result { return clickBox(c, k, in) }).Any()
@@ -497,60 +512,105 @@ func infoStops(f *policy.Fact) (from, to int) {
 	return f.Outer.From.Stop + vocab.GraphemeCount(string(profile.FenceSpelling)), f.Outer.To.Stop - 1
 }
 
-// setInfo gives a code block another info string. The fence stops number
-// up to the text, so the caret keeps its stop where it stands among them
-// as the string grows or shrinks before it (keep), or one nearer the text
-// as a grapheme ahead of it goes (ahead).
-func setInfo(c *policy.Ctx, block *doc.Node, info string, ahead bool) policy.Result {
-	attrs := doc.MakeAttrs(doc.Field{Num: profile.FieldInfo, Value: doc.Text(info)})
-	head := c.Head()
-	if ahead {
-		head.Stop++
+// infoSelection is the part of the info string the selection covers, as
+// graphemes into it, and the stop the caret keeps after an edit there:
+// the fence stops number up to the text, so the selection's end keeps its
+// stop as the string grows or shrinks before it. False when the selection
+// reaches past the info string.
+func infoSelection(c *policy.Ctx, at policy.At[markerGhost]) (lo, hi, keep int, ok bool) {
+	from, to := infoStops(at.Fact)
+	a, b := c.Selection().Ordered(c.Doc())
+	if a.Pos != b.Pos || a.Stop < from || b.Stop > to {
+		return 0, 0, 0, false
 	}
-	sel := doc.Collapsed(head)
+	return a.Stop - from, b.Stop - from, b.Stop, true
+}
+
+// setInfo gives a code block another info string, the caret at stop
+// keep of the fence.
+func setInfo(c *policy.Ctx, block *doc.Node, info string, keep int) policy.Result {
+	attrs := doc.MakeAttrs(doc.Field{Num: profile.FieldInfo, Value: doc.Text(info)})
+	sel := doc.Collapsed(doc.Caret{Pos: c.Head().Pos, Stop: keep})
 	return policy.Result{Edits: []vocab.Edit{vocab.SetAttrs(block.ID(), c.Doc().Schema().Canonical(profile.Code, attrs))}, Selection: &sel}
 }
 
-// writeInfo writes typed text into a code block's info string where the
-// caret stands in it. Among the fence's backticks a typed backtick steps
+// writeInfo writes typed text into a code block's info string over what
+// is selected in it. Among the fence's backticks a typed backtick steps
 // over the next and anything else is kept out, as the fence is not text.
 func writeInfo(c *policy.Ctx, in vocab.Type, at policy.At[markerGhost]) policy.Result {
-	from, to := infoStops(at.Fact)
-	s := c.Head().Stop
-	if s < from {
+	from, _ := infoStops(at.Fact)
+	if sel := c.Selection(); sel.IsCollapsed() && sel.Head.Stop < from {
 		if in.Text == string(profile.FenceSpelling[:1]) {
 			return stepOver(c, in, at)
 		}
 		return policy.Swallow
 	}
-	if !profile.ValidInfo(in.Text) || s > to {
+	lo, hi, keep, ok := infoSelection(c, at)
+	if !ok || !profile.ValidInfo(in.Text) {
 		return policy.Swallow
 	}
 	info := at.Data.Marker.Info
-	cut := graphemeOffset(info, s-from)
-	return setInfo(c, at.Node, info[:cut]+in.Text+info[cut:], false)
+	return setInfo(c, at.Node, info[:graphemeOffset(info, lo)]+in.Text+info[graphemeOffset(info, hi):], keep)
 }
 
-// deleteInfo deletes the info string's grapheme behind or ahead of the
-// caret. Behind the info string are the fence's backticks, and ahead of
-// its end the fence's line break: deleting into those is the marker's.
+// deleteInfo deletes what is selected in the info string, or its
+// grapheme behind or ahead of the caret. Behind the info string are the
+// fence's backticks, and ahead of its end the fence's line break: deleting
+// into those is the marker's.
 func deleteInfo(dir vocab.Direction) func(c *policy.Ctx, in vocab.Delete, at policy.At[markerGhost]) policy.Result {
 	return func(c *policy.Ctx, in vocab.Delete, at policy.At[markerGhost]) policy.Result {
 		from, to := infoStops(at.Fact)
-		s := c.Head().Stop
-		k := s - from
-		if dir == vocab.Backward {
-			k--
-		}
-		switch {
-		case s < from || (dir == vocab.Backward && s == from):
+		lo, hi, keep, ok := infoSelection(c, at)
+		switch s := c.Head().Stop; {
+		case !ok:
+			return policy.Pass
+		case lo < hi:
+		case dir == vocab.Backward && s == from:
 			return policy.Pass
 		case dir == vocab.Forward && s >= to:
 			return policy.Swallow
+		case dir == vocab.Backward:
+			lo--
+		default:
+			hi++
+			keep++
 		}
 		info := at.Data.Marker.Info
-		start, end := graphemeOffset(info, k), graphemeOffset(info, k+1)
-		return setInfo(c, at.Node, info[:start]+info[end:], dir == vocab.Forward)
+		return setInfo(c, at.Node, info[:graphemeOffset(info, lo)]+info[graphemeOffset(info, hi):], keep)
+	}
+}
+
+// selectInFence selects the run of a code block's opening fence a double
+// click lands on (policy.Lands): its backticks, or its info string. The
+// run holding what the pointer is over is taken, and with none there, as
+// on the fence's line break, the one on the other side, as segmentAt does
+// for words.
+func selectInFence(k kinds) func(c *policy.Ctx, in vocab.Place, _ policy.At[doc.SlotRef]) policy.Result {
+	return func(c *policy.Ctx, in vocab.Place, _ policy.At[doc.SlotRef]) policy.Result {
+		if in.Extend {
+			return policy.Pass
+		}
+		at, over := in.Stop, in.Over
+		if over == 0 {
+			over = vocab.Backward
+		}
+		for _, f := range c.Facts(at.Pos.Ref(), k.markers.Kind()) {
+			if m, ok := f.Data.(markerGhost); !ok || m.Marker.Kind != profile.Code || !f.Outer.Over(at, over) {
+				continue
+			}
+			from, to := infoStops(&f)
+			for _, side := range []vocab.Direction{over, -over} {
+				for _, r := range []policy.Range{
+					{From: policy.Edge{At: at.Pos.Offset, Stop: f.Outer.From.Stop}, To: policy.Edge{At: at.Pos.Offset, Stop: from}},
+					{From: policy.Edge{At: at.Pos.Offset, Stop: from}, To: policy.Edge{At: at.Pos.Offset, Stop: to}},
+				} {
+					if r.Over(at, side) {
+						return policy.Select(doc.TextRange(r.From.Caret(at.Pos.Ref()), r.To.Caret(at.Pos.Ref())))
+					}
+				}
+			}
+		}
+		return policy.Select(doc.Collapsed(at))
 	}
 }
 
@@ -561,6 +621,40 @@ func leaveInfo[I vocab.Intent](c *policy.Ctx, _ I, at policy.At[markerGhost]) po
 		return policy.Pass
 	}
 	return policy.Reveal(doc.Collapsed(doc.Caret{Pos: doc.At(at.Slot, 0)}))
+}
+
+// composeInfo composes in a code block's info string at the caret, what
+// is selected in it taken out first, as typing takes it; among the fence's
+// backticks, where typed text is kept out, it shows nothing.
+func composeInfo(c *policy.Ctx, in vocab.Compose, at policy.At[markerGhost]) policy.Result {
+	from, _ := infoStops(at.Fact)
+	if sel := c.Selection(); sel.IsCollapsed() && sel.Head.Stop < from {
+		return policy.Swallow
+	}
+	lo, hi, keep, ok := infoSelection(c, at)
+	switch {
+	case !ok:
+		return policy.Swallow
+	case lo == hi || c.Composition() != nil:
+		return policy.Compose(c, in, c.Head())
+	}
+	info := at.Data.Marker.Info
+	res := setInfo(c, at.Node, info[:graphemeOffset(info, lo)]+info[graphemeOffset(info, hi):], keep)
+	comp := policy.Compose(c, in, res.Selection.Head)
+	comp.Edits, comp.Selection = res.Edits, res.Selection
+	return comp
+}
+
+// composeBeforeFence composes at a code block's end, before its closing
+// fence, where text typed in the fence lands.
+func composeBeforeFence(c *policy.Ctx, in vocab.Compose, at policy.At[closingFence]) policy.Result {
+	return policy.Compose(c, in, at.Fact.Outer.From.Caret(at.Slot))
+}
+
+// composePast composes past a ghost's glyphs, where text typed among them
+// lands.
+func composePast[T any](c *policy.Ctx, in vocab.Compose, at policy.At[T]) policy.Result {
+	return policy.Compose(c, in, at.Fact.Outer.To.Caret(at.Slot))
 }
 
 // swallowFence keeps nesting out of a code block's fences, which hold no code

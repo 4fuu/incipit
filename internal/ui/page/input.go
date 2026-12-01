@@ -80,6 +80,11 @@ func (el *Element) keyIntent(ev ui.InputEvent) (vocab.Intent, bool) {
 		case vocab.VisualMove:
 			in.Extend = true
 			return in, true
+		case vocab.Delete:
+			// Bare Shift+Backspace / Shift+Delete still deletes a grapheme.
+			if chord.Modifiers == keymap.ModifiersNone && in.Unit == vocab.ByGrapheme {
+				return in, true
+			}
 		}
 	}
 	return nil, false

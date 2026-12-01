@@ -186,6 +186,9 @@ func openApp(root, userData string) (*AppState, error) {
 			})
 		}
 	}
+	if userData != "" {
+		app.useThemes(openThemes(filepath.Join(userData, "themes")))
+	}
 	app.useUpdater(userData)
 	return app, nil
 }
@@ -250,6 +253,9 @@ func (a *AppState) showMain() {
 		BackgroundColor:      colorHex(a.Shell.Settings.Semantic().Surface.Background),
 	})
 	window.OnFocus(func() {
+		if a.themes.store != nil {
+			a.reloadThemes()
+		}
 		a.refreshShell()
 	})
 	window.OnBlur(func() {

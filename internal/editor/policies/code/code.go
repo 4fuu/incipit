@@ -1,6 +1,7 @@
 // Package code is the code policy: a code block's text is coloured by
 // the language its info string names, the word after its opening fence,
-// using limn to tokenize the slot as a whole.
+// or detected from its text when none is named, using limn to tokenize
+// the slot as a whole.
 package code
 
 import (
@@ -39,15 +40,30 @@ var tokenGroups = [limn.KindCount]vocab.Group{
 // Policy is the code policy.
 var Policy = policy.Define(ID, func(p *policy.P) {
 	tok := policy.Facts[vocab.Group](p, "token", policy.StylesBy(func(g vocab.Group) vocab.Group { return g }))
+	hint := policy.Facts[string](p, "hint", policy.Projects())
 
 	p.Analyze(policy.Slots, func(u *policy.Unit, e *policy.Emit) {
 		reg := lang.All()
-		reg.EachToken(u.Text(), profile.CodeLanguage(profile.CodeInfo(u.Owner)), func(t limn.Token) {
+		text := u.Text()
+		info := profile.CodeInfo(u.Owner)
+		language := profile.CodeLanguage(info)
+		if language == "" {
+			language = limn.Detect(text)
+			if info == "" && language != "" && language != "plain" {
+				hint.Glyph(e, 0, policy.Glyph{
+					Spelling: vocab.Spelling(language),
+					Attach:   policy.AttachBefore,
+					Groups:   []vocab.Group{profile.GroupCodeHint},
+					Virtual:  true,
+				}, language)
+			}
+		}
+		reg.EachToken(text, language, func(t limn.Token) {
 			if g := tokenGroups[t.Kind]; g != 0 {
 				e.Fact(tok.Span(int(t.Start), int(t.End), g))
 			}
 		})
-	}, []policy.FactID{tok.Kind()}, policy.Where(func(u *policy.Unit) bool {
+	}, []policy.FactID{tok.Kind(), hint.Kind()}, policy.Where(func(u *policy.Unit) bool {
 		return u.Owner.Kind() == profile.Code
 	}))
 

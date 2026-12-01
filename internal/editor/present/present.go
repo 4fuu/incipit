@@ -30,6 +30,7 @@ type ItemKind uint8
 const (
 	TextRun ItemKind = iota + 1
 	GhostItem
+	HintItem
 	BoxItem
 	BreakItem
 )

@@ -14,6 +14,7 @@ import (
 // size of its text and its language, the languages by their own names.
 func (s *State) interfaceInfo() sectionInfo {
 	words := locales.Interface() + " " + locales.InterfaceKeywords() + " " + locales.Theme() + " " +
+		s.themeSearchWords() + " " +
 		locales.UiFontSize() + " " + locales.Language() + " " + locales.LanguageSystem()
 	if runtime.GOOS == "darwin" {
 		words += " " + locales.Menus() + " " + locales.MenusDescription()

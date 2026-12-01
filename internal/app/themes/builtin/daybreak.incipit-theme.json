@@ -1,0 +1,66 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "daybreak",
+  "name": "Daybreak",
+  "author": "Cosmofi",
+  "appearance": "light",
+  "surfaces": {
+    "background": "#f3f2ef",
+    "page": "#fcfcfa",
+    "elevated": "#fefefd",
+    "inset": "#ededea"
+  },
+  "borders": {
+    "default": "#dad9d5",
+    "subtle": "#e7e6e3"
+  },
+  "text": {
+    "primary": "#535248",
+    "emphasis": "#45433d",
+    "muted": "#6e6d68"
+  },
+  "scrollbar": {
+    "thumb": "#bebeb9",
+    "thumbHover": "#999893"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": {
+      "surface": "#dddbf0",
+      "muted": "#afaec5",
+      "foreground": "#696685",
+      "emphasis": "#726c96"
+    },
+    "afterglow": {
+      "surface": "#f0d7d7",
+      "muted": "#be8b8c",
+      "foreground": "#9a5255",
+      "emphasis": "#a5545a"
+    },
+    "remnant": {
+      "surface": "#eed7e0",
+      "muted": "#c28ca6",
+      "foreground": "#975172",
+      "emphasis": "#a84b73"
+    },
+    "unripe": {
+      "surface": "#dde0cc",
+      "muted": "#a8b08f",
+      "foreground": "#6a7038",
+      "emphasis": "#69752a"
+    },
+    "life": {
+      "surface": "#cee4d9",
+      "muted": "#93afa0",
+      "foreground": "#4c7663",
+      "emphasis": "#387562"
+    },
+    "regolith": {
+      "surface": "#ecdbcb",
+      "muted": "#c6a483",
+      "foreground": "#8d6135",
+      "emphasis": "#9b5f1e"
+    }
+  }
+}

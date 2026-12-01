@@ -8,15 +8,90 @@ import (
 
 func TestDefaultsBindEveryCommandOnce(t *testing.T) {
 	t.Parallel()
-	keymap := Default(declared())
-	for _, command := range defaulted() {
-		chord, ok := keymap.ChordFor(command.ID)
-		if !ok || chord != command.Default {
-			t.Fatalf("%s = %s,%v, want %s", command.ID, chord, ok, command.Default)
+	for _, platform := range []Platform{PlatformDarwin, PlatformOther} {
+		km := Default(declaredFor(platform))
+		for _, command := range defaultedFor(platform) {
+			chord, ok := km.ChordFor(command.ID)
+			if !ok || chord != command.Default {
+				t.Fatalf("platform %d %s = %s,%v, want %s", platform, command.ID, chord, ok, command.Default)
+			}
+			for _, bound := range km.ChordsFor(command.ID) {
+				if !slices.Contains(km.CommandsFor(bound), command.ID) {
+					t.Fatalf("platform %d %s runs %v, not %s", platform, bound, km.CommandsFor(bound), command.ID)
+				}
+			}
 		}
-		if !slices.Contains(keymap.CommandsFor(chord), command.ID) {
-			t.Fatalf("%s runs %v, not %s", chord, keymap.CommandsFor(chord), command.ID)
+	}
+}
+
+func TestPlatformEditingDefaults(t *testing.T) {
+	t.Parallel()
+	other := Default(declaredFor(PlatformOther))
+	for _, tc := range []struct {
+		chord Chord
+		want  CommandID
+	}{
+		{NewChord("home", ModifiersNone), "core.lineStart"},
+		{NewChord("end", ModifiersNone), "core.lineEnd"},
+		{NewChord("home", ModifiersPrimary), "core.pageStart"},
+		{NewChord("end", ModifiersPrimary), "core.pageEnd"},
+		{NewChord("left", ModifiersPrimary), "core.wordLeft"},
+		{NewChord("right", ModifiersPrimary), "core.wordRight"},
+		{NewChord("up", ModifiersPrimary), "core.paragraphUp"},
+		{NewChord("down", ModifiersPrimary), "core.paragraphDown"},
+		{NewChord("backspace", ModifiersPrimary), "core.deleteWordBackward"},
+		{NewChord("delete", ModifiersPrimary), "core.deleteWordForward"},
+		{NewChord("backspace", ModifiersPrimary|ModifiersShift), "core.deleteToStart"},
+		{NewChord("delete", ModifiersPrimary|ModifiersShift), "core.deleteToEnd"},
+		{NewChord("f3", ModifiersNone), "find.next"},
+		{NewChord("f3", ModifiersShift), "find.previous"},
+	} {
+		if got := other.CommandsFor(tc.chord); !slices.Contains(got, tc.want) {
+			t.Errorf("PlatformOther %s runs %v, want %s", tc.chord, got, tc.want)
 		}
+	}
+
+	mac := Default(declaredFor(PlatformDarwin))
+	for _, tc := range []struct {
+		chord Chord
+		want  CommandID
+	}{
+		{NewChord("left", ModifiersPrimary), "core.lineStart"},
+		{NewChord("home", ModifiersNone), "core.lineStart"},
+		{NewChord("right", ModifiersPrimary), "core.lineEnd"},
+		{NewChord("end", ModifiersNone), "core.lineEnd"},
+		{NewChord("up", ModifiersPrimary), "core.pageStart"},
+		{NewChord("home", ModifiersControl), "core.pageStart"},
+		{NewChord("down", ModifiersPrimary), "core.pageEnd"},
+		{NewChord("end", ModifiersControl), "core.pageEnd"},
+		{NewChord("left", ModifiersAlt), "core.wordLeft"},
+		{NewChord("right", ModifiersAlt), "core.wordRight"},
+		{NewChord("backspace", ModifiersPrimary), "core.deleteToStart"},
+		{NewChord("delete", ModifiersPrimary), "core.deleteToEnd"},
+		{NewChord("k", ModifiersControl), "core.deleteToEnd"},
+	} {
+		if got := mac.CommandsFor(tc.chord); !slices.Contains(got, tc.want) {
+			t.Errorf("PlatformDarwin %s runs %v, want %s", tc.chord, got, tc.want)
+		}
+	}
+
+	// Unbinding or remapping a command clears its alternates; Reset restores them.
+	unbound, err := mac.Unbind("core.lineStart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := unbound.ChordsFor("core.lineStart"); len(got) != 0 {
+		t.Fatalf("unbound lineStart still has %v", got)
+	}
+	if got := unbound.CommandsFor(NewChord("home", ModifiersNone)); len(got) != 0 {
+		t.Fatalf("home still runs %v after unbind", got)
+	}
+	reset, err := unbound.Reset("core.lineStart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reset.CommandsFor(NewChord("home", ModifiersNone)); !slices.Contains(got, "core.lineStart") {
+		t.Fatalf("reset did not restore alternate home: %v", got)
 	}
 }
 

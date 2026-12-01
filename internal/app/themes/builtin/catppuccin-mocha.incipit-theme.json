@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "catppuccin-mocha",
+  "name": "Catppuccin Mocha",
+  "author": "Catppuccin",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#181825",
+    "page": "#1e1e2e",
+    "elevated": "#313244",
+    "inset": "#262637"
+  },
+  "borders": {
+    "default": "#45475a",
+    "subtle": "#313244"
+  },
+  "text": {
+    "primary": "#cdd6f4",
+    "emphasis": "#e4e9fb",
+    "muted": "#9399b2"
+  },
+  "scrollbar": {
+    "thumb": "#585b70",
+    "thumbHover": "#6c7086"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": "#b4befe",
+    "afterglow": "#f38ba8",
+    "remnant": "#cba6f7",
+    "unripe": "#f9e2af",
+    "life": "#a6e3a1",
+    "regolith": "#fab387"
+  }
+}

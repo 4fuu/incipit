@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "catppuccin-latte",
+  "name": "Catppuccin Latte",
+  "author": "Catppuccin",
+  "appearance": "light",
+  "surfaces": {
+    "background": "#e6e9ef",
+    "page": "#eff1f5",
+    "elevated": "#f8f9fb",
+    "inset": "#dce0e8"
+  },
+  "borders": {
+    "default": "#ccd0da",
+    "subtle": "#dce0e8"
+  },
+  "text": {
+    "primary": "#4c4f69",
+    "emphasis": "#34374d",
+    "muted": "#6c6f85"
+  },
+  "scrollbar": {
+    "thumb": "#bcc0cc",
+    "thumbHover": "#9ca0b0"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": "#7287fd",
+    "afterglow": "#d20f39",
+    "remnant": "#8839ef",
+    "unripe": "#df8e1d",
+    "life": "#40a02b",
+    "regolith": "#fe640b"
+  }
+}

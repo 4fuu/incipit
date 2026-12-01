@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "rose-pine-dawn",
+  "name": "Rosé Pine Dawn",
+  "author": "Rosé Pine",
+  "appearance": "light",
+  "surfaces": {
+    "background": "#f2e9e1",
+    "page": "#faf4ed",
+    "elevated": "#fffaf3",
+    "inset": "#ece3da"
+  },
+  "borders": {
+    "default": "#dfdad9",
+    "subtle": "#eae3dc"
+  },
+  "text": {
+    "primary": "#575279",
+    "emphasis": "#3d3957",
+    "muted": "#797593"
+  },
+  "scrollbar": {
+    "thumb": "#cecacd",
+    "thumbHover": "#9893a5"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": "#907aa9",
+    "afterglow": "#b4637a",
+    "remnant": "#d7827e",
+    "unripe": "#ea9d34",
+    "life": "#56949f",
+    "regolith": "#c4746e"
+  }
+}

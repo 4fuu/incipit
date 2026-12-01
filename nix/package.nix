@@ -41,7 +41,7 @@ pkgs.buildGo127Module {
     ];
   };
 
-  vendorHash = "sha256-e86PuiJDDtJAr6kmS3eJt9+r7ns7W0UL/jEZdle/rNo=";
+  vendorHash = "sha256-pAW0UqSSepO4AqwVC3Ij0+Hud/Z4feEKzKk996eZYCw=";
   proxyVendor = true;
   env.CGO_ENABLED = 0;
 

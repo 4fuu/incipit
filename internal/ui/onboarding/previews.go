@@ -93,7 +93,7 @@ func menuPreview(c *ui.Context, m metrics, semantic theme.Theme, drawn bool) {
 		})
 		items := []string{locales.Open(), locales.OpenAlongside(), "", locales.Duplicate()}
 		panel := ui.Column(c).Absolute().Left(34 * m.k).Top(10 * m.k).Width(150 * m.k).Padding(5 * m.k)
-		dark := semantic.Appearance == theme.Starfield
+		dark := semantic.Dark
 		if drawn {
 			components.ElevatedSurface(panel, semantic, m.scale, components.PopoverElevation).Border(components.Rim, semantic.Text.Default.Alpha(0.1))
 		} else {
@@ -137,4 +137,3 @@ func menuPreview(c *ui.Context, m metrics, semantic theme.Theme, drawn bool) {
 		})
 	})
 }
-

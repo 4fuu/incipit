@@ -31,7 +31,7 @@ var allowed = map[string][]string{
 // profiled are the policies whose behaviour is about the profile's kinds.
 var profiled = map[string]bool{
 	"blocks": true, "code": true, "find": true, "figures": true, "formats": true, "formulas": true,
-	"lists": true, "markdown": true, "notation": true, "spelling": true, "tables": true, "tags": true, "words": true,
+	"lists": true, "markdown": true, "notation": true, "outline": true, "spelling": true, "tables": true, "tags": true, "words": true,
 }
 
 func TestImportsFollowTheModuleTable(t *testing.T) {

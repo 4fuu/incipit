@@ -1,13 +1,10 @@
 package keymap
 
-import (
-	"runtime"
+import "github.com/egoist/mygo/ui"
 
-	"github.com/egoist/mygo/ui"
-)
-
-// Platform selects the native meaning of the primary modifier.
-// PlatformCurrent follows the operating system running this process.
+// Platform selects the native meaning of the primary modifier and platform
+// keyboard conventions. PlatformCurrent follows the operating system running
+// this process.
 type Platform uint8
 
 const (
@@ -18,7 +15,7 @@ const (
 
 // CurrentPlatform is the platform this process runs on.
 func CurrentPlatform() Platform {
-	if runtime.GOOS == "darwin" {
+	if ui.DefaultKeyStyle == ui.KeyStyleMac {
 		return PlatformDarwin
 	}
 	return PlatformOther
@@ -29,6 +26,13 @@ func (p Platform) resolved() Platform {
 		return CurrentPlatform()
 	}
 	return p
+}
+
+func (p Platform) style() ui.KeyStyle {
+	if p.resolved() == PlatformDarwin {
+		return ui.KeyStyleMac
+	}
+	return ui.KeyStyleStandard
 }
 
 // NormalizeModifiers converts MyGo's modifier bits to canonical modifiers.
@@ -98,118 +102,9 @@ func NativeModifiers(modifiers Modifiers, platform Platform) (ui.Modifiers, bool
 	return native, true
 }
 
-// keyNames pairs each MyGo key with its stable name. Punctuation uses its
-// literal US-layout character, as in primary-comma.
-var keyNames = [...]struct {
-	key  ui.Key
-	name string
-}{
-	{ui.KeyEnter, "enter"},
-	{ui.KeyEscape, "escape"},
-	{ui.KeyBackspace, "backspace"},
-	{ui.KeyTab, "tab"},
-	{ui.KeySpace, "space"},
-	{ui.KeyDelete, "delete"},
-	{ui.KeyInsert, "insert"},
-	{ui.KeyHome, "home"},
-	{ui.KeyEnd, "end"},
-	{ui.KeyPageUp, "pageup"},
-	{ui.KeyPageDown, "pagedown"},
-	{ui.KeyLeft, "left"},
-	{ui.KeyRight, "right"},
-	{ui.KeyUp, "up"},
-	{ui.KeyDown, "down"},
-	{ui.KeyF1, "f1"},
-	{ui.KeyF2, "f2"},
-	{ui.KeyF3, "f3"},
-	{ui.KeyF4, "f4"},
-	{ui.KeyF5, "f5"},
-	{ui.KeyF6, "f6"},
-	{ui.KeyF7, "f7"},
-	{ui.KeyF8, "f8"},
-	{ui.KeyF9, "f9"},
-	{ui.KeyF10, "f10"},
-	{ui.KeyF11, "f11"},
-	{ui.KeyF12, "f12"},
-	{ui.KeyMinus, "-"},
-	{ui.KeyEqual, "="},
-	{ui.KeyComma, ","},
-	{ui.KeyPeriod, "."},
-	{ui.KeySlash, "/"},
-	{ui.KeySemicolon, ";"},
-	{ui.KeyQuote, "'"},
-	{ui.KeyBracketLeft, "["},
-	{ui.KeyBracketRight, "]"},
-	{ui.KeyBackslash, "\\"},
-	{ui.KeyBackquote, "`"},
-	{ui.KeyContextMenu, "contextmenu"},
-	{ui.Key0, "0"},
-	{ui.Key1, "1"},
-	{ui.Key2, "2"},
-	{ui.Key3, "3"},
-	{ui.Key4, "4"},
-	{ui.Key5, "5"},
-	{ui.Key6, "6"},
-	{ui.Key7, "7"},
-	{ui.Key8, "8"},
-	{ui.Key9, "9"},
-	{ui.KeyA, "a"},
-	{ui.KeyB, "b"},
-	{ui.KeyC, "c"},
-	{ui.KeyD, "d"},
-	{ui.KeyE, "e"},
-	{ui.KeyF, "f"},
-	{ui.KeyG, "g"},
-	{ui.KeyH, "h"},
-	{ui.KeyI, "i"},
-	{ui.KeyJ, "j"},
-	{ui.KeyK, "k"},
-	{ui.KeyL, "l"},
-	{ui.KeyM, "m"},
-	{ui.KeyN, "n"},
-	{ui.KeyO, "o"},
-	{ui.KeyP, "p"},
-	{ui.KeyQ, "q"},
-	{ui.KeyR, "r"},
-	{ui.KeyS, "s"},
-	{ui.KeyT, "t"},
-	{ui.KeyU, "u"},
-	{ui.KeyV, "v"},
-	{ui.KeyW, "w"},
-	{ui.KeyX, "x"},
-	{ui.KeyY, "y"},
-	{ui.KeyZ, "z"},
-	{ui.KeyBack, "back"},
-	{ui.KeyForward, "forward"},
-}
-
-var keysByName = func() map[string]ui.Key {
-	byName := make(map[string]ui.Key, len(keyNames))
-	for _, entry := range keyNames {
-		byName[entry.name] = entry.key
-	}
-	return byName
-}()
-
-// KeyName returns a MyGo key's stable name. KeyUnknown has none.
-func KeyName(key ui.Key) (string, bool) {
-	for _, entry := range keyNames {
-		if entry.key == key {
-			return entry.name, true
-		}
-	}
-	return "", false
-}
-
-// NativeKey returns the MyGo key a stable name names.
-func NativeKey(name string) (ui.Key, bool) {
-	key, ok := keysByName[name]
-	return key, ok
-}
-
 // Native spells chord as the MyGo modifiers and key that press it.
 func Native(chord Chord, platform Platform) (ui.Modifiers, ui.Key, bool) {
-	key, ok := NativeKey(chord.Key)
+	key, ok := ui.KeyNamed(chord.Key)
 	if !ok {
 		return 0, 0, false
 	}
@@ -227,12 +122,12 @@ func EventChords(event ui.InputEvent, platform Platform) []Chord {
 	}
 	modifiers := NormalizeModifiers(event.Mods, platform)
 	chords := make([]Chord, 0, 2)
-	if key, ok := KeyName(event.Key); ok {
+	if key, ok := event.Key.Name(); ok {
 		chords = append(chords, NewChord(key, modifiers))
 	}
 	if event.Key == ui.KeyUnknown && event.PhysicalKey != ui.KeyUnknown &&
 		event.Mods&(ui.Ctrl|ui.Alt|ui.Super) != 0 {
-		if key, ok := KeyName(event.PhysicalKey); ok {
+		if key, ok := event.PhysicalKey.Name(); ok {
 			chord := NewChord(key, modifiers)
 			if len(chords) == 0 || chords[0] != chord {
 				chords = append(chords, chord)

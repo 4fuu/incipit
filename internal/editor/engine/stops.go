@@ -27,6 +27,13 @@ func (e *Engine) stopsFor(viewID uint64) policy.StopsFunc {
 		p := pr
 		switch tx := r.(type) {
 		case *doc.Snapshot:
+			if tx != e.snap {
+				// A snapshot that is not the page's, as what a guide's
+				// trial of a command would make, must not take the view's
+				// memo from the page's own nodes: each caret move would
+				// present the page anew.
+				p = pr.Scratch()
+			}
 		case *doc.Tx:
 			if tx.Root() == tx.Base().Root() {
 				// A transaction that has changed nothing reads as its

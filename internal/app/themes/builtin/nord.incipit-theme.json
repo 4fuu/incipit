@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "nord",
+  "name": "Nord",
+  "author": "Arctic Ice Studio",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#272c36",
+    "page": "#2e3440",
+    "elevated": "#3b4252",
+    "inset": "#323846"
+  },
+  "borders": {
+    "default": "#434c5e",
+    "subtle": "#3b4252"
+  },
+  "text": {
+    "primary": "#d8dee9",
+    "emphasis": "#eceff4",
+    "muted": "#8b95a7"
+  },
+  "scrollbar": {
+    "thumb": "#4c566a",
+    "thumbHover": "#616e88"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": "#88c0d0",
+    "afterglow": "#bf616a",
+    "remnant": "#b48ead",
+    "unripe": "#ebcb8b",
+    "life": "#a3be8c",
+    "regolith": "#d08770"
+  }
+}

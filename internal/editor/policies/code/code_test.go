@@ -83,9 +83,14 @@ func TestCodeIsColouredByItsLanguage(t *testing.T) {
 	}{
 		{"Go title=\"main.go\"", "return 1", []string{"return:keyword", "1:number"}},
 		{"go", "`a\nb` // 注释", []string{"`a:string", "b`:string", "// 注释:comment"}},
-		{"plain", "func 42", nil},
-		{"brainfuck", "func 42", nil},
-		{"", "func 42", nil},
+		{"plain", "package main\nfunc main() { return }\n", nil},
+		{"brainfuck", "package main\nfunc main() { return }\n", nil},
+		{"", "package main\nfunc main() { return 1 }\n", []string{
+			"package:keyword", "func:keyword", "main:func", "():punctuation",
+			"{:punctuation", "return:keyword", "1:number", "}:punctuation",
+		}},
+		{"", "just a plain sentence without code markers.", nil},
+		{"", "", nil},
 	} {
 		p := open(t, tc.lang, tc.text)
 		if got := p.classes(); fmt.Sprint(got) != fmt.Sprint(tc.want) {

@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "rose-pine",
+  "name": "Rosé Pine",
+  "author": "Rosé Pine",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#151320",
+    "page": "#191724",
+    "elevated": "#26233a",
+    "inset": "#1f1d2e"
+  },
+  "borders": {
+    "default": "#393552",
+    "subtle": "#26233a"
+  },
+  "text": {
+    "primary": "#e0def4",
+    "emphasis": "#f2f0ff",
+    "muted": "#908caa"
+  },
+  "scrollbar": {
+    "thumb": "#403d52",
+    "thumbHover": "#524f67"
+  },
+  "families": {
+    "accent": "halo",
+    "halo": "#c4a7e7",
+    "afterglow": "#eb6f92",
+    "remnant": "#ebbcba",
+    "unripe": "#f6c177",
+    "life": "#9ccfd8",
+    "regolith": "#ea9a97"
+  }
+}

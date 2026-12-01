@@ -232,7 +232,7 @@ func (el *Element) toolKey(ev ui.InputEvent) bool {
 		}
 		return true
 	}
-	name, _ := keymap.KeyName(ev.Key)
+	name, _ := ev.Key.Name()
 	for _, g := range el.Tools(vocab.SurfaceTools) {
 		if t.open == "" && g.Shape == components.ToolChoice {
 			if name == g.OpenKey {

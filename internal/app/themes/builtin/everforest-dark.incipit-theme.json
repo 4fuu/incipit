@@ -1,0 +1,36 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "everforest-dark",
+  "name": "Everforest Dark",
+  "author": "sainnhe",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#232a2e",
+    "page": "#2d353b",
+    "elevated": "#343f44",
+    "inset": "#283035"
+  },
+  "borders": {
+    "default": "#475258",
+    "subtle": "#3d484d"
+  },
+  "text": {
+    "primary": "#d3c6aa",
+    "emphasis": "#e6dec8",
+    "muted": "#859289"
+  },
+  "scrollbar": {
+    "thumb": "#4f585e",
+    "thumbHover": "#646f76"
+  },
+  "families": {
+    "accent": "life",
+    "halo": "#7fbbb3",
+    "afterglow": "#e67e80",
+    "remnant": "#d699b6",
+    "unripe": "#dbbc7f",
+    "life": "#a7c080",
+    "regolith": "#e69875"
+  }
+}

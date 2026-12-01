@@ -96,6 +96,10 @@ type deskState struct {
 	// wrote is when the pages were last written, as they tell it, and
 	// wroteAt the frame's time that first saw it (headShown).
 	wrote, wroteAt time.Time
+	// rail and railColumn keep the active sheet's page outline rail state
+	// across frames (rail.go).
+	rail       railState
+	railColumn string
 }
 
 // deskView draws the desk where the scene stands it: its strip of

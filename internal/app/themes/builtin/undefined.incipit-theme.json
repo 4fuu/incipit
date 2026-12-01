@@ -1,0 +1,46 @@
+{
+  "kind": "incipit.theme",
+  "version": 1,
+  "id": "undefined",
+  "name": "Undefined",
+  "author": "so1ve",
+  "appearance": "dark",
+  "surfaces": {
+    "background": "#212221",
+    "page": "#262626",
+    "elevated": "#303030",
+    "inset": "#292929"
+  },
+  "borders": {
+    "default": "#4a4a4a",
+    "subtle": "#383838"
+  },
+  "text": {
+    "primary": "#dbd7ca",
+    "emphasis": "#e6e1d5",
+    "muted": "#959da5"
+  },
+  "scrollbar": {
+    "thumb": "#4a4a4a",
+    "thumbHover": "#6a737d"
+  },
+  "families": {
+    "accent": "life",
+    "halo": "#6394bf",
+    "afterglow": "#cb7676",
+    "remnant": "#d9739f",
+    "unripe": "#e6cc77",
+    "life": "#4d9375",
+    "regolith": "#d4976c"
+  },
+  "overrides": {
+    "code": {
+      "keyword": "#4d9375",
+      "type": "#5da994",
+      "constant": "#c99076",
+      "number": "#4c9a91",
+      "string": "#c98a7d",
+      "comment": "#758575"
+    }
+  }
+}

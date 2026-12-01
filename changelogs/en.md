@@ -1,3 +1,21 @@
+### 1.0.0-alpha.9
+
+Faster, wider code blocks.
+
+- **Snappier code blocks:** Moving the caret and typing inside a code block no longer lag. Each keystroke responds at once, even in long blocks.
+- **Code lines stay whole:** A line of code wider than its block no longer wraps. The block scrolls sideways instead, with a sideways swipe or wheel over it, and follows the caret when it moves past what is shown.
+- **Double-click the language name:** Double-clicking the language name on a code block's opening line selects just that name, ready to retype, instead of selecting the code below. Double-clicking its backticks selects the backticks.
+
+### 1.0.0-alpha.8
+
+Smooth mouse-wheel scrolling, richer code highlighting, and steadier arrow keys in code blocks.
+
+- **Smooth mouse-wheel scrolling:** A mouse wheel's notches no longer jump the page. Each notch moves at once and glides to rest, in the editor, the Field, wide tables and lists alike. A trackpad scrolls as before. Thanks to 4fuu for building it.
+- **Richer code highlighting:** Code blocks now color functions, variables, properties, operators, escapes and diff lines as well as keywords, strings and comments, in more languages. Thanks to so1ve for contributing it.
+- **Tab in a code block's fence:** Pressing Tab after the language name on a code block's opening line now moves into the code instead of indenting its first line. Thanks to so1ve.
+- **Arrow keys in code blocks:** Up and Down at the end of a line in a code block move one line, instead of staying put or skipping a line. End on a wrapped line keeps the caret on that line.
+- **A balanced Field:** The Field fills the room below the search field first. Once that is full, sheets go above and below it in turn, with nothing above reaching further than what stands below and nothing running off the top while there is room at the bottom.
+
 ### 1.0.0-alpha.7
 
 Fixes for writing in Chinese, Japanese and Korean, and for wide tables.

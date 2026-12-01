@@ -471,6 +471,29 @@ func besideCond(s Scope, dir vocab.Direction) Cond {
 	}}
 }
 
+// Lands holds when a click lands on what the fact subject s stands for:
+// the grapheme or glyph its pointer is over (vocab.Place.Over) is in one
+// of the subject's facts. A click is dispatched where the caret stands,
+// so where it lands is a condition of its rule, not the rule's place.
+func Lands(s subject) Cond {
+	sc := s.key()
+	if sc.Class != ScopeFact {
+		panic("policy: Lands needs a fact subject")
+	}
+	return Cond{test: func(c *Ctx) bool {
+		in, ok := c.input.Intent.(vocab.Place)
+		if !ok || in.Node != 0 || in.Cells != nil {
+			return false
+		}
+		for _, f := range c.Facts(in.Stop.Pos.Ref(), FactID(sc.ID)) {
+			if (sc.Key == nil || f.Key == sc.Key) && f.Outer.Over(in.Stop, in.Over) {
+				return true
+			}
+		}
+		return false
+	}}
+}
+
 // Not negates a condition.
 func Not(cond Cond) Cond {
 	return Cond{scopes: cond.scopes, test: func(c *Ctx) bool { return !cond.test(c) }}

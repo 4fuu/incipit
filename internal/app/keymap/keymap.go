@@ -54,7 +54,7 @@ type Keymap struct {
 	index     map[CommandID]int
 	overrides Overrides
 	byChord   map[Chord][]CommandID
-	byCommand map[CommandID]Chord
+	byCommand map[CommandID][]Chord
 }
 
 // Default is the keymap of commands (Declared) with no overrides.
@@ -73,7 +73,7 @@ func New(commands []Command, overrides Overrides) (*Keymap, error) {
 		index:     make(map[CommandID]int, len(commands)),
 		overrides: overrides.Clone(),
 		byChord:   make(map[Chord][]CommandID, len(commands)),
-		byCommand: make(map[CommandID]Chord, len(commands)),
+		byCommand: make(map[CommandID][]Chord, len(commands)),
 	}
 	for i, c := range commands {
 		if _, dup := k.index[c.ID]; dup {
@@ -87,27 +87,37 @@ func New(commands []Command, overrides Overrides) (*Keymap, error) {
 		}
 	}
 	for _, command := range commands {
-		chord := command.Default
+		var chords []Chord
 		if override, ok := overrides[command.ID]; ok {
-			chord = Chord{}
-			if override != nil {
-				chord = *override
+			if override != nil && override.Valid() {
+				chords = []Chord{*override}
+			}
+		} else {
+			if command.Default.Valid() {
+				chords = append(chords, command.Default)
+			}
+			for _, alt := range command.Alternates {
+				if alt.Valid() {
+					chords = append(chords, alt)
+				}
 			}
 		}
-		if !chord.Valid() {
+		if len(chords) == 0 {
 			continue
 		}
 		// Editing commands may share a key, tried in declaration order:
 		// the page runs the first the engine finds available, as Tab
 		// leaves a scope or, with none to leave, nests; the library's
 		// may share one with editing commands (Scope.Shares).
-		for _, existing := range k.byChord[chord] {
-			if held, _ := k.Command(existing); !held.Scope.Shares(command.Scope) {
-				return nil, &ConflictError{Chord: chord, Existing: existing, Incoming: command.ID}
+		for _, chord := range chords {
+			for _, existing := range k.byChord[chord] {
+				if held, _ := k.Command(existing); !held.Scope.Shares(command.Scope) {
+					return nil, &ConflictError{Chord: chord, Existing: existing, Incoming: command.ID}
+				}
 			}
+			k.byChord[chord] = append(k.byChord[chord], command.ID)
 		}
-		k.byChord[chord] = append(k.byChord[chord], command.ID)
-		k.byCommand[command.ID] = chord
+		k.byCommand[command.ID] = chords
 	}
 	return k, nil
 }
@@ -171,13 +181,24 @@ func (k *Keymap) CommandsFor(chord Chord) []CommandID {
 	return slices.Clone(k.byChord[chord])
 }
 
-// ChordFor returns command's chord, when it has one.
+// ChordFor returns command's primary chord, when it has one.
 func (k *Keymap) ChordFor(command CommandID) (Chord, bool) {
 	if k == nil {
 		return Chord{}, false
 	}
-	chord, ok := k.byCommand[command]
-	return chord, ok
+	chords := k.byCommand[command]
+	if len(chords) == 0 {
+		return Chord{}, false
+	}
+	return chords[0], true
+}
+
+// ChordsFor returns every chord bound to command, primary first.
+func (k *Keymap) ChordsFor(command CommandID) []Chord {
+	if k == nil {
+		return nil
+	}
+	return slices.Clone(k.byCommand[command])
 }
 
 // Chords lists every bound chord in a stable order.

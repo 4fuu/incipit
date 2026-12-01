@@ -125,7 +125,7 @@ func (b *bridge) compositionJSON(c *policy.Ctx) *CompositionInfo {
 	if comp == nil {
 		return nil
 	}
-	return &CompositionInfo{At: b.caretJSON(doc.CaretAt(comp.At)), Text: comp.Text, Selected: comp.Selected}
+	return &CompositionInfo{At: b.caretJSON(comp.At), Text: comp.Text, Selected: comp.Selected}
 }
 
 func (b *bridge) pendingJSON(c *policy.Ctx) []Mark {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/caelyreth/incipit/internal/app/export"
 	"github.com/caelyreth/incipit/internal/app/library"
+	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/internal/editor/doc"
 	"github.com/caelyreth/incipit/internal/editor/engine"
 	"github.com/caelyreth/incipit/internal/editor/profile"
@@ -247,8 +248,7 @@ func (a *AppState) exportTypeset() export.Typeset {
 	if err != nil {
 		return func(*doc.Snapshot, string) ([]byte, int, error) { return nil, 0, err }
 	}
-	look := a.Shell.Settings
-	look.Appearance = theme.Daybreak
+	look := a.Shell.Settings.WithPalette(themes.DefaultLight())
 	colors, prose := look.Semantic(), look.Prose()
 	// The region is the system's, known once the app runs.
 	paper := pdf.A4

@@ -645,3 +645,50 @@ func taskBox(t *testing.T, el *Element) ui.Rect {
 	}
 	return ui.Rect{X: (before.X + text.X) / 2, Y: text.Y, H: text.H}
 }
+
+func TestScrollToUnitAndActiveUnitTrackHeadings(t *testing.T) {
+	el := newElement(t)
+	el.Top, el.Bottom, el.Dock = 96, 96, 80
+	el.viewport = ui.Rect{W: 900, H: 400}
+	at := time.Unix(1000, 0)
+	var headingIDs []doc.ID
+	for s := range 4 {
+		if s > 0 {
+			el.Editor.Do(vocab.Break{}, at)
+		}
+		typeText(el, "# Section")
+		headingIDs = append(headingIDs, el.Editor.Selection().Head.Pos.Node)
+		for range 12 {
+			el.Editor.Do(vocab.Break{}, at)
+			typeText(el, "body paragraph text filling the page")
+		}
+	}
+	el.frameNow = at
+	pl := el.relayout()
+	el.scroll = 0
+	el.glide.Cancel()
+	active := func() int { return el.ActiveUnit(len(headingIDs), func(i int) doc.ID { return headingIDs[i] }) }
+	if got := active(); got != 0 {
+		t.Fatalf("at top, ActiveUnit = %d, want 0", got)
+	}
+	el.ScrollToUnit(headingIDs[2])
+	el.stepViewport(at.Add(2*time.Second), true)
+	if got := active(); got != 2 {
+		t.Fatalf("after jumping to heading 2, ActiveUnit = %d, want 2 (scroll=%v)", got, el.scroll)
+	}
+	var h2Top float32
+	for _, u := range pl.units {
+		if u.pres.Unit == headingIDs[2] {
+			h2Top = u.top
+			break
+		}
+	}
+	if d := el.scroll - h2Top; d < -1 || d > 1 {
+		t.Fatalf("scroll = %v, want heading 2 top %v", el.scroll, h2Top)
+	}
+	el.ScrollToUnit(headingIDs[0])
+	el.stepViewport(at.Add(4*time.Second), true)
+	if el.scroll != 0 || active() != 0 {
+		t.Fatalf("after jumping back to heading 0: scroll=%v active=%d", el.scroll, active())
+	}
+}

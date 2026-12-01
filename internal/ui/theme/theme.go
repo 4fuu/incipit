@@ -6,9 +6,9 @@ package theme
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
+	"github.com/caelyreth/incipit/internal/app/themes"
 	"github.com/caelyreth/incipit/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 type Appearance uint8
@@ -159,17 +159,42 @@ type TagColors struct {
 }
 
 type ProseColors struct {
-	Text      ui.Color
-	Strong    ui.Color
-	Notation  ui.Color
-	Subtle    ui.Color
-	Selection ui.Color
+	Text               ui.Color
+	Strong             ui.Color
+	Notation           ui.Color
+	Subtle             ui.Color
+	Selection          ui.Color
+	Emphasis           ui.Color
+	EmphasisBackground ui.Color
+	StrongForeground   ui.Color
+	StrongBackground   ui.Color
+}
+
+type CodeColors struct {
+	Keyword     ui.Color
+	Type        ui.Color
+	Constant    ui.Color
+	Number      ui.Color
+	String      ui.Color
+	Escape      ui.Color
+	Comment     ui.Color
+	Func        ui.Color
+	Variable    ui.Color
+	Property    ui.Color
+	Operator    ui.Color
+	Punctuation ui.Color
+	Section     ui.Color
+	Inserted    ui.Color
+	Deleted     ui.Color
+	Error       ui.Color
 }
 
 // Theme is the complete semantic product theme, independent of the subset of
-// fields MyGo exposes in ui.Theme.
+// fields MyGo exposes in ui.Theme. Every color field is a fixed ui.Color field
+// or array so Transition animates all theme and syntax colors smoothly.
 type Theme struct {
-	Appearance   Appearance
+	Dark         bool
+	SchemeID     string
 	AccentFamily Accent
 	Surface      Surfaces
 	Text         TextColors
@@ -182,13 +207,17 @@ type Theme struct {
 	Scrollbar    ScrollbarColors
 	Tag          TagColors
 	Prose        ProseColors
+	Code         CodeColors
 	// Families are the six hues, by Accent, for what wears a color of its
 	// own, as a group.
 	Families [len(AllAccents)]Family
 }
 
 type Settings struct {
-	Appearance    Appearance
+	Appearance Appearance
+	// Palette is the resolved color scheme to paint. When nil, Semantic falls
+	// back to the built-in Starfield or Daybreak palette matching Appearance.
+	Palette       *themes.ResolvedPalette
 	Accent        Accent
 	UIFontSize    float32
 	ProseFontSize float32
@@ -220,6 +249,20 @@ func DefaultSettings() Settings {
 	}
 }
 
+// WithPalette returns settings updated to paint palette with its polarity and
+// default accent family.
+func (s Settings) WithPalette(p themes.ResolvedPalette) Settings {
+	copyP := p
+	s.Palette = &copyP
+	if p.Dark {
+		s.Appearance = Starfield
+	} else {
+		s.Appearance = Daybreak
+	}
+	s.Accent = Accent(p.DefaultAccent)
+	return s
+}
+
 // Prose is document text's style under these settings.
 func (s Settings) Prose() ProseStyle {
 	p := NewProseStyle(s.ProseFontSize).WithSpacing(s.LineSpacing)
@@ -236,44 +279,89 @@ func (s Settings) Normalized() Settings {
 	return s
 }
 
+func (s Settings) resolvedPalette() themes.ResolvedPalette {
+	if s.Palette != nil {
+		return *s.Palette
+	}
+	if s.Appearance == Daybreak {
+		return themes.DefaultLight()
+	}
+	return themes.DefaultDark()
+}
+
+func uiColor(c themes.Color) ui.Color {
+	return ui.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
 func (s Settings) Semantic() Theme {
-	palette := paletteFor(s.Appearance)
-	accent := familyFor(palette, s.Accent)
-	ink := palette.textPrimary
+	p := s.resolvedPalette()
+	var families [len(AllAccents)]Family
+	for i, f := range p.Families {
+		families[i] = Family{
+			Surface:    uiColor(f.Surface),
+			Muted:      uiColor(f.Muted),
+			Foreground: uiColor(f.Foreground),
+			Emphasis:   uiColor(f.Emphasis),
+		}
+	}
+	accentIdx := s.Accent
+	if int(accentIdx) >= len(families) {
+		accentIdx = Halo
+	}
+	accent := families[accentIdx]
+	accentRaw := p.Families[accentIdx]
+
+	bg := uiColor(p.Background)
+	page := uiColor(p.Page)
+	raised := uiColor(p.Elevated)
+	inset := uiColor(p.Inset)
+	hairline := uiColor(p.BorderDefault)
+	subtle := uiColor(p.BorderSubtle)
+	ink := uiColor(p.TextPrimary)
+	emphasis := uiColor(p.TextEmphasis)
+	muted := uiColor(p.TextMuted)
+	guide := uiColor(p.ScrollbarThumb)
+	track := uiColor(p.ScrollbarThumbHover)
+
+	selection := accent.Surface
+	if p.HasProseSelection {
+		selection = uiColor(p.ProseSelection)
+	}
 	return Theme{
-		Appearance:   s.Appearance,
-		AccentFamily: s.Accent,
+		Dark:         p.Dark,
+		SchemeID:     p.ID,
+		AccentFamily: accentIdx,
 		Surface: Surfaces{
-			Background: palette.background,
-			Panel:      palette.background,
-			Page:       palette.working,
-			Inset:      palette.inset,
+			Background: bg,
+			Panel:      bg,
+			Page:       page,
+			Inset:      inset,
 			Chosen:     ink.Alpha(StateChosen),
-			Backdrop:   ui.RGBA(0, 0, 0, 0.38),
-			Elevated:   palette.raised,
-			Inverse:    palette.textEmphasis,
+			Backdrop:   uiColor(p.Backdrop),
+			Elevated:   raised,
+			Inverse:    emphasis,
 		},
 		Text: TextColors{
-			Default:   palette.textPrimary,
-			Heading:   palette.textEmphasis,
-			Muted:     palette.textSecondary,
-			OnInverse: palette.background,
+			Default:   ink,
+			Heading:   emphasis,
+			Muted:     muted,
+			OnInverse: bg,
 		},
 		Icon: IconColors{
-			Default: palette.textPrimary,
-			Muted:   palette.textSecondary,
+			Default: ink,
+			Muted:   muted,
 			Accent:  accent.Foreground,
 		},
 		Border: BorderColors{
-			Default:  palette.hairline,
-			Variant:  palette.subtle,
+			Default:  hairline,
+			Variant:  subtle,
 			Focused:  accent.Foreground,
 			Selected: accent.Foreground,
 		},
 		Element: ElementColors{
-			Background: palette.inset,
-			Hover:      ink.Alpha(StateHover).Over(palette.inset),
-			Selected:   ink.Alpha(StatePressed).Over(palette.inset),
+			Background: inset,
+			Hover:      ink.Alpha(StateHover).Over(inset),
+			Selected:   ink.Alpha(StatePressed).Over(inset),
 		},
 		GhostElement: ElementColors{
 			Background: ui.Transparent,
@@ -286,34 +374,54 @@ func (s Settings) Semantic() Theme {
 			Tint:       accent.Foreground.Alpha(TintFill),
 			Muted:      accent.Surface,
 			Strong:     accent.Foreground.Alpha(TintStrong),
-			OnAccent:   onAccent(s.Appearance),
+			OnAccent:   uiColor(p.OnAccent(accentRaw.Foreground)),
 		},
 		Status: StatusColors{
-			Info:    statusColor(palette.accents[Halo]),
-			Warning: statusColor(palette.accents[Regolith]),
-			Success: statusColor(palette.accents[Life]),
-			Danger:  statusColor(palette.accents[Afterglow]),
+			Info:    StatusColor{Foreground: uiColor(p.StatusInfo.Foreground), Background: uiColor(p.StatusInfo.Background), Border: uiColor(p.StatusInfo.Border)},
+			Warning: StatusColor{Foreground: uiColor(p.StatusWarning.Foreground), Background: uiColor(p.StatusWarning.Background), Border: uiColor(p.StatusWarning.Border)},
+			Success: StatusColor{Foreground: uiColor(p.StatusSuccess.Foreground), Background: uiColor(p.StatusSuccess.Background), Border: uiColor(p.StatusSuccess.Border)},
+			Danger:  StatusColor{Foreground: uiColor(p.StatusDanger.Foreground), Background: uiColor(p.StatusDanger.Background), Border: uiColor(p.StatusDanger.Border)},
 		},
 		Scrollbar: ScrollbarColors{
-			Thumb:      palette.guide,
-			ThumbHover: palette.track,
+			Thumb:      guide,
+			ThumbHover: track,
 		},
 		Tag: TagColors{
 			// Between a hover and a press, laid over its ground: a tag
 			// stays a step off the row it stands in, hovered or not.
 			Background: ink.Alpha((StateHover + StatePressed) / 2),
-			Foreground: palette.textSecondary,
+			Foreground: muted,
 		},
 		Prose: ProseColors{
-			Text:     palette.textPrimary,
-			Strong:   palette.textEmphasis,
-			Notation: palette.textSecondary,
-			Subtle:   palette.hairline,
-			// Selection is the accent family's surface: the hue, quiet
-			// enough to read text through.
-			Selection: accent.Surface,
+			Text:               ink,
+			Strong:             emphasis,
+			Notation:           muted,
+			Subtle:             hairline,
+			Selection:          selection,
+			Emphasis:           uiColor(p.ProseEmphasisFg),
+			EmphasisBackground: uiColor(p.ProseEmphasisBg),
+			StrongForeground:   uiColor(p.ProseStrongFg),
+			StrongBackground:   uiColor(p.ProseStrongBg),
 		},
-		Families: palette.accents,
+		Code: CodeColors{
+			Keyword:     uiColor(p.CodeKeyword),
+			Type:        uiColor(p.CodeType),
+			Constant:    uiColor(p.CodeConstant),
+			Number:      uiColor(p.CodeNumber),
+			String:      uiColor(p.CodeString),
+			Escape:      uiColor(p.CodeEscape),
+			Comment:     uiColor(p.CodeComment),
+			Func:        uiColor(p.CodeFunc),
+			Variable:    uiColor(p.CodeVariable),
+			Property:    uiColor(p.CodeProperty),
+			Operator:    uiColor(p.CodeOperator),
+			Punctuation: uiColor(p.CodePunctuation),
+			Section:     uiColor(p.CodeSection),
+			Inserted:    uiColor(p.CodeInserted),
+			Deleted:     uiColor(p.CodeDeleted),
+			Error:       uiColor(p.CodeError),
+		},
+		Families: families,
 	}
 }
 
@@ -325,13 +433,13 @@ func (s Settings) MyGoTheme() *ui.Theme {
 // MyGoThemeFor is MyGoTheme painted in semantic, such as a theme partway
 // through a Transition, at these settings' scale. Every color is
 // semantic's, so the controls blend as it does; it is dark while its
-// background is nearer Starfield's than Daybreak's, turning over halfway
-// through a blend between them, not as it starts.
+// background's relative luminance is below perceptual mid-gray, turning over
+// halfway through a blend between dark and light schemes.
 func (s Settings) MyGoThemeFor(semantic Theme) *ui.Theme {
 	normalized := s.Normalized()
 	result := ui.LightTheme()
-	ground := semantic.Surface.Background
-	result.Dark = colorDistance(ground, starfield().background) < colorDistance(ground, daybreak().background)
+	bg := semantic.Surface.Background
+	result.Dark = themes.RGB(bg.R, bg.G, bg.B).RelativeLuminance() < 0.184
 	result.Background = semantic.Surface.Background
 	result.Surface = semantic.Element.Background
 	result.SurfaceHover = semantic.Element.Hover
@@ -359,38 +467,6 @@ func (s Settings) MyGoThemeFor(semantic Theme) *ui.Theme {
 	// pointer anywhere sets none off.
 	result.TooltipDelay = 800 * time.Millisecond
 	return result
-}
-
-// colorDistance is how far apart a and b are in sRGB, squared.
-func colorDistance(a, b ui.Color) int {
-	dr, dg, db := int(a.R)-int(b.R), int(a.G)-int(b.G), int(a.B)-int(b.B)
-	return dr*dr + dg*dg + db*db
-}
-
-func paletteFor(appearance Appearance) palette {
-	if appearance == Daybreak {
-		return daybreak()
-	}
-	return starfield()
-}
-
-func statusColor(family Family) StatusColor {
-	return StatusColor{
-		Foreground: family.Foreground,
-		Background: family.Surface,
-		Border:     family.Muted,
-	}
-}
-
-func familyFor(palette palette, accent Accent) Family {
-	if int(accent) >= len(palette.accents) {
-		accent = Halo
-	}
-	return palette.accents[accent]
-}
-
-func onAccent(appearance Appearance) ui.Color {
-	return paletteFor(appearance).background
 }
 
 func clamp(value, low, high float32) float32 {

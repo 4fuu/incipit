@@ -161,6 +161,12 @@ func flowOf(e env, p *Presentation, ref doc.SlotRef, base vocab.Group, card bool
 			if g.Hidden {
 				spelling = ""
 			}
+			if g.Virtual {
+				items = append(items, Item{Kind: HintItem, From: off, To: off, Spelling: spelling,
+					Groups: append([]vocab.Group{base}, g.Groups...)})
+				gi++
+				continue
+			}
 			items = append(items, Item{Kind: GhostItem, From: off, To: off, Spelling: spelling,
 				Groups: append([]vocab.Group{base}, g.Groups...), StopFrom: from, StopTo: to})
 			ghostStop := func(s int) Stop {
